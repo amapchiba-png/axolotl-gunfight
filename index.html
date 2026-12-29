@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AXOLOTL GUNFIGHT — ゆるキャラ・ウーパールーパー本格銃撃戦</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="app">
+    <!-- ゲームキャンバス -->
+    <canvas id="gameCanvas" width="1160" height="680"></canvas>
+
+    <!-- 試合中HUD -->
+    <div id="hud" class="hidden">
+      <!-- P1 ステータス -->
+      <div class="hud-player hud-p1">
+        <div class="hud-avatar" id="hudP1Avatar"></div>
+        <div class="hud-info">
+          <div class="hud-top-row">
+            <span class="hud-name" id="hudP1Name">P1 ウーパー</span>
+            <span class="hud-weapon" id="hudP1Weapon">AR-AXO</span>
+          </div>
+          <div class="hp-bar-bg">
+            <div class="hp-bar-fill p1-fill" id="hudP1Hp"></div>
+            <span class="hp-text" id="hudP1HpText">100 / 100</span>
+          </div>
+          <div class="ammo-row">
+            <span class="ammo-count" id="hudP1Ammo">28 / 28</span>
+            <div class="cd-pill">
+              <span class="cd-label">DIVE</span>
+              <div class="cd-bar"><div class="cd-fill dash-fill" id="hudP1Dash"></div></div>
+            </div>
+            <div class="cd-pill">
+              <span class="cd-label">BOMB</span>
+              <div class="cd-bar"><div class="cd-fill skill-fill" id="hudP1Skill"></div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 中央スコア＆ナワバリバー -->
+      <div class="hud-center">
+        <div class="stage-badge" id="hudStageName">BASS SKATEPARK</div>
+        <div class="score-board">
+          <span class="score-num p1-score" id="scoreP1">0</span>
+          <span class="score-sep">VS</span>
+          <span class="score-num p2-score" id="scoreP2">0</span>
+        </div>
+        <div class="turf-bar-wrap" title="インク塗り率">
+          <div class="turf-bar">
+            <div class="turf-p1" id="turfP1Bar" style="width: 50%"></div>
+            <div class="turf-p2" id="turfP2Bar" style="width: 50%"></div>
+          </div>
+          <div class="turf-labels">
+            <span id="turfP1Text">0%</span>
+            <span class="round-info" id="hudRoundInfo">ROUND 1</span>
+            <span id="turfP2Text">0%</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- P2 / CPU ステータス -->
+      <div class="hud-player hud-p2">
+        <div class="hud-info">
+          <div class="hud-top-row">
+            <span class="hud-weapon" id="hudP2Weapon">AR-AXO</span>
+            <span class="hud-name" id="hudP2Name">CPU ウーパー</span>
+          </div>
+          <div class="hp-bar-bg">
+            <div class="hp-bar-fill p2-fill" id="hudP2Hp"></div>
+            <span class="hp-text" id="hudP2HpText">100 / 100</span>
+          </div>
+          <div class="ammo-row">
+            <div class="cd-pill">
+              <span class="cd-label">DIVE</span>
+              <div class="cd-bar"><div class="cd-fill dash-fill" id="hudP2Dash"></div></div>
+            </div>
+            <div class="cd-pill">
+              <span class="cd-label">BOMB</span>
+              <div class="cd-bar"><div class="cd-fill skill-fill" id="hudP2Skill"></div></div>
+            </div>
+            <span class="ammo-count" id="hudP2Ammo">28 / 28</span>
+          </div>
+        </div>
+        <div class="hud-avatar" id="hudP2Avatar"></div>
+      </div>
+
+      <!-- 操作ボタン -->
+      <div class="hud-controls">
+        <button id="btnMute" class="icon-btn" title="サウンド ON/OFF">🔊</button>
+        <button id="btnPause" class="icon-btn" title="ポーズ (Esc)">⏸</button>
+      </div>
+    </div>
+
+    <!-- 武器スロットバー（1P用） -->
+    <div id="weaponBar" class="hidden">
+      <div class="wslot active" data-w="ar"><span class="wkey">1</span> AR-AXO</div>
+      <div class="wslot" data-w="shotgun"><span class="wkey">2</span> SHOTGUN</div>
+      <div class="wslot" data-w="sniper"><span class="wkey">3</span> SNIPER</div>
+      <div class="wslot" data-w="smg"><span class="wkey">4</span> DUAL SMG</div>
+    </div>
+
+    <!-- ラウンドアナウンス -->
+    <div id="roundBanner" class="banner hidden">
+      <div class="banner-sub" id="bannerSub">ROUND 1</div>
+      <div class="banner-main" id="bannerMain">READY...</div>
+    </div>
+
+    <!-- タイトル画面 -->
+    <div id="titleOverlay" class="overlay">
+      <div class="title-card">
+        <div class="title-badge">SPLAT-STYLE TACTICAL ARENA SHOOTER</div>
+        <h1 class="game-title">
+          <span class="title-pink">AXOLOTL</span>
+          <span class="title-lime">GUNFIGHT</span>
+        </h1>
+        <p class="subtitle">ゆるキャラ・ウーパールーパーの本格インク銃撃戦</p>
+
+        <div class="setup-grid">
+          <div class="setup-box">
+            <h3>バトル設定</h3>
+            <div class="btn-group" id="modeGroup">
+              <button class="choice-btn active" data-mode="cpu">1P vs CPU</button>
+              <button class="choice-btn" data-mode="pvp">2P ローカル対戦</button>
+            </div>
+
+            <div id="difficultySection" class="sub-setting">
+              <h4>CPUの強さ</h4>
+              <div class="btn-group" id="diffGroup">
+                <button class="choice-btn small" data-diff="easy">ゆるめ</button>
+                <button class="choice-btn small active" data-diff="normal">ふつう</button>
+                <button class="choice-btn small" data-diff="hard">ガチ勢</button>
+              </div>
+            </div>
+
+            <div class="sub-setting">
+              <h4>メイン武器（試合中も1〜4で切替OK）</h4>
+              <div class="btn-group" id="weaponGroup">
+                <button class="choice-btn small active" data-w="ar">AR</button>
+                <button class="choice-btn small" data-w="shotgun">散弾</button>
+                <button class="choice-btn small" data-w="sniper">狙撃</button>
+                <button class="choice-btn small" data-w="smg">SMG</button>
+              </div>
+            </div>
+
+            <div class="sub-setting">
+              <h4>勝利条件</h4>
+              <div class="btn-group" id="roundsGroup">
+                <button class="choice-btn small active" data-rounds="2">2本先取</button>
+                <button class="choice-btn small" data-rounds="3">3本先取</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="setup-box">
+            <h3>ゆるウーパー選択</h3>
+            <div class="color-row">
+              <span class="color-label">P1</span>
+              <div class="color-swatches" id="p1Colors"></div>
+            </div>
+            <div class="color-row">
+              <span class="color-label" id="p2ColorLabel">CPU</span>
+              <div class="color-swatches" id="p2Colors"></div>
+            </div>
+
+            <div class="controls-guide" id="controlsGuide"></div>
+          </div>
+        </div>
+
+        <div class="item-legend">
+          <span>🎨 <b>自色インク</b> 移動UP＆リロード高速化</span>
+          <span>🤿 <b>インクダイブ</b> 無敵＆潜伏移動</span>
+          <span>🎯 <b>右クリックADS</b> 精密エイム</span>
+          <span>🦘 <b>ジャンプ台</b> ステージを大ジャンプ</span>
+          <span>📦 <b>補給箱</b> 回復・シールド・強化</span>
+        </div>
+
+        <button id="btnStart" class="primary-btn">BATTLE START!</button>
+      </div>
+    </div>
+
+    <!-- ポーズ画面 -->
+    <div id="pauseOverlay" class="overlay hidden">
+      <div class="modal-card">
+        <h2>PAUSE</h2>
+        <p class="modal-sub">ちょっとインク休憩…</p>
+        <div class="modal-actions">
+          <button id="btnResume" class="primary-btn">バトルに戻る</button>
+          <button id="btnBackTitlePause" class="secondary-btn">タイトルへ戻る</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- リザルト画面 -->
+    <div id="resultOverlay" class="overlay hidden">
+      <div class="modal-card result-card">
+        <div class="trophy" id="resultTrophy">🏆</div>
+        <h2 id="resultWinner">P1 ウーパーの勝利！</h2>
+        <p class="result-score" id="resultScore">2 - 0</p>
+        <div class="result-stats" id="resultStats"></div>
+        <div class="modal-actions">
+          <button id="btnRematch" class="primary-btn">もういちど戦う</button>
+          <button id="btnBackTitleResult" class="secondary-btn">タイトルへ戻る</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="audio.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>
