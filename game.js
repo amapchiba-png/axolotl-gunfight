@@ -2,14 +2,14 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 
 // ===== 定数（ステージ面積を約3倍に拡大！） =====
-const ARENA_SIZE = 96; // 96x96 (以前の56x56の約3倍の面積！)
+const ARENA_SIZE = 140; // 超広大140x140ステージ！
 const HALF_ARENA = ARENA_SIZE / 2;
 const INK_TEX_SIZE = 1024;
 const GRID_RES = 64;
-const TOWER_GOAL_X = 36;
+const TOWER_GOAL_X = 52;
 const AXO_LEN = 2.2; // ウーパールーパー1体分の長さ（射程基準）
 const BASE_HP = 100;
-const CURRENT_VERSION = "3d10";
+const CURRENT_VERSION = "3d11";
 
 // ===== ステージ情報 =====
 const STAGE_META = {
@@ -18,7 +18,7 @@ const STAGE_META = {
     desc: "中央の島を囲むリアル水流＆盛り上がり段差！観戦ウーパーも応援！",
     sky: 0x6fd0ff,
     fog: 0x6fd0ff,
-    fogFar: 210,
+    fogFar: 290,
     floorHex: "#1c7eb8",
     gridHex: "rgba(255,255,255,0.16)",
     gravity: 26,
@@ -28,7 +28,7 @@ const STAGE_META = {
     desc: "お花のハスの葉・キノコ丸太・滝と川の流れが広がる広大ジャングル！",
     sky: 0x76b888,
     fog: 0x5d9971,
-    fogFar: 190,
+    fogFar: 260,
     floorHex: "#2e5e46",
     gridHex: "rgba(180,255,200,0.09)",
     gravity: 26,
@@ -38,7 +38,7 @@ const STAGE_META = {
     desc: "真珠貝・宝箱・サンゴの丘と熱帯魚！低重力でふわっと大ジャンプ！",
     sky: 0x0b4f73,
     fog: 0x0a4466,
-    fogFar: 150,
+    fogFar: 210,
     floorHex: "#1c546e",
     gridHex: "rgba(120,235,255,0.12)",
     gravity: 16.5,
@@ -205,7 +205,7 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x6fd0ff);
 scene.fog = new THREE.Fog(0x6fd0ff, 65, 210);
 
-const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.2, 340);
+const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.2, 460);
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -223,8 +223,8 @@ dirLight.castShadow = true;
 dirLight.shadow.mapSize.width = 1024;
 dirLight.shadow.mapSize.height = 1024;
 dirLight.shadow.camera.near = 5;
-dirLight.shadow.camera.far = 150;
-const dCam = 56;
+dirLight.shadow.camera.far = 210;
+const dCam = 82;
 dirLight.shadow.camera.left = -dCam;
 dirLight.shadow.camera.right = dCam;
 dirLight.shadow.camera.top = dCam;
@@ -577,9 +577,9 @@ function getWaterInfoAt(wx, wz) {
   if (customGLTFScene) return { inWater: false, bottomY: 0, surfaceY: 0 };
   if (config.stageId === "lazy_pool") {
     const r = Math.hypot(wx, wz);
-    if (r > 15.5 && r < 38.0) return { inWater: true, bottomY: -1.35, surfaceY: 0.28 };
+    if (r > 22.0 && r < 54.0) return { inWater: true, bottomY: -1.35, surfaceY: 0.28 };
   } else if (config.stageId === "amazon_river") {
-    if (Math.abs(wx) < 14.5) return { inWater: true, bottomY: -1.25, surfaceY: 0.24 };
+    if (Math.abs(wx) < 21.0) return { inWater: true, bottomY: -1.25, surfaceY: 0.24 };
   }
   return { inWater: false, bottomY: 0, surfaceY: 0 };
 }
@@ -849,7 +849,7 @@ function addSkyCloudsAndSun() {
 function buildPoolSurroundings() {
   addSkyCloudsAndSun();
   const deckMat = new THREE.MeshStandardMaterial({ color: 0xf6f1e7, roughness: 0.7 });
-  const deckOuter = new THREE.Mesh(new THREE.RingGeometry(64, 92, 4), deckMat);
+  const deckOuter = new THREE.Mesh(new THREE.RingGeometry(94, 134, 4), deckMat);
   deckOuter.rotation.x = -Math.PI / 2;
   deckOuter.rotation.z = Math.PI / 4;
   deckOuter.position.y = -0.2;
@@ -868,18 +868,18 @@ function buildPoolSurroundings() {
   for (let i = 0; i <= 28; i++) {
     const t = i / 28;
     const ang = t * Math.PI * 3.2;
-    slidePts.push(new THREE.Vector3(-62 + Math.cos(ang) * 9.5, 25 - t * 23, -56 + Math.sin(ang) * 9.5));
+    slidePts.push(new THREE.Vector3(-86 + Math.cos(ang) * 11, 28 - t * 26, -80 + Math.sin(ang) * 11));
   }
   stageGroup.add(new THREE.Mesh(
-    new THREE.TubeGeometry(new THREE.CatmullRomCurve3(slidePts), 44, 1.7, 10, false),
+    new THREE.TubeGeometry(new THREE.CatmullRomCurve3(slidePts), 44, 1.9, 10, false),
     new THREE.MeshStandardMaterial({ color: 0xff597b, roughness: 0.25 })
   ));
-  const pole = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.6, 27, 12), new THREE.MeshStandardMaterial({ color: 0xffe866 }));
-  pole.position.set(-62, 13.5, -56);
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.8, 30, 12), new THREE.MeshStandardMaterial({ color: 0xffe866 }));
+  pole.position.set(-86, 15, -80);
   stageGroup.add(pole);
 
-  [[-56, -20], [-56, 20], [56, -20], [56, 20], [-36, -62], [36, -62], [-36, 62], [36, 62]].forEach(([px, pz], idx) => {
-    addPalmTree(px, pz, 1.15 + (idx % 3) * 0.2);
+  [[-80, -28], [-80, 28], [80, -28], [80, 28], [-50, -86], [50, -86], [-50, 86], [50, 86]].forEach(([px, pz], idx) => {
+    addPalmTree(px, pz, 1.25 + (idx % 3) * 0.2);
   });
 }
 
@@ -894,7 +894,7 @@ function buildAmazonSurroundings() {
   const leafMat = new THREE.MeshStandardMaterial({ color: 0x1f5c3a, roughness: 0.8 });
   for (let i = 0; i < 20; i++) {
     const ang = (i / 20) * Math.PI * 2;
-    const distR = 72 + (i % 3) * 10;
+    const distR = 98 + (i % 3) * 14;
     const h = 18 + (i % 4) * 8;
     const rock = new THREE.Mesh(new THREE.ConeGeometry(16 + (i % 3) * 4, h, 7), cliffMat);
     rock.position.set(Math.cos(ang) * distR, h / 2 - 1, Math.sin(ang) * distR);
@@ -910,7 +910,7 @@ function buildAmazonSurroundings() {
     new THREE.PlaneGeometry(24, 30),
     new THREE.MeshStandardMaterial({ map: fallTex, transparent: true, opacity: 0.86, roughness: 0.15 })
   );
-  waterfall.position.set(0, 14, -62);
+  waterfall.position.set(0, 14, -88);
   stageGroup.add(waterfall);
   animatedWaters.push({ type: "scroll", tex: fallTex, vx: 0, vy: 0.95 });
 }
@@ -924,7 +924,7 @@ function buildUnderwaterSurroundings() {
   const coralColors = [0xff6b8b, 0xff9f1c, 0xb565f2, 0x2ec4b6, 0x3a86ff];
   for (let i = 0; i < 18; i++) {
     const ang = (i / 18) * Math.PI * 2;
-    const r = 68 + (i % 3) * 10;
+    const r = 94 + (i % 3) * 14;
     const h = 14 + (i % 4) * 6;
     const c = new THREE.Mesh(new THREE.ConeGeometry(7 + (i % 3) * 2, h, 7), new THREE.MeshStandardMaterial({ color: coralColors[i % coralColors.length], roughness: 0.6 }));
     c.position.set(Math.cos(ang) * r, h / 2 - 0.5, Math.sin(ang) * r);
@@ -951,7 +951,7 @@ function buildUnderwaterSurroundings() {
     tail.position.z = -0.85;
     fg.add(tail);
     stageGroup.add(fg);
-    swimmingFish.push({ mesh: fg, radius: 54 + (i % 5) * 6, angle: (i / 24) * Math.PI * 2, speed: 0.2 + (i % 4) * 0.07, y: 5 + (i % 6) * 2.5 });
+    swimmingFish.push({ mesh: fg, radius: 78 + (i % 5) * 8, angle: (i / 24) * Math.PI * 2, speed: 0.2 + (i % 4) * 0.07, y: 5 + (i % 6) * 2.5 });
   }
 }
 
@@ -1056,10 +1056,10 @@ function buildStage() {
     buildArenaPerimeter(0xe8f4ff, 0x00b4d8);
     buildPoolSurroundings();
 
-    // 広大なリアル3Dドーナツ水流面（半径 15.5 〜 38）
+    // 超広大リアル3Dドーナツ水流面（半径 22.0 〜 54.0）
     const poolWaterTex = createWaterTexture("rgba(12, 168, 224, 0.52)", "rgba(215, 252, 255, 0.75)", "rgba(255, 255, 255, 0.58)");
-    poolWaterTex.repeat.set(9, 9);
-    const poolGeo = new THREE.RingGeometry(15.5, 38.0, 64, 10);
+    poolWaterTex.repeat.set(12, 12);
+    const poolGeo = new THREE.RingGeometry(22.0, 54.0, 72, 12);
     poolGeo.rotateX(-Math.PI / 2);
     const poolWater = new THREE.Mesh(
       poolGeo,
@@ -1067,38 +1067,39 @@ function buildStage() {
     );
     poolWater.position.y = 0.28;
     stageGroup.add(poolWater);
-    animatedWaters.push({ type: "ring", mesh: poolWater, geo: poolGeo, speed: -0.22 });
+    animatedWaters.push({ type: "ring", mesh: poolWater, geo: poolGeo, speed: -0.2 });
 
-    [15.4, 38.1].forEach((rr) => {
-      const rim = new THREE.Mesh(new THREE.TorusGeometry(rr, 0.28, 8, 64), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.35 }));
+    [21.9, 54.1].forEach((rr) => {
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(rr, 0.32, 8, 72), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.35 }));
       rim.rotation.x = Math.PI / 2;
       rim.position.y = 0.24;
       stageGroup.add(rim);
     });
 
-    // プール中央の陸地（半径15以内）：ガチヤグラを邪魔しないコンパクト段差高台
-    addSteppedPlatform(0, -9.5, 8.5, 1.8, 4.5, 0xf7d794, 0xff85a2);
-    addSteppedPlatform(0, 9.5, 8.5, 1.8, 4.5, 0xf7d794, 0x70d6ff);
-    // 流れるプールの上（半径15.5〜38.0）には動かせる浮き輪だけを配置！
-    addDuckFloat(-20, -16, 0xffe047, true);
-    addDuckFloat(20, 16, 0xff85b8, true);
-    addDuckFloat(-25, 14, 0x4ff27c, false);
-    addDuckFloat(25, -14, 0x4cc9f0, false);
-    addDuckFloat(0, 26, 0xff9f1c, false);
+    // プール中央の陸地（半径22以内）：段差高台
+    addSteppedPlatform(0, -13, 12, 2.0, 6.5, 0xf7d794, 0xff85a2);
+    addSteppedPlatform(0, 13, 12, 2.0, 6.5, 0xf7d794, 0x70d6ff);
+    // 流れるプールの上（半径22〜54）には動かせる浮き輪だけを配置！
+    addDuckFloat(-28, -24, 0xffe047, true);
+    addDuckFloat(28, 24, 0xff85b8, true);
+    addDuckFloat(-36, 20, 0x4ff27c, false);
+    addDuckFloat(36, -20, 0x4cc9f0, false);
+    addDuckFloat(0, 38, 0xff9f1c, false);
+    addDuckFloat(0, -38, 0xb565f2, false);
     // 丘・ビーチボール・ジャンプパッドはプールの外側（プールサイドコーナー）へ配置
-    addHillMound(-40, -40, 6.5, 2.4, 0xffe5b4);
-    addHillMound(40, 40, 6.5, 2.4, 0xffe5b4);
-    addBeachBall(-41, 38, 2.2);
-    addBeachBall(41, -38, 2.2);
-    addJumpPad(-42, 26, -10, 10);
-    addJumpPad(42, -26, 10, -10);
+    addHillMound(-58, -58, 8.5, 2.8, 0xffe5b4);
+    addHillMound(58, 58, 8.5, 2.8, 0xffe5b4);
+    addBeachBall(-60, 54, 2.5);
+    addBeachBall(60, -54, 2.5);
+    addJumpPad(-60, 36, -14, 14);
+    addJumpPad(60, -36, 14, -14);
   } else if (config.stageId === "amazon_river") {
     buildArenaPerimeter(0x28422b, 0x74c69d);
     buildAmazonSurroundings();
 
     const riverTex = createWaterTexture("rgba(18, 128, 122, 0.56)", "rgba(170, 245, 225, 0.5)", "rgba(255, 255, 255, 0.35)");
     riverTex.repeat.set(4, 12);
-    const riverGeo = new THREE.PlaneGeometry(29, ARENA_SIZE, 14, 34);
+    const riverGeo = new THREE.PlaneGeometry(42, ARENA_SIZE, 16, 40);
     riverGeo.rotateX(-Math.PI / 2);
     const riverMesh = new THREE.Mesh(
       riverGeo,
@@ -1109,46 +1110,46 @@ function buildStage() {
     animatedWaters.push({ type: "plane", mesh: riverMesh, geo: riverGeo, tex: riverTex, vx: 0, vy: 0.42 });
 
     // 盛り上がった苔の丘＆段差ブリッジ
-    addHillMound(-26, 0, 8.5, 3.0, 0x52b788);
-    addHillMound(26, 0, 8.5, 3.0, 0x52b788);
-    addSteppedPlatform(0, -18, 12, 2.0, 7, 0x9c6644, 0x74c69d);
-    addSteppedPlatform(0, 18, 12, 2.0, 7, 0x9c6644, 0x74c69d);
+    addHillMound(-40, 0, 11, 3.4, 0x52b788);
+    addHillMound(40, 0, 11, 3.4, 0x52b788);
+    addSteppedPlatform(0, -28, 16, 2.2, 8, 0x9c6644, 0x74c69d);
+    addSteppedPlatform(0, 28, 16, 2.2, 8, 0x9c6644, 0x74c69d);
     // 可愛いキノコ付き丸太
-    addCuteMushroomLog(-18, -14, 0.4);
-    addCuteMushroomLog(18, 14, 0.4);
+    addCuteMushroomLog(-28, -22, 0.4);
+    addCuteMushroomLog(28, 22, 0.4);
     // お花の咲いた大きなハスの葉
-    [[-10, -10], [10, 10], [-12, 22], [12, -22]].forEach(([lx, lz]) => {
-      addCylinderObstacle(lx, 0.35, lz, 4.4, 4.2, 0.55, 0x40916c);
-      const flower = new THREE.Mesh(new THREE.SphereGeometry(0.85, 10, 8), new THREE.MeshStandardMaterial({ color: 0xff8fab }));
-      flower.position.set(lx + 1.8, 0.9, lz);
+    [[-14, -14], [14, 14], [-16, 34], [16, -34]].forEach(([lx, lz]) => {
+      addCylinderObstacle(lx, 0.35, lz, 5.2, 5.0, 0.55, 0x40916c);
+      const flower = new THREE.Mesh(new THREE.SphereGeometry(0.95, 10, 8), new THREE.MeshStandardMaterial({ color: 0xff8fab }));
+      flower.position.set(lx + 2.0, 0.95, lz);
       stageGroup.add(flower);
     });
-    addJumpPad(-30, -24, -8, -12);
-    addJumpPad(30, 24, 8, 12);
+    addJumpPad(-46, -36, -12, -16);
+    addJumpPad(46, 36, 12, 16);
   } else {
     buildArenaPerimeter(0x0b3a54, 0x48cae4);
     buildUnderwaterSurroundings();
 
     // 盛り上がったサンゴの丘＆沈没船の段差デッキ
-    addHillMound(-24, -18, 8.0, 3.2, 0x2ec4b6);
-    addHillMound(24, 18, 8.0, 3.2, 0xb565f2);
-    addSteppedPlatform(0, -18, 14, 2.2, 7, 0x8d5b4c, 0xffe866);
-    addSteppedPlatform(0, 18, 14, 2.2, 7, 0x8d5b4c, 0xffe866);
+    addHillMound(-36, -28, 10.5, 3.6, 0x2ec4b6);
+    addHillMound(36, 28, 10.5, 3.6, 0xb565f2);
+    addSteppedPlatform(0, -28, 18, 2.4, 8, 0x8d5b4c, 0xffe866);
+    addSteppedPlatform(0, 28, 18, 2.4, 8, 0x8d5b4c, 0xffe866);
     // 可愛い真珠貝！
-    addCutePearlShell(-18, 16);
-    addCutePearlShell(18, -16);
+    addCutePearlShell(-28, 24);
+    addCutePearlShell(28, -24);
     // 色鮮やかなサンゴ柱
-    addCylinderObstacle(-14, 2.0, -10, 1.6, 2.4, 4.0, 0xff6b8b);
-    addCylinderObstacle(14, 2.0, 10, 1.6, 2.4, 4.0, 0xff9f1c);
+    addCylinderObstacle(-20, 2.2, -16, 1.8, 2.8, 4.4, 0xff6b8b);
+    addCylinderObstacle(20, 2.2, 16, 1.8, 2.8, 4.4, 0xff9f1c);
     const bMat = new THREE.MeshBasicMaterial({ color: 0xb8f3ff, transparent: true, opacity: 0.45 });
-    for (let i = 0; i < 48; i++) {
-      const bm = new THREE.Mesh(new THREE.SphereGeometry(0.28 + Math.random() * 0.32, 8, 8), bMat);
-      bm.position.set((Math.random() - 0.5) * 84, Math.random() * 24, (Math.random() - 0.5) * 84);
+    for (let i = 0; i < 64; i++) {
+      const bm = new THREE.Mesh(new THREE.SphereGeometry(0.32 + Math.random() * 0.35, 8, 8), bMat);
+      bm.position.set((Math.random() - 0.5) * 124, Math.random() * 28, (Math.random() - 0.5) * 124);
       stageGroup.add(bm);
       ambientBubbles.push({ mesh: bm, speed: 1.8 + Math.random() * 2.4 });
     }
-    addJumpPad(-30, 24, 0, 16);
-    addJumpPad(30, -24, 0, -16);
+    addJumpPad(-46, 36, 0, 22);
+    addJumpPad(46, -36, 0, -22);
   }
 }
 
@@ -2112,8 +2113,8 @@ function startMatch() {
 
   const s1 = AXOLOTL_SKINS[config.p1Skin];
   const s2 = AXOLOTL_SKINS[config.p2Skin];
-  const sp1 = new THREE.Vector3(-39, 0.5, 0);
-  const sp2 = new THREE.Vector3(39, 0.5, 0);
+  const sp1 = new THREE.Vector3(-58, 0.5, 0);
+  const sp2 = new THREE.Vector3(58, 0.5, 0);
   const ruleLabel = config.rule === "tower" ? "🗼 ガチヤグラ" : "🎨 床塗り";
 
   if (config.size === "3v3") {
@@ -2277,7 +2278,7 @@ function updateHud() {
 function updateCamera() {
   if (state === "title") {
     const a = elapsed * 0.2;
-    camera.position.set(Math.cos(a) * 56, 24, Math.sin(a) * 56);
+    camera.position.set(Math.cos(a) * 82, 34, Math.sin(a) * 82);
     camera.lookAt(0, 2, 0);
     return;
   }
@@ -2677,8 +2678,8 @@ function animate(now) {
     for (const f of fighters) {
       if (!f.alive || f.pos.y > 0.35 || Math.hypot(f.vel.x, f.vel.z) < 2) continue;
       const inWater = config.stageId === "lazy_pool"
-        ? (Math.hypot(f.pos.x, f.pos.z) > 15.5 && Math.hypot(f.pos.x, f.pos.z) < 38)
-        : Math.abs(f.pos.x) < 14.5;
+        ? (Math.hypot(f.pos.x, f.pos.z) > 22.0 && Math.hypot(f.pos.x, f.pos.z) < 54.0)
+        : Math.abs(f.pos.x) < 21.0;
       if (inWater && Math.random() < 0.22 && waterRipples.length < 30) {
         const rm = new THREE.Mesh(
           new THREE.RingGeometry(0.45, 0.65, 16),
