@@ -1,41 +1,43 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 
-// ===== 定数 =====
-const ARENA_SIZE = 56;
+// ===== 定数（ステージ面積を約3倍に拡大！） =====
+const ARENA_SIZE = 96; // 96x96 (以前の56x56の約3倍の面積！)
 const HALF_ARENA = ARENA_SIZE / 2;
-const INK_TEX_SIZE = 512;
-const GRID_RES = 48;
-const TOWER_GOAL_X = 20; // -20 (味方ゴール) .. +20 (敵ゴール)
+const INK_TEX_SIZE = 1024;
+const GRID_RES = 64;
+const TOWER_GOAL_X = 36;
+const AXO_LEN = 2.2; // ウーパールーパー1体分の長さ（射程基準）
+const BASE_HP = 100;
 
 // ===== ステージ情報 =====
 const STAGE_META = {
   lazy_pool: {
     name: "🌊 流れるプール",
-    desc: "中央の島を囲む水流コース！流れに乗って高速移動しよう",
+    desc: "中央の島を囲むリアル水流＆盛り上がり段差！観戦ウーパーも応援！",
     sky: 0x6fd0ff,
     fog: 0x6fd0ff,
-    fogFar: 130,
+    fogFar: 210,
     floorHex: "#1c7eb8",
     gridHex: "rgba(255,255,255,0.16)",
     gravity: 26,
   },
   amazon_river: {
     name: "🌿 アマゾン川",
-    desc: "流木・巨大なハスの葉・川の流れを活かしたジャングル戦！",
+    desc: "お花のハスの葉・キノコ丸太・滝と川の流れが広がる広大ジャングル！",
     sky: 0x76b888,
     fog: 0x5d9971,
-    fogFar: 110,
+    fogFar: 190,
     floorHex: "#2e5e46",
     gridHex: "rgba(180,255,200,0.09)",
     gravity: 26,
   },
   underwater: {
     name: "🐠 海の中",
-    desc: "サンゴ礁と泡が舞う海中アリーナ！低重力でふわっと大ジャンプ！",
+    desc: "真珠貝・宝箱・サンゴの丘と熱帯魚！低重力でふわっと大ジャンプ！",
     sky: 0x0b4f73,
     fog: 0x0a4466,
-    fogFar: 82,
+    fogFar: 150,
     floorHex: "#1c546e",
     gridHex: "rgba(120,235,255,0.12)",
     gravity: 16.5,
@@ -51,27 +53,77 @@ const AXOLOTL_SKINS = [
   { id: "orange", name: "サンセットオレンジ", body: 0xffe4c4, gill: 0xff6b35, ink: "#ff7714", inkHex: 0xff7714, inkLight: "#ffb273" },
 ];
 
-// ===== 4種の本格ブキ =====
+// ===== 4種のブキ（ユーザー指定の名称・右クリック射程・威力！） =====
 const WEAPONS = {
   ar: {
-    id: "ar", name: "シューターAR", fireRate: 0.115, damage: 15, speed: 46,
-    spread: 0.032, adsSpread: 0.008, count: 1, magSize: 28, reloadTime: 1.25,
-    inkCost: 1.8, inkRadius: 2.0, range: 0.9, gravity: 7.5,
+    id: "ar",
+    name: "銃",
+    spec: "右クリックで連射！射程：ウーパー5体分 ／ 1インク威力：初期HPの1/10 (10)",
+    chargeable: false,
+    fireRate: 0.12,
+    damage: BASE_HP / 10, // 10
+    maxDist: AXO_LEN * 5, // 5体分 = 11.0
+    speed: 44,
+    spread: 0.03,
+    count: 1,
+    magSize: 30,
+    reloadTime: 1.2,
+    inkCost: 1.7,
+    inkRadius: 2.3,
+    gravity: 3.5,
   },
   shotgun: {
-    id: "shotgun", name: "スプラ散弾", fireRate: 0.65, damage: 10, speed: 38,
-    spread: 0.16, adsSpread: 0.1, count: 7, magSize: 6, reloadTime: 1.5,
-    inkCost: 9.0, inkRadius: 2.2, range: 0.48, gravity: 11,
+    id: "shotgun",
+    name: "散乱銃",
+    spec: "右クリックでチャージ発射！射程：ウーパー7体分 ／ 1インク威力：初期HPの1/15 (約6.7)",
+    chargeable: true,
+    chargeTime: 0.55,
+    fireRate: 0.45,
+    damage: BASE_HP / 15, // 6.67
+    maxDist: AXO_LEN * 7, // 7体分 = 15.4
+    speed: 42,
+    spread: 0.18,
+    count: 9,
+    magSize: 8,
+    reloadTime: 1.4,
+    inkCost: 8.5,
+    inkRadius: 2.5,
+    gravity: 4.5,
   },
   sniper: {
-    id: "sniper", name: "チャージャー狙撃", fireRate: 0.8, damage: 50, speed: 74,
-    spread: 0.01, adsSpread: 0.001, count: 1, magSize: 5, reloadTime: 1.65,
-    inkCost: 11.5, inkRadius: 2.6, range: 1.2, gravity: 1.5,
+    id: "sniper",
+    name: "ライフル",
+    spec: "右クリックでチャージ狙撃！射程：ウーパー20体分 ／ 1インク威力：初期HPと同じ (100・一撃！)",
+    chargeable: true,
+    chargeTime: 0.85,
+    fireRate: 0.55,
+    damage: BASE_HP, // 100（初期ライフと同じ威力！）
+    maxDist: AXO_LEN * 20, // 20体分 = 44.0
+    speed: 92,
+    spread: 0.003,
+    count: 1,
+    magSize: 6,
+    reloadTime: 1.55,
+    inkCost: 13,
+    inkRadius: 3.0,
+    gravity: 0.6,
   },
   smg: {
-    id: "smg", name: "マニューバーSMG", fireRate: 0.072, damage: 9, speed: 42,
-    spread: 0.068, adsSpread: 0.026, count: 1, magSize: 36, reloadTime: 1.1,
-    inkCost: 1.3, inkRadius: 1.7, range: 0.72, gravity: 9,
+    id: "smg",
+    name: "二丁拳銃",
+    spec: "右クリックで両手から高速連射！射程：ウーパー5体分 ／ 1インク威力：初期HPの1/8 (12.5)",
+    chargeable: false,
+    fireRate: 0.085,
+    damage: BASE_HP / 8, // 12.5
+    maxDist: AXO_LEN * 5, // 5体分 = 11.0
+    speed: 42,
+    spread: 0.055,
+    count: 1,
+    magSize: 36,
+    reloadTime: 1.1,
+    inkCost: 1.4,
+    inkRadius: 2.0,
+    gravity: 4.0,
   },
 };
 
@@ -79,6 +131,8 @@ const WEAPONS = {
 const viewport = document.getElementById("viewport");
 const crosshair = document.getElementById("crosshair");
 const hitMarker = document.getElementById("hitMarker");
+const chargeWrap = document.getElementById("chargeWrap");
+const chargeFill = document.getElementById("chargeFill");
 const lockHint = document.getElementById("lockHint");
 const damageOverlay = document.getElementById("damageOverlay");
 const hud = document.getElementById("hud");
@@ -111,27 +165,28 @@ const turfP1Text = document.getElementById("turfP1Text");
 const turfP2Text = document.getElementById("turfP2Text");
 
 const stageDesc = document.getElementById("stageDesc");
+const weaponSpec = document.getElementById("weaponSpec");
 const customStageStatus = document.getElementById("customStageStatus");
 const btnClearStage = document.getElementById("btnClearStage");
 
 // ===== ゲーム設定 =====
 const config = {
-  rule: "tower",       // 'tower' (ガチヤグラ) | 'turf' (床塗り)
-  size: "3v3",         // '3v3' | '1v1'
+  rule: "tower",
+  size: "3v3",
   difficulty: "normal",
   p1Skin: 0,
   p2Skin: 1,
   p1Weapon: "ar",
-  stageId: "lazy_pool", // 'lazy_pool' | 'amazon_river' | 'underwater'
+  stageId: "lazy_pool",
   customStageName: null,
 };
 
 // ===== Three.js セットアップ =====
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x6fd0ff);
-scene.fog = new THREE.Fog(0x6fd0ff, 44, 130);
+scene.fog = new THREE.Fog(0x6fd0ff, 65, 210);
 
-const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.2, 220);
+const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.2, 340);
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -140,17 +195,17 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 viewport.appendChild(renderer.domElement);
 
-const hemiLight = new THREE.HemisphereLight(0xdff5ff, 0x34495e, 1.08);
+const hemiLight = new THREE.HemisphereLight(0xe5f7ff, 0x3b4f66, 1.12);
 scene.add(hemiLight);
 
 const dirLight = new THREE.DirectionalLight(0xfff9e8, 1.25);
-dirLight.position.set(22, 38, 18);
+dirLight.position.set(34, 58, 28);
 dirLight.castShadow = true;
 dirLight.shadow.mapSize.width = 1024;
 dirLight.shadow.mapSize.height = 1024;
 dirLight.shadow.camera.near = 5;
-dirLight.shadow.camera.far = 95;
-const dCam = 34;
+dirLight.shadow.camera.far = 150;
+const dCam = 56;
 dirLight.shadow.camera.left = -dCam;
 dirLight.shadow.camera.right = dCam;
 dirLight.shadow.camera.top = dCam;
@@ -185,10 +240,9 @@ function resetInkFloor() {
   inkCtx.fillStyle = meta.floorHex;
   inkCtx.fillRect(0, 0, INK_TEX_SIZE, INK_TEX_SIZE);
 
-  // タイルグリッド
   inkCtx.strokeStyle = meta.gridHex;
   inkCtx.lineWidth = 2;
-  for (let i = 0; i <= INK_TEX_SIZE; i += 32) {
+  for (let i = 0; i <= INK_TEX_SIZE; i += 48) {
     inkCtx.beginPath();
     inkCtx.moveTo(i, 0);
     inkCtx.lineTo(i, INK_TEX_SIZE);
@@ -199,18 +253,15 @@ function resetInkFloor() {
     inkCtx.stroke();
   }
 
-  // ステージ固有の床ペイント演出
   if (!customGLTFScene && config.stageId === "lazy_pool") {
-    // 流れるプールのドーナツ水流レーン表示
     inkCtx.strokeStyle = "rgba(180, 245, 255, 0.35)";
-    inkCtx.lineWidth = 34;
+    inkCtx.lineWidth = 56;
     inkCtx.beginPath();
-    inkCtx.arc(INK_TEX_SIZE / 2, INK_TEX_SIZE / 2, 145, 0, Math.PI * 2);
+    inkCtx.arc(INK_TEX_SIZE / 2, INK_TEX_SIZE / 2, 275, 0, Math.PI * 2);
     inkCtx.stroke();
   } else if (!customGLTFScene && config.stageId === "amazon_river") {
-    // アマゾン川の中央河川帯
     inkCtx.fillStyle = "rgba(24, 118, 125, 0.45)";
-    inkCtx.fillRect(INK_TEX_SIZE * 0.34, 0, INK_TEX_SIZE * 0.32, INK_TEX_SIZE);
+    inkCtx.fillRect(INK_TEX_SIZE * 0.35, 0, INK_TEX_SIZE * 0.3, INK_TEX_SIZE);
   }
 
   inkTexture.needsUpdate = true;
@@ -248,13 +299,13 @@ function paintInkWorld(wx, wz, radius, team, colorHexStr, painter = null, wy = 0
   }
   inkTexture.needsUpdate = true;
 
-  if (wy > 0.15 && decalGroup.children.length < 180) {
+  if (wy > 0.18 && decalGroup.children.length < 200) {
     const decal = new THREE.Mesh(
-      new THREE.CircleGeometry(radius * 0.75, 10),
+      new THREE.CircleGeometry(radius * 0.7, 10),
       new THREE.MeshBasicMaterial({ color: colorHexStr, transparent: true, opacity: 0.9, depthWrite: false })
     );
     decal.rotation.x = -Math.PI / 2;
-    decal.position.set(wx, wy + 0.04, wz);
+    decal.position.set(wx, wy + 0.05, wz);
     decalGroup.add(decal);
   }
 
@@ -280,7 +331,7 @@ function paintInkWorld(wx, wz, radius, team, colorHexStr, painter = null, wy = 0
   }
   if (painter && newly > 0) {
     painter.painted += newly;
-    painter.special = Math.min(100, painter.special + newly * 1.15);
+    painter.special = Math.min(100, painter.special + newly * 1.0);
   }
 }
 
@@ -290,20 +341,20 @@ function getInkAtWorld(wx, wz) {
   return inkGrid[gz * GRID_RES + gx];
 }
 
-// ===== ステージ管理（流れるプール / アマゾン川 / 海の中 / Blender自作） =====
+// ===== ステージ管理（3倍広大ステージ＋丘・段差＋可愛い障害物＋観戦ウーパー） =====
 const stageGroup = new THREE.Group();
 scene.add(stageGroup);
 const ambientBubbles = [];
 const animatedWaters = [];
 const swimmingFish = [];
 const waterRipples = [];
+const spectators = [];
 let stageColliders = [];
 let stageBoxes = [];
 let jumpPads = [];
 let customGLTFScene = null;
 const gltfLoader = new GLTFLoader();
 
-// ===== リアルな水面テクスチャ（光のコースティクス＆波紋） =====
 function createWaterTexture(bgCol, causticCol, foamCol) {
   const c = document.createElement("canvas");
   c.width = 256;
@@ -312,7 +363,6 @@ function createWaterTexture(bgCol, causticCol, foamCol) {
   g.fillStyle = bgCol;
   g.fillRect(0, 0, 256, 256);
 
-  // 光の網目（コースティクス）
   g.strokeStyle = causticCol;
   g.lineWidth = 3;
   for (let i = 0; i < 24; i++) {
@@ -322,7 +372,6 @@ function createWaterTexture(bgCol, causticCol, foamCol) {
     g.ellipse(x, y, 22 + (i % 14), 10 + (i % 8), (i % 5) * 0.4, 0, Math.PI * 2);
     g.stroke();
   }
-  // 白波の筋
   g.strokeStyle = foamCol;
   g.lineWidth = 2.2;
   for (let y = 12; y < 256; y += 28) {
@@ -340,24 +389,331 @@ function createWaterTexture(bgCol, causticCol, foamCol) {
   return tex;
 }
 
+// ===== もっと可愛い3Dゆるキャラ・ウーパールーパー モデル =====
+function createAxolotlMesh(skin, isSpectator = false) {
+  const root = new THREE.Group();
+  const bodyMat = new THREE.MeshStandardMaterial({ color: skin.body, roughness: 0.42 });
+  const bellyMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5 });
+  const gillMat = new THREE.MeshStandardMaterial({ color: skin.gill, roughness: 0.45 });
+  const inkMat = new THREE.MeshStandardMaterial({ color: skin.inkHex, roughness: 0.35 });
+  const darkMat = new THREE.MeshStandardMaterial({ color: 0x1b1d28, roughness: 0.3 });
+  const whiteMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+
+  const bodyGroup = new THREE.Group();
+  root.add(bodyGroup);
+
+  // ぷっくり丸い2頭身ボディ
+  const torso = new THREE.Mesh(new THREE.SphereGeometry(0.76, 18, 16), bodyMat);
+  torso.scale.set(1.04, 0.94, 1.1);
+  torso.position.y = 0.85;
+  torso.castShadow = !isSpectator;
+  bodyGroup.add(torso);
+
+  // ふわふわ白いお腹
+  const belly = new THREE.Mesh(new THREE.SphereGeometry(0.55, 14, 12), bellyMat);
+  belly.scale.set(0.95, 0.9, 0.5);
+  belly.position.set(0, 0.8, 0.52);
+  bodyGroup.add(belly);
+
+  // ちょこんと可愛い4本の手足
+  [[-0.55, 0.3, 0.38], [0.55, 0.3, 0.38], [-0.55, 0.3, -0.38], [0.55, 0.3, -0.38]].forEach(([lx, ly, lz]) => {
+    const paw = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 10), bodyMat);
+    paw.scale.set(1.0, 0.78, 1.25);
+    paw.position.set(lx, ly, lz);
+    bodyGroup.add(paw);
+  });
+
+  // ぽてっと大きな頭
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.74, 18, 16), bodyMat);
+  head.scale.set(1.14, 0.94, 1.0);
+  head.position.set(0, 1.54, 0.14);
+  head.castShadow = !isSpectator;
+  bodyGroup.add(head);
+
+  // 6本のふさふさ外鰓（先端に可愛い丸玉付き！）
+  [-1, 1].forEach((side) => {
+    [-0.32, 0, 0.32].forEach((angY, idx) => {
+      const gill = new THREE.Mesh(new THREE.CapsuleGeometry(0.11, 0.44, 6, 8), gillMat);
+      gill.position.set(side * 0.88, 1.54 + (idx - 1) * 0.24, 0.06);
+      gill.rotation.z = side * (-1.15 - (idx - 1) * 0.28);
+      gill.rotation.y = angY;
+      bodyGroup.add(gill);
+      const tip = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 8), gillMat);
+      tip.position.set(side * 1.15, 1.54 + (idx - 1) * 0.34, 0.06);
+      bodyGroup.add(tip);
+    });
+  });
+
+  // キラキラ2重ハイライト黒目＆ぷっくりほっぺ
+  [-0.3, 0.3].forEach((ex) => {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.135, 12, 12), darkMat);
+    eye.position.set(ex, 1.6, 0.79);
+    bodyGroup.add(eye);
+    const hl1 = new THREE.Mesh(new THREE.SphereGeometry(0.052, 8, 8), whiteMat);
+    hl1.position.set(ex + 0.04, 1.65, 0.89);
+    bodyGroup.add(hl1);
+    const hl2 = new THREE.Mesh(new THREE.SphereGeometry(0.025, 6, 6), whiteMat);
+    hl2.position.set(ex - 0.03, 1.56, 0.9);
+    bodyGroup.add(hl2);
+
+    const cheek = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 8), gillMat);
+    cheek.scale.set(1.35, 0.72, 0.5);
+    cheek.position.set(ex * 1.48, 1.42, 0.74);
+    bodyGroup.add(cheek);
+  });
+
+  // にっこりスマイル口
+  const smile = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.028, 6, 12, Math.PI), darkMat);
+  smile.rotation.z = Math.PI;
+  smile.position.set(0, 1.43, 0.84);
+  bodyGroup.add(smile);
+
+  // ぷりぷり尻尾
+  const tail = new THREE.Mesh(new THREE.ConeGeometry(0.34, 1.15, 10), bodyMat);
+  tail.rotation.x = -Math.PI / 2;
+  tail.position.set(0, 0.72, -1.0);
+  bodyGroup.add(tail);
+
+  if (isSpectator) {
+    return { root, bodyGroup, tail };
+  }
+
+  // 背中のインクタンク
+  const tankFrame = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 0.88, 12), darkMat);
+  tankFrame.position.set(0, 1.02, -0.72);
+  bodyGroup.add(tankFrame);
+
+  const tankInk = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.21, 0.74, 12), inkMat);
+  tankInk.position.set(0, 1.02, -0.72);
+  bodyGroup.add(tankInk);
+
+  // 頭上の分かりやすいチームマーカー（逆三角形）
+  const marker = new THREE.Mesh(
+    new THREE.ConeGeometry(0.32, 0.52, 4),
+    new THREE.MeshBasicMaterial({ color: skin.inkHex })
+  );
+  marker.rotation.x = Math.PI;
+  marker.position.y = 2.75;
+  root.add(marker);
+
+  // 武器グループ（4種の見た目を切り替え可能！）
+  const gunGroup = new THREE.Group();
+  bodyGroup.add(gunGroup);
+
+  const gunModels = {};
+  // 1. 銃（AR）
+  const arG = new THREE.Group();
+  const arB = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.26, 1.2), darkMat);
+  arB.position.set(0.74, 1.05, 0.65);
+  arG.add(arB);
+  const arT = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 10), inkMat);
+  arT.position.set(0.74, 1.26, 0.45);
+  arG.add(arT);
+  gunGroup.add(arG);
+  gunModels.ar = arG;
+
+  // 2. 散乱銃（太いラッパ銃口）
+  const sgG = new THREE.Group();
+  const sgB = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.14, 1.05, 10), inkMat);
+  sgB.rotation.x = Math.PI / 2;
+  sgB.position.set(0.74, 1.05, 0.68);
+  sgG.add(sgB);
+  gunGroup.add(sgG);
+  gunModels.shotgun = sgG;
+
+  // 3. ライフル（超ロングバレル＋スコープ）
+  const snG = new THREE.Group();
+  const snB = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.2, 2.05), darkMat);
+  snB.position.set(0.72, 1.08, 1.02);
+  snG.add(snB);
+  const snSc = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.55, 8), inkMat);
+  snSc.rotation.x = Math.PI / 2;
+  snSc.position.set(0.72, 1.28, 0.65);
+  snG.add(snSc);
+  gunGroup.add(snG);
+  gunModels.sniper = snG;
+
+  // 4. 二丁拳銃（両手に2丁！）
+  const smgG = new THREE.Group();
+  [-0.72, 0.72].forEach((gx) => {
+    const p = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.22, 0.85), inkMat);
+    p.position.set(gx, 1.02, 0.62);
+    smgG.add(p);
+  });
+  gunGroup.add(smgG);
+  gunModels.smg = smgG;
+
+  const swimBlob = new THREE.Mesh(new THREE.SphereGeometry(0.7, 14, 10), inkMat);
+  swimBlob.scale.set(1.15, 0.28, 1.35);
+  swimBlob.position.y = 0.18;
+  swimBlob.visible = false;
+  root.add(swimBlob);
+
+  return { root, bodyGroup, tankInk, tail, gunModels, swimBlob, marker };
+}
+
+// ===== 観戦スタンド＆応援ウーパールーパーたち！ =====
+function buildSpectatorStands() {
+  [-HALF_ARENA - 6.5, HALF_ARENA + 6.5].forEach((sz, sideIdx) => {
+    const dirSign = sideIdx === 0 ? 1 : -1;
+    // 3段の可愛いカラフル観戦席
+    for (let row = 0; row < 3; row++) {
+      const bench = new THREE.Mesh(
+        new THREE.BoxGeometry(58, 1.4, 3.2),
+        new THREE.MeshStandardMaterial({ color: row % 2 === 0 ? 0xfff3d6 : 0xffd6e8, roughness: 0.55 })
+      );
+      bench.position.set(0, 0.7 + row * 1.4, sz - dirSign * row * 2.8);
+      bench.receiveShadow = true;
+      stageGroup.add(bench);
+    }
+
+    // 観戦しているゆるキャラ・ウーパールーパー（片側8匹 × 両側 = 16匹！）
+    for (let i = 0; i < 8; i++) {
+      const skin = AXOLOTL_SKINS[(i + sideIdx * 2) % AXOLOTL_SKINS.length];
+      const spec = createAxolotlMesh(skin, true);
+      const row = i % 3;
+      const sx = -24 + i * 6.8;
+      const sy = 1.45 + row * 1.4;
+      const curZ = sz - dirSign * row * 2.8;
+      spec.root.position.set(sx, sy, curZ);
+      spec.root.rotation.y = sideIdx === 0 ? 0 : Math.PI;
+      spec.root.scale.setScalar(1.12);
+      stageGroup.add(spec.root);
+      spectators.push({ mesh: spec.root, baseY: sy, phase: i * 0.9 + sideIdx * 2 });
+    }
+  });
+}
+
+// ===== 盛り上がり（丘）・段差（階段付き高台）・可愛い障害物ヘルパー =====
+function addHillMound(x, z, radius, height, color) {
+  const geo = new THREE.SphereGeometry(radius, 22, 12, 0, Math.PI * 2, 0, Math.PI / 2);
+  geo.scale(1, height / radius, 1);
+  const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color, roughness: 0.65 }));
+  mesh.position.set(x, 0, z);
+  mesh.receiveShadow = true;
+  mesh.castShadow = true;
+  stageGroup.add(mesh);
+  stageColliders.push(mesh);
+}
+
+function addSteppedPlatform(x, z, w, h, d, color, trimColor = 0xffffff) {
+  // 本体高台
+  const main = addStageBox(x, h / 2, z, w, h, d, color, true);
+  // 分かりやすい明るい縁取り
+  const trim = new THREE.Mesh(
+    new THREE.BoxGeometry(w + 0.3, 0.22, d + 0.3),
+    new THREE.MeshStandardMaterial({ color: trimColor, roughness: 0.4 })
+  );
+  trim.position.set(x, h - 0.08, z);
+  stageGroup.add(trim);
+
+  // 左右に歩いて登れる段差（ステップ階段）
+  const steps = 3;
+  for (let i = 1; i <= steps; i++) {
+    const sh = h * (1 - i / (steps + 1));
+    const offset = w / 2 + i * 1.4 - 0.7;
+    addStageBox(x - offset, sh / 2, z, 1.5, sh, d * 0.72, trimColor, true);
+    addStageBox(x + offset, sh / 2, z, 1.5, sh, d * 0.72, trimColor, true);
+  }
+  return main;
+}
+
+function addDuckFloat(x, z, color = 0xffe047) {
+  const g = new THREE.Group();
+  g.position.set(x, 0, z);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(2.4, 0.75, 10, 22), new THREE.MeshStandardMaterial({ color, roughness: 0.3 }));
+  ring.rotation.x = Math.PI / 2;
+  ring.position.y = 0.75;
+  ring.castShadow = true;
+  g.add(ring);
+  // 可愛いアヒルの頭とくちばし！
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.95, 14, 12), new THREE.MeshStandardMaterial({ color, roughness: 0.3 }));
+  head.position.set(0, 2.2, 2.1);
+  g.add(head);
+  const beak = new THREE.Mesh(new THREE.ConeGeometry(0.42, 0.9, 8), new THREE.MeshStandardMaterial({ color: 0xff7b1a }));
+  beak.rotation.x = Math.PI / 2;
+  beak.position.set(0, 2.05, 3.05);
+  g.add(beak);
+  stageGroup.add(g);
+  stageColliders.push(ring);
+  stageBoxes.push({ box: new THREE.Box3().setFromObject(ring), topY: 1.55 });
+}
+
+function addBeachBall(x, z, r = 1.8) {
+  const m = new THREE.Mesh(
+    new THREE.SphereGeometry(r, 16, 14),
+    new THREE.MeshStandardMaterial({ color: 0xff597b, roughness: 0.25 })
+  );
+  m.position.set(x, r, z);
+  m.castShadow = true;
+  stageGroup.add(m);
+  const band = new THREE.Mesh(
+    new THREE.TorusGeometry(r * 0.98, 0.2, 8, 20),
+    new THREE.MeshStandardMaterial({ color: 0xffe866 })
+  );
+  band.position.set(x, r, z);
+  stageGroup.add(band);
+  stageColliders.push(m);
+  stageBoxes.push({ box: new THREE.Box3().setFromObject(m), topY: r * 2 });
+}
+
+function addCutePearlShell(x, z) {
+  const base = new THREE.Mesh(
+    new THREE.CylinderGeometry(2.6, 2.8, 0.8, 16),
+    new THREE.MeshStandardMaterial({ color: 0xffb3d9, roughness: 0.4 })
+  );
+  base.position.set(x, 0.4, z);
+  stageGroup.add(base);
+  const pearl = new THREE.Mesh(
+    new THREE.SphereGeometry(1.15, 16, 14),
+    new THREE.MeshStandardMaterial({ color: 0xfff8f0, roughness: 0.12, metalness: 0.25 })
+  );
+  pearl.position.set(x, 1.55, z);
+  stageGroup.add(pearl);
+  stageColliders.push(base, pearl);
+  stageBoxes.push({ box: new THREE.Box3().setFromObject(base), topY: 2.2 });
+}
+
+function addCuteMushroomLog(x, z, rotY = 0) {
+  const g = new THREE.Group();
+  g.position.set(x, 0, z);
+  g.rotation.y = rotY;
+  const log = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.35, 8.5, 12), new THREE.MeshStandardMaterial({ color: 0x8d5524, roughness: 0.8 }));
+  log.rotation.z = Math.PI / 2;
+  log.position.y = 1.1;
+  log.castShadow = true;
+  g.add(log);
+  // 可愛い赤キノコ
+  [-2.2, 2.0].forEach((mx) => {
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 0.9, 8), new THREE.MeshStandardMaterial({ color: 0xfff4e0 }));
+    stem.position.set(mx, 2.5, 0);
+    g.add(stem);
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.85, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xff4d6d }));
+    cap.position.set(mx, 2.8, 0);
+    g.add(cap);
+  });
+  stageGroup.add(g);
+  stageColliders.push(log);
+  stageBoxes.push({ box: new THREE.Box3().setFromObject(log), topY: 2.35 });
+}
+
 function addPalmTree(x, z, scale = 1) {
   const g = new THREE.Group();
   g.position.set(x, 0, z);
   g.scale.setScalar(scale);
   const trunkMat = new THREE.MeshStandardMaterial({ color: 0x8b5a2b, roughness: 0.85 });
   for (let i = 0; i < 5; i++) {
-    const seg = new THREE.Mesh(new THREE.CylinderGeometry(0.32 - i * 0.03, 0.4 - i * 0.03, 1.8, 8), trunkMat);
-    seg.position.set(i * 0.22, 0.9 + i * 1.65, 0);
+    const seg = new THREE.Mesh(new THREE.CylinderGeometry(0.35 - i * 0.03, 0.45 - i * 0.03, 2.0, 8), trunkMat);
+    seg.position.set(i * 0.25, 1.0 + i * 1.85, 0);
     seg.rotation.z = -0.11;
-    seg.castShadow = true;
     g.add(seg);
   }
   const leafMat = new THREE.MeshStandardMaterial({ color: 0x2ec46b, roughness: 0.65, side: THREE.DoubleSide });
   for (let i = 0; i < 7; i++) {
     const ang = (i / 7) * Math.PI * 2;
-    const leaf = new THREE.Mesh(new THREE.ConeGeometry(0.95, 4.2, 5), leafMat);
+    const leaf = new THREE.Mesh(new THREE.ConeGeometry(1.1, 4.8, 5), leafMat);
     leaf.scale.set(1, 1, 0.25);
-    leaf.position.set(1.0 + Math.cos(ang) * 1.8, 8.7, Math.sin(ang) * 1.8);
+    leaf.position.set(1.2 + Math.cos(ang) * 2.1, 9.8, Math.sin(ang) * 2.1);
     leaf.rotation.z = -Math.PI / 2 - 0.35;
     leaf.rotation.y = -ang;
     g.add(leaf);
@@ -366,22 +722,19 @@ function addPalmTree(x, z, scale = 1) {
 }
 
 function addSkyCloudsAndSun() {
-  const sun = new THREE.Mesh(
-    new THREE.SphereGeometry(5.5, 16, 16),
-    new THREE.MeshBasicMaterial({ color: 0xfff5b8 })
-  );
-  sun.position.set(55, 48, -62);
+  const sun = new THREE.Mesh(new THREE.SphereGeometry(7.5, 16, 16), new THREE.MeshBasicMaterial({ color: 0xfff5b8 }));
+  sun.position.set(78, 66, -88);
   stageGroup.add(sun);
 
-  const cloudMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.82 });
-  for (let i = 0; i < 12; i++) {
+  const cloudMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85 });
+  for (let i = 0; i < 14; i++) {
     const cg = new THREE.Group();
-    const ang = (i / 12) * Math.PI * 2;
-    const r = 64 + (i % 3) * 14;
-    cg.position.set(Math.cos(ang) * r, 24 + (i % 4) * 5, Math.sin(ang) * r);
+    const ang = (i / 14) * Math.PI * 2;
+    const r = 92 + (i % 3) * 18;
+    cg.position.set(Math.cos(ang) * r, 32 + (i % 4) * 6, Math.sin(ang) * r);
     for (let j = 0; j < 3; j++) {
-      const m = new THREE.Mesh(new THREE.SphereGeometry(3.4 + j * 0.9, 10, 8), cloudMat);
-      m.position.set((j - 1) * 3.4, (j % 2) * 1.2, 0);
+      const m = new THREE.Mesh(new THREE.SphereGeometry(4.5 + j * 1.1, 10, 8), cloudMat);
+      m.position.set((j - 1) * 4.5, (j % 2) * 1.5, 0);
       cg.add(m);
     }
     stageGroup.add(cg);
@@ -390,157 +743,110 @@ function addSkyCloudsAndSun() {
 
 function buildPoolSurroundings() {
   addSkyCloudsAndSun();
-  // 外周リゾートデッキ（白いタイルテラス）
-  const deckMat = new THREE.MeshStandardMaterial({ color: 0xf4efe6, roughness: 0.7 });
-  const deckOuter = new THREE.Mesh(new THREE.RingGeometry(36, 56, 4), deckMat);
+  const deckMat = new THREE.MeshStandardMaterial({ color: 0xf6f1e7, roughness: 0.7 });
+  const deckOuter = new THREE.Mesh(new THREE.RingGeometry(64, 92, 4), deckMat);
   deckOuter.rotation.x = -Math.PI / 2;
   deckOuter.rotation.z = Math.PI / 4;
-  deckOuter.position.y = -0.15;
+  deckOuter.position.y = -0.2;
   stageGroup.add(deckOuter);
 
-  // 水平線まで広がる青い海
   const oceanTex = createWaterTexture("#0096c7", "rgba(180,245,255,0.45)", "rgba(255,255,255,0.35)");
-  oceanTex.repeat.set(16, 16);
-  const ocean = new THREE.Mesh(
-    new THREE.PlaneGeometry(340, 340),
-    new THREE.MeshStandardMaterial({ map: oceanTex, roughness: 0.14, metalness: 0.2 })
-  );
+  oceanTex.repeat.set(22, 22);
+  const ocean = new THREE.Mesh(new THREE.PlaneGeometry(520, 520), new THREE.MeshStandardMaterial({ map: oceanTex, roughness: 0.14, metalness: 0.2 }));
   ocean.rotation.x = -Math.PI / 2;
-  ocean.position.y = -0.8;
+  ocean.position.y = -0.9;
   stageGroup.add(ocean);
   animatedWaters.push({ type: "scroll", tex: oceanTex, vx: 0.08, vy: 0.05 });
 
-  // 巨大螺旋ウォータースライダー（北西コーナー外周にそびえる！）
+  // 巨大螺旋ウォータースライダー
   const slidePts = [];
   for (let i = 0; i <= 28; i++) {
     const t = i / 28;
     const ang = t * Math.PI * 3.2;
-    slidePts.push(new THREE.Vector3(-38 + Math.cos(ang) * 7.5, 19 - t * 17.5, -36 + Math.sin(ang) * 7.5));
+    slidePts.push(new THREE.Vector3(-62 + Math.cos(ang) * 9.5, 25 - t * 23, -56 + Math.sin(ang) * 9.5));
   }
-  const slideCurve = new THREE.CatmullRomCurve3(slidePts);
-  const slideMesh = new THREE.Mesh(
-    new THREE.TubeGeometry(slideCurve, 44, 1.35, 10, false),
-    new THREE.MeshStandardMaterial({ color: 0xff597b, roughness: 0.25, metalness: 0.1 })
-  );
-  stageGroup.add(slideMesh);
-  const towerPole = new THREE.Mesh(
-    new THREE.CylinderGeometry(1.1, 1.3, 21, 12),
-    new THREE.MeshStandardMaterial({ color: 0xffe866, roughness: 0.4 })
-  );
-  towerPole.position.set(-38, 10.5, -36);
-  stageGroup.add(towerPole);
+  stageGroup.add(new THREE.Mesh(
+    new THREE.TubeGeometry(new THREE.CatmullRomCurve3(slidePts), 44, 1.7, 10, false),
+    new THREE.MeshStandardMaterial({ color: 0xff597b, roughness: 0.25 })
+  ));
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.6, 27, 12), new THREE.MeshStandardMaterial({ color: 0xffe866 }));
+  pole.position.set(-62, 13.5, -56);
+  stageGroup.add(pole);
 
-  // リゾートホテル＆観戦スタンド（東・南外周）
-  [
-    { x: 46, z: -20, w: 12, h: 16, d: 24, col: 0xfff8ec, roof: 0x00b4d8 },
-    { x: 46, z: 20, w: 12, h: 12, d: 20, col: 0xffe8d6, roof: 0xff6fa8 },
-    { x: -46, z: 22, w: 10, h: 10, d: 22, col: 0xe8f8ff, roof: 0x4ff27c },
-  ].forEach((b) => {
-    const body = new THREE.Mesh(new THREE.BoxGeometry(b.w, b.h, b.d), new THREE.MeshStandardMaterial({ color: b.col, roughness: 0.6 }));
-    body.position.set(b.x, b.h / 2 - 0.1, b.z);
-    stageGroup.add(body);
-    const roof = new THREE.Mesh(new THREE.BoxGeometry(b.w + 1, 1.2, b.d + 1), new THREE.MeshStandardMaterial({ color: b.roof, roughness: 0.4 }));
-    roof.position.set(b.x, b.h + 0.5, b.z);
-    stageGroup.add(roof);
-  });
-
-  // 外周のヤシの木
-  [[-34, -12], [-34, 8], [34, -12], [34, 12], [-18, -36], [18, -36], [-18, 36], [18, 36]].forEach(([px, pz], idx) => {
-    addPalmTree(px, pz, 0.9 + (idx % 3) * 0.18);
+  [[-56, -20], [-56, 20], [56, -20], [56, 20], [-36, -62], [36, -62], [-36, 62], [36, 62]].forEach(([px, pz], idx) => {
+    addPalmTree(px, pz, 1.15 + (idx % 3) * 0.2);
   });
 }
 
 function buildAmazonSurroundings() {
   addSkyCloudsAndSun();
-  // 外周のジャングル大地
-  const ground = new THREE.Mesh(
-    new THREE.PlaneGeometry(320, 320),
-    new THREE.MeshStandardMaterial({ color: 0x244a32, roughness: 0.9 })
-  );
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(500, 500), new THREE.MeshStandardMaterial({ color: 0x244a32, roughness: 0.9 }));
   ground.rotation.x = -Math.PI / 2;
   ground.position.y = -0.5;
   stageGroup.add(ground);
 
-  // 周囲を囲むジャングルの岩崖＆山
   const cliffMat = new THREE.MeshStandardMaterial({ color: 0x4d594e, roughness: 0.85 });
   const leafMat = new THREE.MeshStandardMaterial({ color: 0x1f5c3a, roughness: 0.8 });
-  for (let i = 0; i < 18; i++) {
-    const ang = (i / 18) * Math.PI * 2;
-    const distR = 46 + (i % 3) * 8;
-    const h = 14 + (i % 4) * 7;
-    const rock = new THREE.Mesh(new THREE.ConeGeometry(12 + (i % 3) * 4, h, 7), cliffMat);
+  for (let i = 0; i < 20; i++) {
+    const ang = (i / 20) * Math.PI * 2;
+    const distR = 72 + (i % 3) * 10;
+    const h = 18 + (i % 4) * 8;
+    const rock = new THREE.Mesh(new THREE.ConeGeometry(16 + (i % 3) * 4, h, 7), cliffMat);
     rock.position.set(Math.cos(ang) * distR, h / 2 - 1, Math.sin(ang) * distR);
     stageGroup.add(rock);
-    const bush = new THREE.Mesh(new THREE.DodecahedronGeometry(6.5), leafMat);
-    bush.position.set(Math.cos(ang) * (distR - 5), h * 0.65, Math.sin(ang) * (distR - 5));
+    const bush = new THREE.Mesh(new THREE.DodecahedronGeometry(8.5), leafMat);
+    bush.position.set(Math.cos(ang) * (distR - 6), h * 0.65, Math.sin(ang) * (distR - 6));
     stageGroup.add(bush);
   }
 
-  // 北側から川へ流れ落ちる3Dの滝！
   const fallTex = createWaterTexture("#36c2d6", "rgba(255,255,255,0.75)", "rgba(255,255,255,0.85)");
   fallTex.repeat.set(2, 3);
   const waterfall = new THREE.Mesh(
-    new THREE.PlaneGeometry(16, 22),
+    new THREE.PlaneGeometry(24, 30),
     new THREE.MeshStandardMaterial({ map: fallTex, transparent: true, opacity: 0.86, roughness: 0.15 })
   );
-  waterfall.position.set(0, 10, -34);
+  waterfall.position.set(0, 14, -62);
   stageGroup.add(waterfall);
   animatedWaters.push({ type: "scroll", tex: fallTex, vx: 0, vy: 0.95 });
 }
 
 function buildUnderwaterSurroundings() {
-  // 外周の海底砂地
-  const seabed = new THREE.Mesh(
-    new THREE.PlaneGeometry(300, 300),
-    new THREE.MeshStandardMaterial({ color: 0x0f3b52, roughness: 0.85 })
-  );
+  const seabed = new THREE.Mesh(new THREE.PlaneGeometry(500, 500), new THREE.MeshStandardMaterial({ color: 0x0f3b52, roughness: 0.85 }));
   seabed.rotation.x = -Math.PI / 2;
   seabed.position.y = -0.45;
   stageGroup.add(seabed);
 
-  // 外周の巨大サンゴ岩＆アーチ
   const coralColors = [0xff6b8b, 0xff9f1c, 0xb565f2, 0x2ec4b6, 0x3a86ff];
-  for (let i = 0; i < 16; i++) {
-    const ang = (i / 16) * Math.PI * 2;
-    const r = 42 + (i % 3) * 8;
-    const h = 10 + (i % 4) * 5;
-    const c = new THREE.Mesh(
-      new THREE.ConeGeometry(5 + (i % 3) * 2, h, 7),
-      new THREE.MeshStandardMaterial({ color: coralColors[i % coralColors.length], roughness: 0.6 })
-    );
+  for (let i = 0; i < 18; i++) {
+    const ang = (i / 18) * Math.PI * 2;
+    const r = 68 + (i % 3) * 10;
+    const h = 14 + (i % 4) * 6;
+    const c = new THREE.Mesh(new THREE.ConeGeometry(7 + (i % 3) * 2, h, 7), new THREE.MeshStandardMaterial({ color: coralColors[i % coralColors.length], roughness: 0.6 }));
     c.position.set(Math.cos(ang) * r, h / 2 - 0.5, Math.sin(ang) * r);
     stageGroup.add(c);
   }
 
-  // 海面から斜めに差し込む光の柱（ゴッドレイ）
   const rayMat = new THREE.MeshBasicMaterial({ color: 0x9ef0ff, transparent: true, opacity: 0.12, side: THREE.DoubleSide, depthWrite: false });
-  for (let i = 0; i < 7; i++) {
-    const ray = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 5.5, 34, 8, 1, true), rayMat);
-    ray.position.set((i - 3) * 11, 16, ((i % 3) - 1) * 12);
+  for (let i = 0; i < 8; i++) {
+    const ray = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 7.5, 48, 8, 1, true), rayMat);
+    ray.position.set((i - 3.5) * 14, 22, ((i % 3) - 1) * 18);
     ray.rotation.z = 0.22;
     stageGroup.add(ray);
   }
 
-  // ステージの周りを泳ぐ3D熱帯魚の群れ！
   const fishColors = [0xffd166, 0xff6b8b, 0x5ce1ff, 0x80ff72, 0xff9f1c];
-  for (let i = 0; i < 20; i++) {
+  for (let i = 0; i < 24; i++) {
     const fg = new THREE.Group();
     const col = fishColors[i % fishColors.length];
-    const body = new THREE.Mesh(new THREE.SphereGeometry(0.45, 8, 8), new THREE.MeshStandardMaterial({ color: col, roughness: 0.35 }));
+    const body = new THREE.Mesh(new THREE.SphereGeometry(0.55, 8, 8), new THREE.MeshStandardMaterial({ color: col, roughness: 0.35 }));
     body.scale.set(0.6, 0.75, 1.5);
     fg.add(body);
-    const tail = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.5, 4), new THREE.MeshStandardMaterial({ color: col }));
+    const tail = new THREE.Mesh(new THREE.ConeGeometry(0.4, 0.6, 4), new THREE.MeshStandardMaterial({ color: col }));
     tail.rotation.x = Math.PI / 2;
-    tail.position.z = -0.75;
+    tail.position.z = -0.85;
     fg.add(tail);
     stageGroup.add(fg);
-    swimmingFish.push({
-      mesh: fg,
-      radius: 31 + (i % 5) * 4.5,
-      angle: (i / 20) * Math.PI * 2,
-      speed: 0.22 + (i % 4) * 0.08,
-      y: 3.5 + (i % 6) * 2.2,
-    });
+    swimmingFish.push({ mesh: fg, radius: 54 + (i % 5) * 6, angle: (i / 24) * Math.PI * 2, speed: 0.2 + (i % 4) * 0.07, y: 5 + (i % 6) * 2.5 });
   }
 }
 
@@ -549,6 +855,7 @@ function clearStageObjects() {
   ambientBubbles.length = 0;
   animatedWaters.length = 0;
   swimmingFish.length = 0;
+  spectators.length = 0;
   stageColliders = [floorMesh];
   stageBoxes = [];
   jumpPads = [];
@@ -557,55 +864,39 @@ function clearStageObjects() {
 function addStageBox(x, y, z, w, h, d, color, isWalkableTop = true) {
   const mesh = new THREE.Mesh(
     new THREE.BoxGeometry(w, h, d),
-    new THREE.MeshStandardMaterial({ color, roughness: 0.55, metalness: 0.08 })
+    new THREE.MeshStandardMaterial({ color, roughness: 0.55, metalness: 0.06 })
   );
   mesh.position.set(x, y, z);
   mesh.castShadow = true;
   mesh.receiveShadow = true;
   stageGroup.add(mesh);
   stageColliders.push(mesh);
-  if (!isWalkableTop || h > 1.35) {
+  if (!isWalkableTop || h > 1.4) {
     stageBoxes.push({ box: new THREE.Box3().setFromObject(mesh), topY: y + h / 2 });
   }
   return mesh;
 }
 
-function addCylinderObstacle(x, y, z, rt, rb, h, color, rotZ = 0, rotX = 0) {
+function addCylinderObstacle(x, y, z, rt, rb, h, color) {
   const mesh = new THREE.Mesh(
     new THREE.CylinderGeometry(rt, rb, h, 14),
     new THREE.MeshStandardMaterial({ color, roughness: 0.6 })
   );
   mesh.position.set(x, y, z);
-  mesh.rotation.set(rotX, 0, rotZ);
   mesh.castShadow = true;
   mesh.receiveShadow = true;
   stageGroup.add(mesh);
   stageColliders.push(mesh);
-  if (h > 1.3 && rotZ === 0 && rotX === 0) {
-    stageBoxes.push({ box: new THREE.Box3().setFromObject(mesh), topY: y + h / 2 });
-  }
+  if (h > 1.4) stageBoxes.push({ box: new THREE.Box3().setFromObject(mesh), topY: y + h / 2 });
   return mesh;
-}
-
-function addFloatRing(x, z, color) {
-  const ring = new THREE.Mesh(
-    new THREE.TorusGeometry(1.75, 0.55, 10, 20),
-    new THREE.MeshStandardMaterial({ color, roughness: 0.3 })
-  );
-  ring.rotation.x = Math.PI / 2;
-  ring.position.set(x, 0.55, z);
-  ring.castShadow = true;
-  stageGroup.add(ring);
-  stageColliders.push(ring);
-  stageBoxes.push({ box: new THREE.Box3().setFromObject(ring), topY: 1.15 });
 }
 
 function addJumpPad(x, z, tx, tz) {
   const pad = new THREE.Mesh(
-    new THREE.CylinderGeometry(1.5, 1.7, 0.25, 16),
+    new THREE.CylinderGeometry(2.0, 2.2, 0.3, 18),
     new THREE.MeshStandardMaterial({ color: 0xffe866, emissive: 0x554400, roughness: 0.3 })
   );
-  pad.position.set(x, 0.13, z);
+  pad.position.set(x, 0.15, z);
   stageGroup.add(pad);
   jumpPads.push({ x, z, tx, tz, mesh: pad });
 }
@@ -614,18 +905,18 @@ function buildArenaPerimeter(wallColor = 0x1e2536, trimColor = 0xffe866) {
   const wallMat = new THREE.MeshStandardMaterial({ color: wallColor, roughness: 0.6 });
   const trimMat = new THREE.MeshStandardMaterial({ color: trimColor, roughness: 0.4 });
   const specs = [
-    [0, 1.5, -HALF_ARENA - 0.5, ARENA_SIZE + 2, 3, 1],
-    [0, 1.5, HALF_ARENA + 0.5, ARENA_SIZE + 2, 3, 1],
-    [-HALF_ARENA - 0.5, 1.5, 0, 1, 3, ARENA_SIZE + 2],
-    [HALF_ARENA + 0.5, 1.5, 0, 1, 3, ARENA_SIZE + 2],
+    [0, 1.4, -HALF_ARENA - 0.5, ARENA_SIZE + 2, 2.8, 1],
+    [0, 1.4, HALF_ARENA + 0.5, ARENA_SIZE + 2, 2.8, 1],
+    [-HALF_ARENA - 0.5, 1.4, 0, 1, 2.8, ARENA_SIZE + 2],
+    [HALF_ARENA + 0.5, 1.4, 0, 1, 2.8, ARENA_SIZE + 2],
   ];
   for (const [x, y, z, w, h, d] of specs) {
     const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wallMat);
     m.position.set(x, y, z);
     stageGroup.add(m);
     stageColliders.push(m);
-    const trim = new THREE.Mesh(new THREE.BoxGeometry(w, 0.28, d), trimMat);
-    trim.position.set(x, y + 1.55, z);
+    const trim = new THREE.Mesh(new THREE.BoxGeometry(w, 0.3, d), trimMat);
+    trim.position.set(x, y + 1.45, z);
     stageGroup.add(trim);
   }
 }
@@ -634,10 +925,11 @@ function buildStage() {
   clearStageObjects();
   const meta = STAGE_META[config.stageId] || STAGE_META.lazy_pool;
   scene.background = new THREE.Color(meta.sky);
-  scene.fog = new THREE.Fog(meta.fog, 36, meta.fogFar);
+  scene.fog = new THREE.Fog(meta.fog, 58, meta.fogFar);
 
   if (customGLTFScene) {
     buildArenaPerimeter(0x222a3d, 0xffe866);
+    buildSpectatorStands();
     const clone = customGLTFScene.clone(true);
     clone.traverse((child) => {
       if (child.isMesh) {
@@ -652,157 +944,112 @@ function buildStage() {
   }
 
   hudStageName.textContent = meta.name;
+  buildSpectatorStands();
 
   if (config.stageId === "lazy_pool") {
-    // 🌊 流れるプール ＋ リアルな3D流水面 ＋ リゾート背景
     buildArenaPerimeter(0xe8f4ff, 0x00b4d8);
     buildPoolSurroundings();
 
-    // リアルなドーナツ型3D水面（半透明・光沢・波打ち・時計回り水流！）
-    const poolWaterTex = createWaterTexture("rgba(12, 168, 224, 0.52)", "rgba(215, 252, 255, 0.72)", "rgba(255, 255, 255, 0.55)");
-    poolWaterTex.repeat.set(6, 6);
-    const poolGeo = new THREE.RingGeometry(9.2, 22.0, 56, 8);
+    // 広大なリアル3Dドーナツ水流面（半径 15.5 〜 38）
+    const poolWaterTex = createWaterTexture("rgba(12, 168, 224, 0.52)", "rgba(215, 252, 255, 0.75)", "rgba(255, 255, 255, 0.58)");
+    poolWaterTex.repeat.set(9, 9);
+    const poolGeo = new THREE.RingGeometry(15.5, 38.0, 64, 10);
     poolGeo.rotateX(-Math.PI / 2);
     const poolWater = new THREE.Mesh(
       poolGeo,
-      new THREE.MeshStandardMaterial({
-        map: poolWaterTex,
-        color: 0x3ad6ff,
-        transparent: true,
-        opacity: 0.62,
-        roughness: 0.06,
-        metalness: 0.18,
-        depthWrite: false,
-      })
+      new THREE.MeshStandardMaterial({ map: poolWaterTex, color: 0x3ad6ff, transparent: true, opacity: 0.62, roughness: 0.06, metalness: 0.18, depthWrite: false })
     );
     poolWater.position.y = 0.28;
     stageGroup.add(poolWater);
-    animatedWaters.push({ type: "ring", mesh: poolWater, geo: poolGeo, baseY: 0.28, speed: -0.26 });
+    animatedWaters.push({ type: "ring", mesh: poolWater, geo: poolGeo, speed: -0.22 });
 
-    // プールの内側・外側の白いタイル縁石
-    [9.1, 22.1].forEach((rr) => {
-      const rim = new THREE.Mesh(
-        new THREE.TorusGeometry(rr, 0.22, 8, 56),
-        new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.35 })
-      );
+    [15.4, 38.1].forEach((rr) => {
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(rr, 0.28, 8, 64), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.35 }));
       rim.rotation.x = Math.PI / 2;
-      rim.position.y = 0.22;
+      rim.position.y = 0.24;
       stageGroup.add(rim);
     });
 
-    // 中央のリゾート島（ガチヤグラの邪魔にならないよう南北に配置）
-    addStageBox(0, 0.75, -10.5, 9.5, 1.5, 6.0, 0xf2d194);
-    addStageBox(0, 0.75, 10.5, 9.5, 1.5, 6.0, 0xf2d194);
-    // ビーチパラソル
-    [[-2, -10.5, 0xff597b], [2, 10.5, 0xffbe0b]].forEach(([px, pz, col]) => {
-      addCylinderObstacle(px, 2.7, pz, 0.14, 0.14, 2.6, 0xffffff);
-      const canopy = new THREE.Mesh(
-        new THREE.ConeGeometry(2.6, 1.1, 10),
-        new THREE.MeshStandardMaterial({ color: col, roughness: 0.45 })
-      );
-      canopy.position.set(px, 4.1, pz);
-      stageGroup.add(canopy);
-    });
-    // カラフル浮き輪
-    addFloatRing(-12, -12, 0xff6fa8);
-    addFloatRing(12, 12, 0x4ff27c);
-    addFloatRing(-12, 12, 0xffd166);
-    addFloatRing(12, -12, 0x4cc9f0);
-    // 監視台ブロック
-    addStageBox(-16, 1.1, -6, 3.5, 2.2, 4.5, 0xff8fab);
-    addStageBox(16, 1.1, 6, 3.5, 2.2, 4.5, 0x72efdd);
-    addJumpPad(-17, 15, -3, 10);
-    addJumpPad(17, -15, 3, -10);
+    // 階段付き段差高台（南北の広いリゾート島）
+    addSteppedPlatform(0, -16, 13, 2.2, 8, 0xf7d794, 0xff85a2);
+    addSteppedPlatform(0, 16, 13, 2.2, 8, 0xf7d794, 0x70d6ff);
+    // 盛り上がっている丘（左右の砂山マウンド）
+    addHillMound(-26, -24, 7.5, 2.8, 0xffe5b4);
+    addHillMound(26, 24, 7.5, 2.8, 0xffe5b4);
+    // 可愛いアヒルちゃん浮き輪＆ビーチボール！
+    addDuckFloat(-18, -15, 0xffe047);
+    addDuckFloat(18, 15, 0xff85b8);
+    addBeachBall(-20, 18, 2.2);
+    addBeachBall(20, -18, 2.2);
+    addJumpPad(-32, 26, -6, 16);
+    addJumpPad(32, -26, 6, -16);
   } else if (config.stageId === "amazon_river") {
-    // 🌿 アマゾン川 ＋ リアルな3D川水面 ＋ ジャングル＆滝背景
     buildArenaPerimeter(0x28422b, 0x74c69d);
     buildAmazonSurroundings();
 
     const riverTex = createWaterTexture("rgba(18, 128, 122, 0.56)", "rgba(170, 245, 225, 0.5)", "rgba(255, 255, 255, 0.35)");
-    riverTex.repeat.set(3, 8);
-    const riverGeo = new THREE.PlaneGeometry(19, ARENA_SIZE, 12, 28);
+    riverTex.repeat.set(4, 12);
+    const riverGeo = new THREE.PlaneGeometry(29, ARENA_SIZE, 14, 34);
     riverGeo.rotateX(-Math.PI / 2);
     const riverMesh = new THREE.Mesh(
       riverGeo,
-      new THREE.MeshStandardMaterial({
-        map: riverTex,
-        color: 0x26b5a9,
-        transparent: true,
-        opacity: 0.58,
-        roughness: 0.1,
-        metalness: 0.15,
-        depthWrite: false,
-      })
+      new THREE.MeshStandardMaterial({ map: riverTex, color: 0x26b5a9, transparent: true, opacity: 0.58, roughness: 0.1, metalness: 0.15, depthWrite: false })
     );
     riverMesh.position.y = 0.24;
     stageGroup.add(riverMesh);
-    animatedWaters.push({ type: "plane", mesh: riverMesh, geo: riverGeo, tex: riverTex, vx: 0, vy: 0.42, baseY: 0.24 });
+    animatedWaters.push({ type: "plane", mesh: riverMesh, geo: riverGeo, tex: riverTex, vx: 0, vy: 0.42 });
 
-    // 巨大なハスの葉（リリーパッド足場）
-    [
-      [-7, -9, 3.6], [7, 9, 3.6], [-8, 10, 3.2], [8, -10, 3.2], [0, -14, 3.4], [0, 14, 3.4],
-    ].forEach(([lx, lz, lr]) => {
-      addCylinderObstacle(lx, 0.28, lz, lr, lr * 0.95, 0.45, 0x40916c);
+    // 盛り上がった苔の丘＆段差ブリッジ
+    addHillMound(-26, 0, 8.5, 3.0, 0x52b788);
+    addHillMound(26, 0, 8.5, 3.0, 0x52b788);
+    addSteppedPlatform(0, -18, 12, 2.0, 7, 0x9c6644, 0x74c69d);
+    addSteppedPlatform(0, 18, 12, 2.0, 7, 0x9c6644, 0x74c69d);
+    // 可愛いキノコ付き丸太
+    addCuteMushroomLog(-18, -14, 0.4);
+    addCuteMushroomLog(18, 14, 0.4);
+    // お花の咲いた大きなハスの葉
+    [[-10, -10], [10, 10], [-12, 22], [12, -22]].forEach(([lx, lz]) => {
+      addCylinderObstacle(lx, 0.35, lz, 4.4, 4.2, 0.55, 0x40916c);
+      const flower = new THREE.Mesh(new THREE.SphereGeometry(0.85, 10, 8), new THREE.MeshStandardMaterial({ color: 0xff8fab }));
+      flower.position.set(lx + 1.8, 0.9, lz);
+      stageGroup.add(flower);
     });
-    // 大きな流木カバー
-    addStageBox(-11, 1.0, -4, 2.6, 2.0, 7.5, 0x7f4f24);
-    addStageBox(11, 1.0, 4, 2.6, 2.0, 7.5, 0x7f4f24);
-    // 岩場
-    addStageBox(-15, 1.3, 11, 5.2, 2.6, 4.4, 0x6c757d);
-    addStageBox(15, 1.3, -11, 5.2, 2.6, 4.4, 0x6c757d);
-    // ジャングルの木（装飾）
-    [[-22, -20], [22, -20], [-22, 20], [22, 20], [0, -24], [0, 24]].forEach(([tx, tz]) => {
-      addCylinderObstacle(tx, 3.2, tz, 0.7, 0.9, 6.4, 0x6f4518);
-      const leaves = new THREE.Mesh(
-        new THREE.DodecahedronGeometry(3.4),
-        new THREE.MeshStandardMaterial({ color: 0x2d6a4f, roughness: 0.75 })
-      );
-      leaves.position.set(tx, 7.2, tz);
-      stageGroup.add(leaves);
-    });
-    addJumpPad(-17, -15, -5, -8);
-    addJumpPad(17, 15, 5, 8);
+    addJumpPad(-30, -24, -8, -12);
+    addJumpPad(30, 24, 8, 12);
   } else {
-    // 🐠 海の中 ＋ 光柱・サンゴの谷・泳ぐ熱帯魚背景
     buildArenaPerimeter(0x0b3a54, 0x48cae4);
     buildUnderwaterSurroundings();
-    // 色鮮やかなサンゴ礁の柱＆岩
-    addCylinderObstacle(-10, 1.7, -9, 1.4, 2.1, 3.4, 0xff6b8b);
-    addCylinderObstacle(10, 1.7, 9, 1.4, 2.1, 3.4, 0xff9f1c);
-    addCylinderObstacle(-11, 1.4, 10, 1.6, 2.2, 2.8, 0xb565f2);
-    addCylinderObstacle(11, 1.4, -10, 1.6, 2.2, 2.8, 0x2ec4b6);
-    // 沈没船のデッキ高台
-    addStageBox(0, 0.7, -12, 10, 1.4, 5, 0x8d5b4c);
-    addStageBox(0, 0.7, 12, 10, 1.4, 5, 0x8d5b4c);
-    addStageBox(-17, 1.1, 0, 3.2, 2.2, 6.5, 0x5c7a89);
-    addStageBox(17, 1.1, 0, 3.2, 2.2, 6.5, 0x5c7a89);
-    // 海中を立ち上る3D泡パーティクル
+
+    // 盛り上がったサンゴの丘＆沈没船の段差デッキ
+    addHillMound(-24, -18, 8.0, 3.2, 0x2ec4b6);
+    addHillMound(24, 18, 8.0, 3.2, 0xb565f2);
+    addSteppedPlatform(0, -18, 14, 2.2, 7, 0x8d5b4c, 0xffe866);
+    addSteppedPlatform(0, 18, 14, 2.2, 7, 0x8d5b4c, 0xffe866);
+    // 可愛い真珠貝！
+    addCutePearlShell(-18, 16);
+    addCutePearlShell(18, -16);
+    // 色鮮やかなサンゴ柱
+    addCylinderObstacle(-14, 2.0, -10, 1.6, 2.4, 4.0, 0xff6b8b);
+    addCylinderObstacle(14, 2.0, 10, 1.6, 2.4, 4.0, 0xff9f1c);
     const bMat = new THREE.MeshBasicMaterial({ color: 0xb8f3ff, transparent: true, opacity: 0.45 });
-    for (let i = 0; i < 36; i++) {
-      const bm = new THREE.Mesh(new THREE.SphereGeometry(0.22 + Math.random() * 0.28, 8, 8), bMat);
-      bm.position.set((Math.random() - 0.5) * 48, Math.random() * 18, (Math.random() - 0.5) * 48);
+    for (let i = 0; i < 48; i++) {
+      const bm = new THREE.Mesh(new THREE.SphereGeometry(0.28 + Math.random() * 0.32, 8, 8), bMat);
+      bm.position.set((Math.random() - 0.5) * 84, Math.random() * 24, (Math.random() - 0.5) * 84);
       stageGroup.add(bm);
-      ambientBubbles.push({ mesh: bm, speed: 1.5 + Math.random() * 2.2 });
+      ambientBubbles.push({ mesh: bm, speed: 1.8 + Math.random() * 2.4 });
     }
-    addJumpPad(-16, 15, 0, 11);
-    addJumpPad(16, -15, 0, -11);
+    addJumpPad(-30, 24, 0, 16);
+    addJumpPad(30, -24, 0, -16);
   }
 }
 
-// ===== 🗼 ガチヤグラ 3D オブジェクト＆状態 =====
+// ===== 🗼 ガチヤグラ =====
 const towerGroup = new THREE.Group();
 scene.add(towerGroup);
 
 const towerState = {
-  active: false,
-  x: 0,
-  bestTeam0: 0, // 0..100（100でノックアウト）
-  bestTeam1: 0,
-  riderTeam: -1, // -1:なし, 0:味方, 1:敵, 2:攻防中(CONTESTED)
-  idleTimer: 0,
-  platformMesh: null,
-  beaconMesh: null,
-  railGroup: null,
+  active: false, x: 0, bestTeam0: 0, bestTeam1: 0, riderTeam: -1, idleTimer: 0,
+  mover: null, platformMesh: null, beaconMesh: null,
 };
 
 function setupTowerForMatch() {
@@ -818,49 +1065,36 @@ function setupTowerForMatch() {
   const s1 = AXOLOTL_SKINS[config.p1Skin];
   const s2 = AXOLOTL_SKINS[config.p2Skin];
 
-  // 光るレール（-20 .. +20）
-  const rail = new THREE.Mesh(
-    new THREE.BoxGeometry(TOWER_GOAL_X * 2, 0.14, 0.55),
-    new THREE.MeshBasicMaterial({ color: 0xffe866 })
-  );
+  const rail = new THREE.Mesh(new THREE.BoxGeometry(TOWER_GOAL_X * 2, 0.16, 0.7), new THREE.MeshBasicMaterial({ color: 0xffe866 }));
   rail.position.set(0, 0.08, 0);
   towerGroup.add(rail);
 
-  // 両端のゴールリング
   [[-TOWER_GOAL_X, s1.inkHex], [TOWER_GOAL_X, s2.inkHex]].forEach(([gx, col]) => {
     const goal = new THREE.Mesh(
-      new THREE.TorusGeometry(2.4, 0.28, 10, 24),
-      new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 0.4 })
+      new THREE.TorusGeometry(3.0, 0.35, 10, 24),
+      new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 0.45 })
     );
     goal.rotation.x = Math.PI / 2;
-    goal.position.set(gx, 0.25, 0);
+    goal.position.set(gx, 0.3, 0);
     towerGroup.add(goal);
   });
 
-  // ヤグラ本体（乗れる台座＋中央の柱＋チームカラービーコン）
   const mover = new THREE.Group();
-  const base = new THREE.Mesh(
-    new THREE.BoxGeometry(3.8, 1.0, 3.8),
-    new THREE.MeshStandardMaterial({ color: 0x2a3347, roughness: 0.4 })
-  );
+  const base = new THREE.Mesh(new THREE.BoxGeometry(4.4, 1.0, 4.4), new THREE.MeshStandardMaterial({ color: 0x2a3347, roughness: 0.4 }));
   base.position.y = 0.5;
   base.castShadow = true;
   base.receiveShadow = true;
   mover.add(base);
 
-  const pillar = new THREE.Mesh(
-    new THREE.BoxGeometry(0.9, 2.3, 0.9),
-    new THREE.MeshStandardMaterial({ color: 0xe2e8f5, roughness: 0.35 })
-  );
-  pillar.position.y = 2.15;
-  pillar.castShadow = true;
+  const pillar = new THREE.Mesh(new THREE.BoxGeometry(1.0, 2.4, 1.0), new THREE.MeshStandardMaterial({ color: 0xe2e8f5, roughness: 0.35 }));
+  pillar.position.y = 2.2;
   mover.add(pillar);
 
   const beacon = new THREE.Mesh(
-    new THREE.OctahedronGeometry(0.62),
+    new THREE.OctahedronGeometry(0.72),
     new THREE.MeshStandardMaterial({ color: 0xffe866, emissive: 0xffe866, emissiveIntensity: 0.65 })
   );
-  beacon.position.y = 3.8;
+  beacon.position.y = 4.0;
   mover.add(beacon);
 
   towerGroup.add(mover);
@@ -873,14 +1107,12 @@ function setupTowerForMatch() {
 function updateTower(dt) {
   if (!towerState.active || state !== "playing") return;
 
-  let count0 = 0;
-  let count1 = 0;
+  let count0 = 0, count1 = 0;
   const riders = [];
   for (const f of fighters) {
     if (!f.alive) continue;
-    if (Math.abs(f.pos.x - towerState.x) < 2.25 && Math.abs(f.pos.z) < 2.25 && f.pos.y >= 0.7) {
-      if (f.team === 0) count0++;
-      else count1++;
+    if (Math.abs(f.pos.x - towerState.x) < 2.6 && Math.abs(f.pos.z) < 2.6 && f.pos.y >= 0.7) {
+      if (f.team === 0) count0++; else count1++;
       riders.push(f);
     }
   }
@@ -890,20 +1122,20 @@ function updateTower(dt) {
   const s2 = AXOLOTL_SKINS[config.p2Skin];
 
   if (count0 > 0 && count1 > 0) {
-    towerState.riderTeam = 2; // 攻防中！
+    towerState.riderTeam = 2;
     towerState.idleTimer = 0;
     towerState.beaconMesh.material.color.setHex(0xffe866);
     towerState.beaconMesh.material.emissive.setHex(0xffe866);
   } else if (count0 > 0) {
     towerState.riderTeam = 0;
     towerState.idleTimer = 0;
-    dx = (3.6 + Math.min(count0 - 1, 2) * 0.6) * dt;
+    dx = (4.8 + Math.min(count0 - 1, 2) * 0.8) * dt;
     towerState.beaconMesh.material.color.setHex(s1.inkHex);
     towerState.beaconMesh.material.emissive.setHex(s1.inkHex);
   } else if (count1 > 0) {
     towerState.riderTeam = 1;
     towerState.idleTimer = 0;
-    dx = -(3.6 + Math.min(count1 - 1, 2) * 0.6) * dt;
+    dx = -(4.8 + Math.min(count1 - 1, 2) * 0.8) * dt;
     towerState.beaconMesh.material.color.setHex(s2.inkHex);
     towerState.beaconMesh.material.emissive.setHex(s2.inkHex);
   } else {
@@ -911,29 +1143,20 @@ function updateTower(dt) {
     towerState.idleTimer += dt;
     towerState.beaconMesh.material.color.setHex(0xffffff);
     towerState.beaconMesh.material.emissive.setHex(0x555555);
-    if (towerState.idleTimer > 2.5 && Math.abs(towerState.x) > 0.1) {
-      dx = -Math.sign(towerState.x) * 2.2 * dt;
-    }
+    if (towerState.idleTimer > 2.5 && Math.abs(towerState.x) > 0.1) dx = -Math.sign(towerState.x) * 2.8 * dt;
   }
 
   const prevX = towerState.x;
   towerState.x = Math.max(-TOWER_GOAL_X, Math.min(TOWER_GOAL_X, towerState.x + dx));
   const actualDx = towerState.x - prevX;
-
   towerState.mover.position.x = towerState.x;
   towerState.beaconMesh.rotation.y += dt * 3.5;
 
-  // 乗っているウーパーもヤグラと一緒に運ぶ！
   for (const r of riders) r.pos.x += actualDx;
 
-  // カウント更新（0..100）
-  if (towerState.x > 0) {
-    towerState.bestTeam0 = Math.max(towerState.bestTeam0, (towerState.x / TOWER_GOAL_X) * 100);
-  } else if (towerState.x < 0) {
-    towerState.bestTeam1 = Math.max(towerState.bestTeam1, (-towerState.x / TOWER_GOAL_X) * 100);
-  }
+  if (towerState.x > 0) towerState.bestTeam0 = Math.max(towerState.bestTeam0, (towerState.x / TOWER_GOAL_X) * 100);
+  else if (towerState.x < 0) towerState.bestTeam1 = Math.max(towerState.bestTeam1, (-towerState.x / TOWER_GOAL_X) * 100);
 
-  // ノックアウト勝利判定！
   if (towerState.bestTeam0 >= 99.5 || towerState.bestTeam1 >= 99.5) {
     state = "finish";
     stateTimer = 1.8;
@@ -956,7 +1179,7 @@ function loadBlenderStageFile(file) {
       const size = new THREE.Vector3();
       box.getSize(size);
       const maxXZ = Math.max(size.x, size.z, 0.001);
-      const scale = maxXZ > 48 || maxXZ < 14 ? 42 / maxXZ : 1.0;
+      const scale = maxXZ > 86 || maxXZ < 24 ? 76 / maxXZ : 1.0;
 
       root.scale.setScalar(scale);
       root.updateMatrixWorld(true);
@@ -980,84 +1203,6 @@ function loadBlenderStageFile(file) {
   );
 }
 
-// ===== 3D ゆるキャラ・ウーパールーパー モデル =====
-function createAxolotlMesh(skin) {
-  const root = new THREE.Group();
-  const bodyMat = new THREE.MeshStandardMaterial({ color: skin.body, roughness: 0.45 });
-  const gillMat = new THREE.MeshStandardMaterial({ color: skin.gill, roughness: 0.5 });
-  const inkMat = new THREE.MeshStandardMaterial({ color: skin.inkHex, roughness: 0.35 });
-  const darkMat = new THREE.MeshStandardMaterial({ color: 0x1b1d28, roughness: 0.3 });
-  const whiteMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-
-  const bodyGroup = new THREE.Group();
-  root.add(bodyGroup);
-
-  const torso = new THREE.Mesh(new THREE.SphereGeometry(0.72, 18, 16), bodyMat);
-  torso.scale.set(1.0, 0.92, 1.12);
-  torso.position.y = 0.85;
-  torso.castShadow = true;
-  bodyGroup.add(torso);
-
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.68, 18, 16), bodyMat);
-  head.scale.set(1.12, 0.92, 1.0);
-  head.position.set(0, 1.48, 0.12);
-  head.castShadow = true;
-  bodyGroup.add(head);
-
-  [-1, 1].forEach((side) => {
-    [-0.35, 0, 0.35].forEach((angY, idx) => {
-      const gill = new THREE.Mesh(new THREE.CapsuleGeometry(0.11, 0.42, 6, 8), gillMat);
-      gill.position.set(side * 0.82, 1.48 + (idx - 1) * 0.22, 0.05);
-      gill.rotation.z = side * (-1.15 - (idx - 1) * 0.28);
-      gill.rotation.y = angY;
-      bodyGroup.add(gill);
-    });
-  });
-
-  [-0.28, 0.28].forEach((ex) => {
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 10), darkMat);
-    eye.position.set(ex, 1.54, 0.72);
-    bodyGroup.add(eye);
-    const hl = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 8), whiteMat);
-    hl.position.set(ex + 0.03, 1.58, 0.81);
-    bodyGroup.add(hl);
-    const cheek = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 8), gillMat);
-    cheek.scale.set(1.3, 0.7, 0.5);
-    cheek.position.set(ex * 1.45, 1.38, 0.68);
-    bodyGroup.add(cheek);
-  });
-
-  const tail = new THREE.Mesh(new THREE.ConeGeometry(0.32, 1.05, 10), bodyMat);
-  tail.rotation.x = -Math.PI / 2;
-  tail.position.set(0, 0.7, -0.95);
-  bodyGroup.add(tail);
-
-  const tankFrame = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.85, 12), darkMat);
-  tankFrame.position.set(0, 1.0, -0.68);
-  bodyGroup.add(tankFrame);
-
-  const tankInk = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.72, 12), inkMat);
-  tankInk.position.set(0, 1.0, -0.68);
-  bodyGroup.add(tankInk);
-
-  const gun = new THREE.Group();
-  const barrel = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.24, 1.15), darkMat);
-  barrel.position.set(0.68, 1.05, 0.62);
-  gun.add(barrel);
-  const gunTank = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 10), inkMat);
-  gunTank.position.set(0.68, 1.24, 0.45);
-  gun.add(gunTank);
-  bodyGroup.add(gun);
-
-  const swimBlob = new THREE.Mesh(new THREE.SphereGeometry(0.65, 14, 10), inkMat);
-  swimBlob.scale.set(1.1, 0.28, 1.35);
-  swimBlob.position.y = 0.16;
-  swimBlob.visible = false;
-  root.add(swimBlob);
-
-  return { root, bodyGroup, tankInk, tail, gun, swimBlob };
-}
-
 // ===== ファイター =====
 const raycaster = new THREE.Raycaster();
 const DOWN_VEC = new THREE.Vector3(0, -1, 0);
@@ -1072,17 +1217,17 @@ class Fighter {
     this.skin = skin;
     this.spawnPos = spawnPos.clone();
 
-    this.meshObj = createAxolotlMesh(skin);
+    this.meshObj = createAxolotlMesh(skin, false);
     scene.add(this.meshObj.root);
 
     this.pos = spawnPos.clone();
     this.vel = new THREE.Vector3();
     this.yaw = team === 0 ? -Math.PI / 2 : Math.PI / 2;
-    this.pitch = -0.12;
+    this.pitch = -0.1;
     this.onGround = true;
 
-    this.maxHp = 100;
-    this.hp = 100;
+    this.maxHp = BASE_HP;
+    this.hp = BASE_HP;
     this.ink = 100;
     this.special = 0;
     this.alive = true;
@@ -1096,7 +1241,9 @@ class Fighter {
     this.fireCooldown = 0;
     this.bombCooldown = 0;
     this.isSubmerged = false;
-    this.isADS = false;
+    this.chargeRatio = 0;
+    this.isCharging = false;
+    this.dualToggle = 1;
     this.jumpPadCd = 0;
     this.timeSinceHit = 0;
 
@@ -1104,28 +1251,37 @@ class Fighter {
     this.deaths = 0;
     this.painted = 0;
 
-    this.aiGoal = new THREE.Vector3((Math.random() - 0.5) * 32, 0, (Math.random() - 0.5) * 32);
+    this.aiGoal = new THREE.Vector3((Math.random() - 0.5) * 64, 0, (Math.random() - 0.5) * 64);
     this.aiGoalTimer = 2 + Math.random() * 2;
     this.aiStrafe = Math.random() < 0.5 ? 1 : -1;
 
+    this.updateWeaponVisibility();
     this.syncMesh();
+  }
+
+  updateWeaponVisibility() {
+    for (const [wid, m] of Object.entries(this.meshObj.gunModels)) {
+      m.visible = wid === this.weapon.id;
+    }
   }
 
   respawn() {
     this.pos.copy(this.spawnPos);
-    this.pos.x += (Math.random() - 0.5) * 3;
-    this.pos.z += (Math.random() - 0.5) * 4;
+    this.pos.x += (Math.random() - 0.5) * 4;
+    this.pos.z += (Math.random() - 0.5) * 6;
     this.pos.y = 1.5;
     this.vel.set(0, 0, 0);
     this.hp = this.maxHp;
     this.ink = 100;
     this.ammo = this.weapon.magSize;
     this.reloading = false;
+    this.isCharging = false;
+    this.chargeRatio = 0;
     this.alive = true;
     this.invulnTimer = 1.6;
     this.isSubmerged = false;
     this.meshObj.root.visible = true;
-    paintInkWorld(this.pos.x, this.pos.z, 3.5, this.team, this.skin.ink, this, 0.03);
+    paintInkWorld(this.pos.x, this.pos.z, 4.5, this.team, this.skin.ink, this, 0.03);
   }
 
   switchWeapon(id) {
@@ -1134,6 +1290,9 @@ class Fighter {
     this.weapon = w;
     this.ammo = w.magSize;
     this.reloading = false;
+    this.isCharging = false;
+    this.chargeRatio = 0;
+    this.updateWeaponVisibility();
     if (this.isPlayer) {
       window.soundFX?.reloadDone();
       refreshWeaponBarUI();
@@ -1144,6 +1303,8 @@ class Fighter {
     if (this.reloading || this.ammo >= this.weapon.magSize || !this.alive) return;
     this.reloading = true;
     this.reloadTimer = this.weapon.reloadTime;
+    this.isCharging = false;
+    this.chargeRatio = 0;
     if (this.isPlayer) window.soundFX?.reloadStart();
   }
 
@@ -1153,7 +1314,7 @@ class Fighter {
     this.timeSinceHit = 0;
 
     if (attacker) {
-      paintInkWorld(this.pos.x, this.pos.z, 1.8, attacker.team, attacker.skin.ink, attacker, this.pos.y);
+      paintInkWorld(this.pos.x, this.pos.z, 2.0, attacker.team, attacker.skin.ink, attacker, this.pos.y);
       if (attacker.isPlayer) {
         triggerHitMarker(isCrit);
         window.soundFX?.hitMarker();
@@ -1172,7 +1333,7 @@ class Fighter {
       if (attacker) {
         attacker.kills++;
         attacker.special = Math.min(100, attacker.special + 20);
-        paintInkWorld(this.pos.x, this.pos.z, 4.8, attacker.team, attacker.skin.ink, attacker, this.pos.y);
+        paintInkWorld(this.pos.x, this.pos.z, 5.5, attacker.team, attacker.skin.ink, attacker, this.pos.y);
         pushKillFeed(attacker, this);
         if (attacker.isPlayer) window.soundFX?.ko();
       }
@@ -1181,7 +1342,28 @@ class Fighter {
     }
   }
 
-  shoot(aimDir) {
+  // やさしいエイムアシスト（狙いやすさUP！）
+  applyAimAssist(aimDir) {
+    if (!this.isPlayer) return aimDir;
+    const origin = this.pos.clone().add(new THREE.Vector3(0, 1.3, 0));
+    let bestDir = aimDir;
+    let bestDot = 0.965; // 約15度以内の敵に軽くアシスト
+    for (const f of fighters) {
+      if (!f.alive || f.team === this.team) continue;
+      const toF = f.pos.clone().add(new THREE.Vector3(0, 1.1, 0)).sub(origin);
+      const d = toF.length();
+      if (d > this.weapon.maxDist + 3) continue;
+      toF.normalize();
+      const dot = toF.dot(aimDir);
+      if (dot > bestDot) {
+        bestDot = dot;
+        bestDir = aimDir.clone().lerp(toF, 0.55).normalize();
+      }
+    }
+    return bestDir;
+  }
+
+  shoot(rawAimDir, chargePower = 1.0) {
     if (this.fireCooldown > 0 || !this.alive || this.isSubmerged || this.reloading) return;
     if (this.ammo <= 0) { this.startReload(); return; }
     if (this.ink < this.weapon.inkCost) return;
@@ -1191,31 +1373,47 @@ class Fighter {
     this.ammo--;
     this.ink = Math.max(0, this.ink - w.inkCost);
 
-    const origin = this.pos.clone().add(new THREE.Vector3(0, 1.25, 0)).addScaledVector(aimDir, 1.0);
-    const spread = this.isADS ? w.adsSpread : w.spread;
+    const aimDir = this.applyAimAssist(rawAimDir);
+    const sideOffset = w.id === "smg" ? (this.dualToggle *= -1) * 0.65 : 0.45;
+    const rightVec = new THREE.Vector3(-aimDir.z, 0, aimDir.x).normalize();
+    const origin = this.pos.clone().add(new THREE.Vector3(0, 1.3, 0)).addScaledVector(rightVec, sideOffset).addScaledVector(aimDir, 0.9);
 
-    for (let i = 0; i < w.count; i++) {
+    // チャージ武器（散乱銃・ライフル）はチャージ率に応じて射程と威力が最大100%へ！
+    const powerScale = w.chargeable ? (0.45 + 0.55 * chargePower) : 1.0;
+    const shotDist = w.maxDist * powerScale;
+    const shotDmg = w.damage * powerScale;
+    const pellets = w.chargeable && w.id === "shotgun" ? Math.max(4, Math.round(w.count * powerScale)) : w.count;
+
+    for (let i = 0; i < pellets; i++) {
       const dir = aimDir.clone();
-      dir.x += (Math.random() - 0.5) * spread * 2;
-      dir.y += (Math.random() - 0.5) * spread * 1.4;
-      dir.z += (Math.random() - 0.5) * spread * 2;
+      dir.x += (Math.random() - 0.5) * w.spread * 2;
+      dir.y += (Math.random() - 0.5) * w.spread * 1.1;
+      dir.z += (Math.random() - 0.5) * w.spread * 2;
       dir.normalize();
 
       const mesh = new THREE.Mesh(
-        new THREE.SphereGeometry(0.18, 8, 8),
+        new THREE.SphereGeometry(w.id === "sniper" ? 0.24 : 0.19, 8, 8),
         new THREE.MeshBasicMaterial({ color: this.skin.inkHex })
       );
       mesh.position.copy(origin);
       scene.add(mesh);
 
       bullets3D.push({
-        owner: this, team: this.team, pos: origin.clone(), vel: dir.multiplyScalar(w.speed),
-        damage: w.damage, isCrit: w.id === "sniper", inkRadius: w.inkRadius,
-        gravity: w.gravity, life: w.range, mesh,
+        owner: this,
+        team: this.team,
+        pos: origin.clone(),
+        vel: dir.multiplyScalar(w.speed),
+        traveled: 0,
+        maxDist: shotDist,
+        damage: shotDmg,
+        isCrit: w.id === "sniper" && chargePower >= 0.9,
+        inkRadius: w.inkRadius,
+        gravity: w.gravity,
+        mesh,
       });
     }
 
-    paintInkWorld(this.pos.x, this.pos.z, 1.1, this.team, this.skin.ink, this, this.pos.y);
+    paintInkWorld(this.pos.x, this.pos.z, 1.2, this.team, this.skin.ink, this, this.pos.y);
     if (this.isPlayer) window.soundFX?.shoot(w.id);
     if (this.ammo <= 0) this.startReload();
   }
@@ -1224,17 +1422,15 @@ class Fighter {
     if (this.bombCooldown > 0 || !this.alive || this.ink < 45) return;
     this.ink -= 45;
     this.bombCooldown = 2.6;
-
     const origin = this.pos.clone().add(new THREE.Vector3(0, 1.5, 0));
     const mesh = new THREE.Mesh(
-      new THREE.TetrahedronGeometry(0.45),
+      new THREE.TetrahedronGeometry(0.5),
       new THREE.MeshStandardMaterial({ color: this.skin.inkHex, emissive: this.skin.inkHex, emissiveIntensity: 0.35 })
     );
     mesh.position.copy(origin);
     scene.add(mesh);
-
-    const vel = aimDir.clone().multiplyScalar(22);
-    vel.y += 8.5;
+    const vel = aimDir.clone().multiplyScalar(26);
+    vel.y += 9.0;
     bombs3D.push({ owner: this, team: this.team, pos: origin, vel, life: 1.15, mesh });
     if (this.isPlayer) window.soundFX?.bombLaunch();
   }
@@ -1246,27 +1442,27 @@ class Fighter {
     this.ammo = this.weapon.magSize;
     this.reloading = false;
 
-    const origin = this.pos.clone().add(new THREE.Vector3(0, 1.3, 0));
-    const len = 34;
+    const origin = this.pos.clone().add(new THREE.Vector3(0, 1.35, 0));
+    const len = 46;
     const beamMesh = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.85, 0.85, len, 12),
+      new THREE.CylinderGeometry(1.0, 1.0, len, 12),
       new THREE.MeshBasicMaterial({ color: this.skin.inkHex, transparent: true, opacity: 0.88 })
     );
     beamMesh.position.copy(origin.clone().addScaledVector(aimDir, len / 2));
     beamMesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), aimDir.clone().normalize());
     scene.add(beamMesh);
-    beams3D.push({ mesh: beamMesh, life: 0.45, maxLife: 0.45 });
+    beams3D.push({ mesh: beamMesh, life: 0.48, maxLife: 0.48 });
 
-    for (let i = 1; i <= 10; i++) {
-      const p = origin.clone().addScaledVector(aimDir, (i / 10) * len);
-      paintInkWorld(p.x, p.z, 3.6, this.team, this.skin.ink, null, 0.03);
+    for (let i = 1; i <= 12; i++) {
+      const p = origin.clone().addScaledVector(aimDir, (i / 12) * len);
+      paintInkWorld(p.x, p.z, 4.2, this.team, this.skin.ink, null, 0.03);
     }
     for (const f of fighters) {
       if (!f.alive || f.team === this.team) continue;
       const toF = f.pos.clone().add(new THREE.Vector3(0, 1, 0)).sub(origin);
       const proj = toF.dot(aimDir);
       if (proj > 0 && proj < len) {
-        if (toF.sub(aimDir.clone().multiplyScalar(proj)).length() < 2.6) f.takeDamage(85, this, true);
+        if (toF.sub(aimDir.clone().multiplyScalar(proj)).length() < 3.0) f.takeDamage(100, this, true);
       }
     }
     window.soundFX?.specialBazooka();
@@ -1289,7 +1485,7 @@ class Fighter {
     const onOwnInk = inkHere === this.team + 1;
     const onEnemyInk = inkHere !== 0 && !onOwnInk;
 
-    let moveX = 0, moveZ = 0, wantJump = false, wantShoot = false, wantSwim = false, wantBomb = false, wantSpecial = false;
+    let moveX = 0, moveZ = 0, wantJump = false, wantFireHeld = false, wantSwim = false, wantBomb = false, wantSpecial = false;
     let aimDir = new THREE.Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw));
 
     if (this.isPlayer) {
@@ -1301,8 +1497,8 @@ class Fighter {
       if (keys.has("KeyA")) { moveX -= right.x; moveZ -= right.z; }
       wantJump = keys.has("Space");
       wantSwim = keys.has("ShiftLeft") || keys.has("ShiftRight");
-      wantShoot = mouseDown;
-      this.isADS = rightMouseDown;
+      // 右クリック（メイン）＆左クリックの両方で快適に撃てる＆チャージできる！
+      wantFireHeld = rightMouseDown || mouseDown;
       if (keys.has("KeyR")) this.startReload();
       wantBomb = keys.has("KeyE");
       wantSpecial = keys.has("KeyQ");
@@ -1315,18 +1511,18 @@ class Fighter {
       moveZ = ai.moveZ;
       this.yaw = ai.yaw;
       wantJump = ai.jump;
-      wantShoot = ai.shoot;
+      wantFireHeld = ai.shoot;
       wantSwim = ai.swim;
       wantBomb = ai.bomb;
       wantSpecial = ai.special;
       aimDir = ai.aimDir;
     }
 
-    this.isSubmerged = wantSwim && onOwnInk && !wantShoot;
-    const inkRegen = this.isSubmerged ? 44 : onOwnInk ? 11 : 6;
+    this.isSubmerged = wantSwim && onOwnInk && !wantFireHeld;
+    const inkRegen = this.isSubmerged ? 46 : onOwnInk ? 12 : 6.5;
     this.ink = Math.min(100, this.ink + inkRegen * dt);
-    if (this.isSubmerged && this.hp < this.maxHp) this.hp = Math.min(this.maxHp, this.hp + 26 * dt);
-    else if (this.timeSinceHit > 3.5 && this.hp < this.maxHp && !onEnemyInk) this.hp = Math.min(this.maxHp, this.hp + 7 * dt);
+    if (this.isSubmerged && this.hp < this.maxHp) this.hp = Math.min(this.maxHp, this.hp + 28 * dt);
+    else if (this.timeSinceHit > 3.5 && this.hp < this.maxHp && !onEnemyInk) this.hp = Math.min(this.maxHp, this.hp + 8 * dt);
 
     if (this.reloading) {
       this.reloadTimer -= dt * (this.isSubmerged ? 1.7 : onOwnInk ? 1.3 : 1.0);
@@ -1339,13 +1535,38 @@ class Fighter {
 
     if (wantSpecial) this.fireSpecial(aimDir);
     if (wantBomb) this.throwBomb(aimDir);
-    if (wantShoot) this.shoot(aimDir);
 
-    let speed = 10.8;
-    if (this.isSubmerged) speed = 16.5;
-    else if (onOwnInk) speed = 12.2;
-    else if (onEnemyInk) speed = 6.8;
-    if (this.isADS) speed *= 0.72;
+    // 射撃＆チャージ処理（散乱銃・ライフルは右クリックでチャージ→離して発射！）
+    if (this.weapon.chargeable) {
+      if (wantFireHeld && !this.isSubmerged && !this.reloading && this.ammo > 0) {
+        const prevFull = this.chargeRatio >= 1;
+        this.isCharging = true;
+        this.chargeRatio = Math.min(1, this.chargeRatio + dt / this.weapon.chargeTime);
+        if (!prevFull && this.chargeRatio >= 1 && this.isPlayer) {
+          window.soundFX?.reloadDone(); // フルチャージ完了音！
+        }
+        // AIはフルチャージで即発射
+        if (!this.isPlayer && this.chargeRatio >= 1) {
+          this.shoot(aimDir, 1.0);
+          this.isCharging = false;
+          this.chargeRatio = 0;
+        }
+      } else if (this.isCharging) {
+        this.shoot(aimDir, this.chargeRatio);
+        this.isCharging = false;
+        this.chargeRatio = 0;
+      }
+    } else {
+      this.isCharging = false;
+      this.chargeRatio = 0;
+      if (wantFireHeld) this.shoot(aimDir, 1.0);
+    }
+
+    let speed = 13.5;
+    if (this.isSubmerged) speed = 20.5;
+    else if (onOwnInk) speed = 15.2;
+    else if (onEnemyInk) speed = 8.2;
+    if (this.isCharging) speed *= 0.78;
 
     const len = Math.hypot(moveX, moveZ);
     if (len > 0.01) {
@@ -1356,25 +1577,22 @@ class Fighter {
       this.vel.z *= Math.pow(0.001, dt);
     }
 
-    // ステージ固有ギミック：流れるプールの周回水流 ＆ アマゾン川の川流
-    if (!customGLTFScene && this.pos.y < 0.35) {
+    // 流れるプール＆アマゾン川の水流
+    if (!customGLTFScene && this.pos.y < 0.38) {
       if (config.stageId === "lazy_pool") {
         const r = Math.hypot(this.pos.x, this.pos.z);
-        if (r > 9.5 && r < 21.5) {
-          // 時計回りの水流！
-          this.vel.x += (-this.pos.z / r) * 3.8;
-          this.vel.z += (this.pos.x / r) * 3.8;
+        if (r > 15.5 && r < 38.0) {
+          this.vel.x += (-this.pos.z / r) * 4.2;
+          this.vel.z += (this.pos.x / r) * 4.2;
         }
       } else if (config.stageId === "amazon_river") {
-        if (Math.abs(this.pos.x) < 9.5) {
-          this.vel.z += 2.6; // 川の下流方向へ流れる
-        }
+        if (Math.abs(this.pos.x) < 14.5) this.vel.z += 3.0;
       }
     }
 
     const meta = STAGE_META[config.stageId] || STAGE_META.lazy_pool;
     if (wantJump && this.onGround) {
-      this.vel.y = config.stageId === "underwater" ? 11.2 : 10.5;
+      this.vel.y = config.stageId === "underwater" ? 12.0 : 11.2;
       this.onGround = false;
     }
 
@@ -1386,25 +1604,26 @@ class Fighter {
     this.pos.z += this.vel.z * dt;
     this.pos.y += this.vel.y * dt;
 
-    this.pos.x = Math.max(-HALF_ARENA + 1.1, Math.min(HALF_ARENA - 1.1, this.pos.x));
-    this.pos.z = Math.max(-HALF_ARENA + 1.1, Math.min(HALF_ARENA - 1.1, this.pos.z));
+    this.pos.x = Math.max(-HALF_ARENA + 1.2, Math.min(HALF_ARENA - 1.2, this.pos.x));
+    this.pos.z = Math.max(-HALF_ARENA + 1.2, Math.min(HALF_ARENA - 1.2, this.pos.z));
 
     for (const sb of stageBoxes) {
-      if (this.pos.y + 0.5 < sb.topY) {
+      if (this.pos.y + 0.7 < sb.topY) {
         const b = sb.box;
-        if (this.pos.x > b.min.x - 0.75 && this.pos.x < b.max.x + 0.75 && this.pos.z > b.min.z - 0.75 && this.pos.z < b.max.z + 0.75) {
+        if (this.pos.x > b.min.x - 0.8 && this.pos.x < b.max.x + 0.8 && this.pos.z > b.min.z - 0.8 && this.pos.z < b.max.z + 0.8) {
           this.pos.x = prevX;
           this.pos.z = prevZ;
         }
       }
     }
 
-    raycaster.set(new THREE.Vector3(this.pos.x, this.pos.y + 1.4, this.pos.z), DOWN_VEC);
-    raycaster.far = 3.2;
+    // 盛り上がり丘・階段段差・Blenderステージをスムーズに登れるレイキャスト！
+    raycaster.set(new THREE.Vector3(this.pos.x, this.pos.y + 1.8, this.pos.z), DOWN_VEC);
+    raycaster.far = 3.8;
     const hits = raycaster.intersectObjects(stageColliders, false);
     if (hits.length > 0 && this.vel.y <= 0) {
       const groundY = hits[0].point.y;
-      if (this.pos.y <= groundY + 0.15) {
+      if (this.pos.y <= groundY + 0.35) {
         this.pos.y = groundY;
         this.vel.y = 0;
         this.onGround = true;
@@ -1417,12 +1636,12 @@ class Fighter {
 
     if (this.jumpPadCd <= 0) {
       for (const jp of jumpPads) {
-        if (Math.hypot(this.pos.x - jp.x, this.pos.z - jp.z) < 1.8 && this.pos.y < 0.8) {
-          this.vel.y = 16.5;
-          this.vel.x = (jp.tx - this.pos.x) * 0.9;
-          this.vel.z = (jp.tz - this.pos.z) * 0.9;
+        if (Math.hypot(this.pos.x - jp.x, this.pos.z - jp.z) < 2.2 && this.pos.y < 0.8) {
+          this.vel.y = 19.5;
+          this.vel.x = (jp.tx - this.pos.x) * 0.8;
+          this.vel.z = (jp.tz - this.pos.z) * 0.8;
           this.onGround = false;
-          this.jumpPadCd = 1.5;
+          this.jumpPadCd = 1.6;
           if (this.isPlayer) window.soundFX?.jumpPad();
         }
       }
@@ -1438,9 +1657,10 @@ class Fighter {
     this.meshObj.swimBlob.visible = this.isSubmerged;
 
     const spd = Math.hypot(this.vel.x, this.vel.z);
-    const bob = Math.sin(elapsed * (6 + spd * 0.5)) * (spd > 0.5 ? 0.09 : 0.03);
+    const bob = Math.sin(elapsed * (6 + spd * 0.4)) * (spd > 0.5 ? 0.1 : 0.03);
     this.meshObj.bodyGroup.position.y = Math.abs(bob);
-    this.meshObj.tail.rotation.y = Math.sin(elapsed * 9) * 0.35;
+    this.meshObj.tail.rotation.y = Math.sin(elapsed * 9) * 0.38;
+    this.meshObj.marker.position.y = 2.75 + Math.sin(elapsed * 5) * 0.14;
 
     const inkScale = Math.max(0.05, this.ink / 100);
     this.meshObj.tankInk.scale.y = inkScale;
@@ -1448,12 +1668,12 @@ class Fighter {
   }
 }
 
-// ===== 3D AI（ガチヤグラ対応！） =====
+// ===== 3D AI =====
 function computeAI3D(me, dt) {
   me.aiGoalTimer -= dt;
-  if (me.aiGoalTimer <= 0 || me.pos.distanceTo(me.aiGoal) < 3.5) {
-    me.aiGoal.set((Math.random() - 0.5) * 40, 0, (Math.random() - 0.5) * 40);
-    me.aiGoalTimer = 2.0 + Math.random() * 2.5;
+  if (me.aiGoalTimer <= 0 || me.pos.distanceTo(me.aiGoal) < 4.5) {
+    me.aiGoal.set((Math.random() - 0.5) * 68, 0, (Math.random() - 0.5) * 68);
+    me.aiGoalTimer = 2.2 + Math.random() * 2.5;
     me.aiStrafe *= -1;
   }
 
@@ -1467,22 +1687,21 @@ function computeAI3D(me, dt) {
 
   const onOwnInk = getInkAtWorld(me.pos.x, me.pos.z) === me.team + 1;
   const shootProb = config.difficulty === "hard" ? 0.92 : config.difficulty === "easy" ? 0.45 : 0.72;
+  const engageRange = Math.max(18, me.weapon.maxDist + 3);
 
-  // ガチヤグラモード：ヤグラに乗る＆防衛する！
   if (towerState.active) {
     const towerPos = new THREE.Vector3(towerState.x, 1.0, 0);
     const dTower = Math.hypot(me.pos.x - towerState.x, me.pos.z);
-    const needRide = towerState.riderTeam !== me.team && dTower < 26;
-    if (needRide) {
+    if (towerState.riderTeam !== me.team && dTower < 48) {
       const toT = towerPos.clone().sub(me.pos);
       const dirT = new THREE.Vector3(toT.x, 0, toT.z).normalize();
-      const jump = dTower < 3.4 && dTower > 1.4 && me.pos.y < 0.7;
-      const aimTarget = nearest && bestD < 24 ? nearest.pos : towerPos;
+      const jump = dTower < 3.8 && dTower > 1.6 && me.pos.y < 0.7;
+      const aimTarget = nearest && bestD < engageRange ? nearest.pos : towerPos;
       const aimD = aimTarget.clone().sub(me.pos).normalize();
       return {
         moveX: dirT.x, moveZ: dirT.z, yaw: Math.atan2(aimD.x, aimD.z), jump,
-        shoot: nearest && bestD < 24 && Math.random() < shootProb,
-        swim: false, bomb: false, special: me.special >= 100 && bestD < 22, aimDir: aimD,
+        shoot: nearest && bestD < engageRange && Math.random() < shootProb,
+        swim: false, bomb: false, special: me.special >= 100 && bestD < 34, aimDir: aimD,
       };
     }
   }
@@ -1492,19 +1711,20 @@ function computeAI3D(me, dt) {
     return { moveX: toSpawn.x, moveZ: toSpawn.z, yaw: Math.atan2(toSpawn.x, toSpawn.z), jump: false, shoot: false, swim: true, bomb: false, special: false, aimDir: toSpawn };
   }
 
-  if (nearest && bestD < 26) {
+  if (nearest && bestD < engageRange + 6) {
     const dir = nearest.pos.clone().sub(me.pos).normalize();
     const yaw = Math.atan2(dir.x, dir.z);
     const strafe = new THREE.Vector3(-dir.z * me.aiStrafe, 0, dir.x * me.aiStrafe);
     let move = strafe.clone();
-    if (bestD > 13) move.add(dir);
-    else if (bestD < 7) move.sub(dir);
+    const ideal = me.weapon.maxDist * 0.72;
+    if (bestD > ideal + 3) move.add(dir);
+    else if (bestD < ideal - 3) move.sub(dir);
     return {
       moveX: move.x, moveZ: move.z, yaw, jump: false,
-      shoot: Math.random() < shootProb, swim: false,
-      bomb: me.ink > 55 && me.bombCooldown <= 0 && bestD < 18 && Math.random() < 0.015,
-      special: me.special >= 100 && bestD < 24,
-      aimDir: new THREE.Vector3(dir.x, (nearest.pos.y - me.pos.y) / Math.max(bestD, 1) - 0.02, dir.z).normalize(),
+      shoot: bestD <= me.weapon.maxDist + 2 && Math.random() < shootProb, swim: false,
+      bomb: me.ink > 55 && me.bombCooldown <= 0 && bestD < 22 && Math.random() < 0.015,
+      special: me.special >= 100 && bestD < 36,
+      aimDir: new THREE.Vector3(dir.x, (nearest.pos.y - me.pos.y) / Math.max(bestD, 1), dir.z).normalize(),
     };
   }
 
@@ -1514,7 +1734,7 @@ function computeAI3D(me, dt) {
     shoot: me.ink > 35 && Math.random() < 0.42,
     swim: onOwnInk && me.ink > 65 && Math.random() < 0.25,
     bomb: false, special: false,
-    aimDir: new THREE.Vector3(toGoal.x, -0.18, toGoal.z).normalize(),
+    aimDir: new THREE.Vector3(toGoal.x, -0.15, toGoal.z).normalize(),
   };
 }
 
@@ -1529,10 +1749,7 @@ let killFeedItems = [];
 function spawn3DSplash(pos, colorHex, count = 10) {
   if (splashes3D.length > 120) return;
   for (let i = 0; i < count; i++) {
-    const m = new THREE.Mesh(
-      new THREE.SphereGeometry(0.14 + Math.random() * 0.16, 6, 6),
-      new THREE.MeshBasicMaterial({ color: colorHex })
-    );
+    const m = new THREE.Mesh(new THREE.SphereGeometry(0.16 + Math.random() * 0.16, 6, 6), new THREE.MeshBasicMaterial({ color: colorHex }));
     m.position.copy(pos);
     scene.add(m);
     splashes3D.push({
@@ -1581,11 +1798,7 @@ function clearDynamicEntities() {
   for (const bm of bombs3D) scene.remove(bm.mesh);
   for (const l of beams3D) scene.remove(l.mesh);
   for (const s of splashes3D) scene.remove(s.mesh);
-  fighters = [];
-  bullets3D = [];
-  bombs3D = [];
-  beams3D = [];
-  splashes3D = [];
+  fighters = []; bullets3D = []; bombs3D = []; beams3D = []; splashes3D = [];
   killFeedItems = [];
   killFeed.innerHTML = "";
 }
@@ -1598,8 +1811,8 @@ function startMatch() {
 
   const s1 = AXOLOTL_SKINS[config.p1Skin];
   const s2 = AXOLOTL_SKINS[config.p2Skin];
-  const sp1 = new THREE.Vector3(-22, 0.5, 0);
-  const sp2 = new THREE.Vector3(22, 0.5, 0);
+  const sp1 = new THREE.Vector3(-39, 0.5, 0);
+  const sp2 = new THREE.Vector3(39, 0.5, 0);
   const ruleLabel = config.rule === "tower" ? "🗼 ガチヤグラ" : "🎨 床塗り";
 
   if (config.size === "3v3") {
@@ -1607,11 +1820,11 @@ function startMatch() {
     hudModeTag.textContent = `${ruleLabel} 3v3`;
     fighters.push(
       new Fighter({ id: 0, team: 0, name: "YOU", shortTag: "YOU", isPlayer: true, skin: s1, weaponId: config.p1Weapon, spawnPos: sp1 }),
-      new Fighter({ id: 1, team: 0, name: "ALLY-1", shortTag: "A1", isPlayer: false, skin: s1, weaponId: "shotgun", spawnPos: sp1.clone().add(new THREE.Vector3(0, 0, -5)) }),
-      new Fighter({ id: 2, team: 0, name: "ALLY-2", shortTag: "A2", isPlayer: false, skin: s1, weaponId: "smg", spawnPos: sp1.clone().add(new THREE.Vector3(0, 0, 5)) }),
+      new Fighter({ id: 1, team: 0, name: "ALLY-1", shortTag: "A1", isPlayer: false, skin: s1, weaponId: "shotgun", spawnPos: sp1.clone().add(new THREE.Vector3(0, 0, -7)) }),
+      new Fighter({ id: 2, team: 0, name: "ALLY-2", shortTag: "A2", isPlayer: false, skin: s1, weaponId: "smg", spawnPos: sp1.clone().add(new THREE.Vector3(0, 0, 7)) }),
       new Fighter({ id: 3, team: 1, name: "ENEMY-1", shortTag: "E1", isPlayer: false, skin: s2, weaponId: "ar", spawnPos: sp2 }),
-      new Fighter({ id: 4, team: 1, name: "ENEMY-2", shortTag: "E2", isPlayer: false, skin: s2, weaponId: "sniper", spawnPos: sp2.clone().add(new THREE.Vector3(0, 0, -5)) }),
-      new Fighter({ id: 5, team: 1, name: "ENEMY-3", shortTag: "E3", isPlayer: false, skin: s2, weaponId: "shotgun", spawnPos: sp2.clone().add(new THREE.Vector3(0, 0, 5)) })
+      new Fighter({ id: 4, team: 1, name: "ENEMY-2", shortTag: "E2", isPlayer: false, skin: s2, weaponId: "sniper", spawnPos: sp2.clone().add(new THREE.Vector3(0, 0, -7)) }),
+      new Fighter({ id: 5, team: 1, name: "ENEMY-3", shortTag: "E3", isPlayer: false, skin: s2, weaponId: "shotgun", spawnPos: sp2.clone().add(new THREE.Vector3(0, 0, 7)) })
     );
   } else {
     matchTimer = 60;
@@ -1622,8 +1835,8 @@ function startMatch() {
     );
   }
 
-  paintInkWorld(sp1.x, sp1.z, 5.2, 0, s1.ink);
-  paintInkWorld(sp2.x, sp2.z, 5.2, 1, s2.ink);
+  paintInkWorld(sp1.x, sp1.z, 7.5, 0, s1.ink);
+  paintInkWorld(sp2.x, sp2.z, 7.5, 1, s2.ink);
 
   turfP1Bar.style.background = s1.ink;
   turfP2Bar.style.background = s2.ink;
@@ -1653,9 +1866,7 @@ function showBanner(sub, main) {
   roundBanner.classList.remove("hidden");
 }
 
-function hideBanner() {
-  roundBanner.classList.add("hidden");
-}
+function hideBanner() { roundBanner.classList.add("hidden"); }
 
 function refreshWeaponBarUI() {
   const p1 = fighters[0];
@@ -1719,14 +1930,10 @@ function showResult() {
 function updateHud() {
   if (!fighters.length) return;
   const p1 = fighters[0];
-  rosterT1.innerHTML = fighters
-    .filter((f) => f.team === 0)
-    .map((f) => `<div class="roster-chip ${f.alive ? "" : "dead"}" style="background:${f.skin.ink}">${f.shortTag}</div>`)
-    .join("");
-  rosterT2.innerHTML = fighters
-    .filter((f) => f.team === 1)
-    .map((f) => `<div class="roster-chip ${f.alive ? "" : "dead"}" style="background:${f.skin.ink}">${f.shortTag}</div>`)
-    .join("");
+  rosterT1.innerHTML = fighters.filter((f) => f.team === 0)
+    .map((f) => `<div class="roster-chip ${f.alive ? "" : "dead"}" style="background:${f.skin.ink}">${f.shortTag}</div>`).join("");
+  rosterT2.innerHTML = fighters.filter((f) => f.team === 1)
+    .map((f) => `<div class="roster-chip ${f.alive ? "" : "dead"}" style="background:${f.skin.ink}">${f.shortTag}</div>`).join("");
 
   hudP1Name.textContent = `${p1.name} (${p1.weapon.name})`;
   hudP1Ammo.textContent = p1.reloading ? "RELOAD" : `${p1.ammo} / ${p1.weapon.magSize}`;
@@ -1738,6 +1945,14 @@ function updateHud() {
   hudP1Sp.classList.toggle("ready", p1.special >= 100);
   hudP1SpText.textContent = p1.special >= 100 ? "READY! [Q]" : `${Math.floor(p1.special)}%`;
 
+  // チャージゲージ表示
+  if (p1.weapon.chargeable && p1.isCharging) {
+    chargeWrap.classList.remove("hidden");
+    chargeFill.style.width = `${Math.round(p1.chargeRatio * 100)}%`;
+  } else {
+    chargeWrap.classList.add("hidden");
+  }
+
   const sec = Math.max(0, Math.ceil(matchTimer));
   hudTimer.textContent = `${Math.floor(sec / 60)}:${sec % 60 < 10 ? "0" : ""}${sec % 60}`;
 
@@ -1745,10 +1960,8 @@ function updateHud() {
     const posPct = ((towerState.x + TOWER_GOAL_X) / (TOWER_GOAL_X * 2)) * 100;
     turfP1Bar.style.width = `${posPct}%`;
     turfP2Bar.style.width = `${100 - posPct}%`;
-    const c1 = Math.max(0, Math.round(100 - towerState.bestTeam0));
-    const c2 = Math.max(0, Math.round(100 - towerState.bestTeam1));
-    turfP1Text.textContent = `残り ${c1}`;
-    turfP2Text.textContent = `残り ${c2}`;
+    turfP1Text.textContent = `残り ${Math.max(0, Math.round(100 - towerState.bestTeam0))}`;
+    turfP2Text.textContent = `残り ${Math.max(0, Math.round(100 - towerState.bestTeam1))}`;
   } else {
     const tot = Math.max(1, turfCounts[0] + turfCounts[1]);
     const r1 = (turfCounts[0] / tot) * 100;
@@ -1762,32 +1975,32 @@ function updateHud() {
 // ===== TPSカメラ =====
 function updateCamera() {
   if (state === "title") {
-    const a = elapsed * 0.22;
-    camera.position.set(Math.cos(a) * 32, 16, Math.sin(a) * 32);
-    camera.lookAt(0, 1.5, 0);
+    const a = elapsed * 0.2;
+    camera.position.set(Math.cos(a) * 56, 24, Math.sin(a) * 56);
+    camera.lookAt(0, 2, 0);
     return;
   }
   const p1 = fighters[0];
   if (!p1) return;
 
-  const camDist = p1.isADS ? 4.2 : 6.8;
-  const camHeight = p1.isADS ? 2.6 : 3.6;
+  const camDist = p1.isCharging ? 5.2 : 7.2;
+  const camHeight = p1.isCharging ? 3.1 : 3.9;
   const offset = new THREE.Vector3(
     Math.sin(p1.yaw) * camDist,
-    camHeight - Math.sin(p1.pitch) * 3.8,
+    camHeight - Math.sin(p1.pitch) * 4.0,
     Math.cos(p1.yaw) * camDist
   );
   const desiredPos = p1.pos.clone().add(offset);
   desiredPos.x = Math.max(-HALF_ARENA + 1.2, Math.min(HALF_ARENA - 1.2, desiredPos.x));
   desiredPos.z = Math.max(-HALF_ARENA + 1.2, Math.min(HALF_ARENA - 1.2, desiredPos.z));
-  desiredPos.y = Math.max(1.4, desiredPos.y);
+  desiredPos.y = Math.max(1.5, desiredPos.y);
   camera.position.lerp(desiredPos, 0.28);
 
   const lookTarget = p1.pos.clone().add(
-    new THREE.Vector3(-Math.sin(p1.yaw) * 14, 1.8 + Math.sin(p1.pitch) * 10, -Math.cos(p1.yaw) * 14)
+    new THREE.Vector3(-Math.sin(p1.yaw) * 16, 1.9 + Math.sin(p1.pitch) * 11, -Math.cos(p1.yaw) * 16)
   );
   camera.lookAt(lookTarget);
-  crosshair.classList.toggle("ads", p1.isADS);
+  crosshair.classList.toggle("ads", p1.isCharging);
 }
 
 // ===== 入力管理 =====
@@ -1822,7 +2035,7 @@ renderer.domElement.addEventListener("contextmenu", (e) => e.preventDefault());
 
 window.addEventListener("mousemove", (e) => {
   if (state !== "playing" || !fighters[0]) return;
-  if (document.pointerLockElement === renderer.domElement || rightMouseDown) {
+  if (document.pointerLockElement === renderer.domElement || rightMouseDown || mouseDown) {
     fighters[0].yaw -= e.movementX * 0.0026;
     fighters[0].pitch = Math.max(-0.55, Math.min(0.45, fighters[0].pitch - e.movementY * 0.0022));
   }
@@ -1879,6 +2092,7 @@ function setupUI() {
   document.querySelectorAll("#weaponGroup .choice-btn").forEach((b) =>
     b.addEventListener("click", () => {
       config.p1Weapon = b.dataset.w;
+      weaponSpec.textContent = WEAPONS[config.p1Weapon].spec;
       document.querySelectorAll("#weaponGroup .choice-btn").forEach((x) => x.classList.toggle("active", x === b));
     })
   );
@@ -1990,21 +2204,23 @@ function animate(now) {
   lastTime = now;
   elapsed += dt;
 
-  // 海の中の泡アニメーション
-  for (const ab of ambientBubbles) {
-    ab.mesh.position.y += ab.speed * dt;
-    if (ab.mesh.position.y > 20) ab.mesh.position.y = 0.5;
+  // 観戦ウーパーたちがぴょんぴょん応援！
+  for (const sp of spectators) {
+    sp.mesh.position.y = sp.baseY + Math.abs(Math.sin(elapsed * 4.5 + sp.phase)) * 0.55;
   }
 
-  // リアル水面＆滝の波打ち・流水アニメーション
+  for (const ab of ambientBubbles) {
+    ab.mesh.position.y += ab.speed * dt;
+    if (ab.mesh.position.y > 26) ab.mesh.position.y = 0.5;
+  }
+
   for (const aw of animatedWaters) {
     if (aw.type === "ring") {
       aw.mesh.rotation.y += aw.speed * dt;
       const pos = aw.geo.attributes.position;
       for (let i = 0; i < pos.count; i++) {
-        const vx = pos.getX(i);
-        const vz = pos.getZ(i);
-        pos.setY(i, Math.sin(vx * 0.45 + elapsed * 3.4) * 0.09 + Math.cos(vz * 0.45 + elapsed * 2.8) * 0.09);
+        const vx = pos.getX(i), vz = pos.getZ(i);
+        pos.setY(i, Math.sin(vx * 0.35 + elapsed * 3.4) * 0.1 + Math.cos(vz * 0.35 + elapsed * 2.8) * 0.1);
       }
       pos.needsUpdate = true;
     } else if (aw.type === "plane") {
@@ -2012,9 +2228,8 @@ function animate(now) {
       aw.tex.offset.y += aw.vy * dt;
       const pos = aw.geo.attributes.position;
       for (let i = 0; i < pos.count; i++) {
-        const vx = pos.getX(i);
-        const vz = pos.getZ(i);
-        pos.setY(i, Math.sin(vx * 0.5 + elapsed * 3.0) * 0.07 + Math.cos(vz * 0.4 - elapsed * 3.6) * 0.07);
+        const vx = pos.getX(i), vz = pos.getZ(i);
+        pos.setY(i, Math.sin(vx * 0.4 + elapsed * 3.0) * 0.08 + Math.cos(vz * 0.35 - elapsed * 3.6) * 0.08);
       }
       pos.needsUpdate = true;
     } else if (aw.type === "scroll") {
@@ -2023,23 +2238,21 @@ function animate(now) {
     }
   }
 
-  // 海の中の外周を泳ぐ3D熱帯魚
   for (const sf of swimmingFish) {
     sf.angle += sf.speed * dt;
     sf.mesh.position.set(Math.cos(sf.angle) * sf.radius, sf.y + Math.sin(elapsed * 2 + sf.angle) * 0.6, Math.sin(sf.angle) * sf.radius);
     sf.mesh.rotation.y = -sf.angle;
   }
 
-  // 水面の足元波紋リング
   if (!customGLTFScene && (config.stageId === "lazy_pool" || config.stageId === "amazon_river") && state === "playing") {
     for (const f of fighters) {
       if (!f.alive || f.pos.y > 0.35 || Math.hypot(f.vel.x, f.vel.z) < 2) continue;
       const inWater = config.stageId === "lazy_pool"
-        ? (Math.hypot(f.pos.x, f.pos.z) > 9.2 && Math.hypot(f.pos.x, f.pos.z) < 22)
-        : Math.abs(f.pos.x) < 9.5;
+        ? (Math.hypot(f.pos.x, f.pos.z) > 15.5 && Math.hypot(f.pos.x, f.pos.z) < 38)
+        : Math.abs(f.pos.x) < 14.5;
       if (inWater && Math.random() < 0.22 && waterRipples.length < 30) {
         const rm = new THREE.Mesh(
-          new THREE.RingGeometry(0.4, 0.58, 16),
+          new THREE.RingGeometry(0.45, 0.65, 16),
           new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.65, side: THREE.DoubleSide })
         );
         rm.rotation.x = -Math.PI / 2;
@@ -2052,7 +2265,7 @@ function animate(now) {
   for (let i = waterRipples.length - 1; i >= 0; i--) {
     const wr = waterRipples[i];
     wr.life -= dt;
-    wr.mesh.scale.addScalar(dt * 3.8);
+    wr.mesh.scale.addScalar(dt * 4.0);
     wr.mesh.material.opacity = Math.max(0, wr.life * 1.1);
     if (wr.life <= 0) { scene.remove(wr.mesh); waterRipples.splice(i, 1); }
   }
@@ -2070,10 +2283,7 @@ function animate(now) {
       showBanner(config.rule === "tower" ? "ヤグラに乗れ！" : "床を塗りまくれ！", "GO!!");
       window.soundFX?.countdown(true);
     }
-    if (stateTimer <= 0) {
-      state = "playing";
-      hideBanner();
-    }
+    if (stateTimer <= 0) { state = "playing"; hideBanner(); }
   } else if (state === "playing") {
     matchTimer -= dt;
     if (matchTimer <= 30 && !urgentTriggered) {
@@ -2094,14 +2304,20 @@ function animate(now) {
     for (const f of fighters) f.update(dt);
     updateTower(dt);
 
-    // 3D弾更新
+    // 3D弾更新（指定射程で確実に着弾＆塗り！）
     for (let i = bullets3D.length - 1; i >= 0; i--) {
       const b = bullets3D[i];
-      b.life -= dt;
       b.vel.y -= b.gravity * dt;
       const step = b.vel.clone().multiplyScalar(dt);
       const stepLen = step.length();
-      let hit = b.life <= 0;
+      b.traveled += stepLen;
+
+      let hit = false;
+      if (b.traveled >= b.maxDist) {
+        paintInkWorld(b.pos.x, b.pos.z, b.inkRadius, b.team, b.owner.skin.ink, b.owner, 0.03);
+        spawn3DSplash(b.pos, b.owner.skin.inkHex, 3);
+        hit = true;
+      }
 
       if (!hit && stepLen > 0.001) {
         raycaster.set(b.pos, step.clone().normalize());
@@ -2120,8 +2336,8 @@ function animate(now) {
         b.mesh.position.copy(b.pos);
         for (const f of fighters) {
           if (!f.alive || f.team === b.team) continue;
-          const center = f.pos.clone().add(new THREE.Vector3(0, 1.05, 0));
-          if (b.pos.distanceTo(center) < 1.15) {
+          const center = f.pos.clone().add(new THREE.Vector3(0, 1.1, 0));
+          if (b.pos.distanceTo(center) < 1.25) {
             f.takeDamage(b.damage, b.owner, b.isCrit);
             spawn3DSplash(b.pos, b.owner.skin.inkHex, 6);
             hit = true;
@@ -2146,20 +2362,20 @@ function animate(now) {
       bm.mesh.rotation.x += dt * 7;
       bm.mesh.rotation.y += dt * 9;
 
-      if (bm.pos.y <= 0.4) {
-        bm.pos.y = 0.4;
+      if (bm.pos.y <= 0.45) {
+        bm.pos.y = 0.45;
         bm.vel.y *= -0.45;
         bm.vel.x *= 0.65;
         bm.vel.z *= 0.65;
       }
 
       if (bm.life <= 0) {
-        paintInkWorld(bm.pos.x, bm.pos.z, 5.2, bm.team, bm.owner.skin.ink, bm.owner, bm.pos.y);
+        paintInkWorld(bm.pos.x, bm.pos.z, 6.2, bm.team, bm.owner.skin.ink, bm.owner, bm.pos.y);
         spawn3DSplash(bm.pos, bm.owner.skin.inkHex, 16);
         if (bm.owner.isPlayer) window.soundFX?.bombExplode();
         for (const f of fighters) {
           if (!f.alive || f.team === bm.team) continue;
-          if (f.pos.distanceTo(bm.pos) < 5.5) f.takeDamage(55, bm.owner, false);
+          if (f.pos.distanceTo(bm.pos) < 6.2) f.takeDamage(55, bm.owner, false);
         }
         scene.remove(bm.mesh);
         bombs3D.splice(i, 1);
