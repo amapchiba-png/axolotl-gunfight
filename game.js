@@ -2,10 +2,45 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 
 // ===== 定数 =====
-const ARENA_SIZE = 56; // -28 .. +28
+const ARENA_SIZE = 56;
 const HALF_ARENA = ARENA_SIZE / 2;
 const INK_TEX_SIZE = 512;
-const GRID_RES = 48; // 塗り判定グリッド 48x48
+const GRID_RES = 48;
+const TOWER_GOAL_X = 20; // -20 (味方ゴール) .. +20 (敵ゴール)
+
+// ===== ステージ情報 =====
+const STAGE_META = {
+  lazy_pool: {
+    name: "🌊 流れるプール",
+    desc: "中央の島を囲む水流コース！流れに乗って高速移動しよう",
+    sky: 0x6fd0ff,
+    fog: 0x6fd0ff,
+    fogFar: 130,
+    floorHex: "#1c7eb8",
+    gridHex: "rgba(255,255,255,0.16)",
+    gravity: 26,
+  },
+  amazon_river: {
+    name: "🌿 アマゾン川",
+    desc: "流木・巨大なハスの葉・川の流れを活かしたジャングル戦！",
+    sky: 0x76b888,
+    fog: 0x5d9971,
+    fogFar: 110,
+    floorHex: "#2e5e46",
+    gridHex: "rgba(180,255,200,0.09)",
+    gravity: 26,
+  },
+  underwater: {
+    name: "🐠 海の中",
+    desc: "サンゴ礁と泡が舞う海中アリーナ！低重力でふわっと大ジャンプ！",
+    sky: 0x0b4f73,
+    fog: 0x0a4466,
+    fogFar: 82,
+    floorHex: "#1c546e",
+    gridHex: "rgba(120,235,255,0.12)",
+    gravity: 16.5,
+  },
+};
 
 // ===== ゆるキャラ・ウーパールーパー スキン =====
 const AXOLOTL_SKINS = [
@@ -75,24 +110,26 @@ const turfP2Bar = document.getElementById("turfP2Bar");
 const turfP1Text = document.getElementById("turfP1Text");
 const turfP2Text = document.getElementById("turfP2Text");
 
+const stageDesc = document.getElementById("stageDesc");
 const customStageStatus = document.getElementById("customStageStatus");
 const btnClearStage = document.getElementById("btnClearStage");
 
 // ===== ゲーム設定 =====
 const config = {
-  mode: "turf3v3",
+  rule: "tower",       // 'tower' (ガチヤグラ) | 'turf' (床塗り)
+  size: "3v3",         // '3v3' | '1v1'
   difficulty: "normal",
   p1Skin: 0,
   p2Skin: 1,
   p1Weapon: "ar",
-  stageId: "skatepark",
+  stageId: "lazy_pool", // 'lazy_pool' | 'amazon_river' | 'underwater'
   customStageName: null,
 };
 
 // ===== Three.js セットアップ =====
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x74c7ff);
-scene.fog = new THREE.Fog(0x74c7ff, 48, 125);
+scene.background = new THREE.Color(0x6fd0ff);
+scene.fog = new THREE.Fog(0x6fd0ff, 44, 130);
 
 const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.2, 220);
 
@@ -103,8 +140,7 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 viewport.appendChild(renderer.domElement);
 
-// ライティング（明るいスプラトゥーン風デイライト）
-const hemiLight = new THREE.HemisphereLight(0xdff5ff, 0x3b4861, 1.05);
+const hemiLight = new THREE.HemisphereLight(0xdff5ff, 0x34495e, 1.08);
 scene.add(hemiLight);
 
 const dirLight = new THREE.DirectionalLight(0xfff9e8, 1.25);
@@ -121,24 +157,6 @@ dirLight.shadow.camera.top = dCam;
 dirLight.shadow.camera.bottom = -dCam;
 scene.add(dirLight);
 
-// 装飾の雲
-function addSkyDecor() {
-  const cloudMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.72 });
-  for (let i = 0; i < 12; i++) {
-    const g = new THREE.Group();
-    const ang = (i / 12) * Math.PI * 2;
-    const distR = 56 + (i % 3) * 14;
-    g.position.set(Math.cos(ang) * distR, 20 + (i % 4) * 5, Math.sin(ang) * distR);
-    for (let j = 0; j < 3; j++) {
-      const m = new THREE.Mesh(new THREE.SphereGeometry(3.2 + j * 0.8, 10, 8), cloudMat);
-      m.position.set((j - 1) * 3.2, (j % 2) * 1.1, 0);
-      g.add(m);
-    }
-    scene.add(g);
-  }
-}
-addSkyDecor();
-
 // ===== インク描画用ダイナミック床テクスチャ =====
 const inkCanvas = document.createElement("canvas");
 inkCanvas.width = INK_TEX_SIZE;
@@ -151,20 +169,24 @@ const inkGrid = new Uint8Array(GRID_RES * GRID_RES);
 let turfCounts = [0, 0];
 const totalGridCells = GRID_RES * GRID_RES;
 
-// グラウンドメッシュ
 const floorMesh = new THREE.Mesh(
   new THREE.PlaneGeometry(ARENA_SIZE, ARENA_SIZE),
-  new THREE.MeshStandardMaterial({ map: inkTexture, roughness: 0.78, metalness: 0.05 })
+  new THREE.MeshStandardMaterial({ map: inkTexture, roughness: 0.72, metalness: 0.06 })
 );
 floorMesh.rotation.x = -Math.PI / 2;
 floorMesh.receiveShadow = true;
 scene.add(floorMesh);
 
+const decalGroup = new THREE.Group();
+scene.add(decalGroup);
+
 function resetInkFloor() {
-  inkCtx.fillStyle = "#333c4f";
+  const meta = STAGE_META[config.stageId] || STAGE_META.lazy_pool;
+  inkCtx.fillStyle = meta.floorHex;
   inkCtx.fillRect(0, 0, INK_TEX_SIZE, INK_TEX_SIZE);
-  // スプラトゥーン風タイルライン
-  inkCtx.strokeStyle = "rgba(255,255,255,0.08)";
+
+  // タイルグリッド
+  inkCtx.strokeStyle = meta.gridHex;
   inkCtx.lineWidth = 2;
   for (let i = 0; i <= INK_TEX_SIZE; i += 32) {
     inkCtx.beginPath();
@@ -176,19 +198,25 @@ function resetInkFloor() {
     inkCtx.lineTo(INK_TEX_SIZE, i);
     inkCtx.stroke();
   }
-  // センターライン
-  inkCtx.strokeStyle = "rgba(255,232,102,0.3)";
-  inkCtx.lineWidth = 4;
-  inkCtx.beginPath();
-  inkCtx.moveTo(INK_TEX_SIZE / 2, 0);
-  inkCtx.lineTo(INK_TEX_SIZE / 2, INK_TEX_SIZE);
-  inkCtx.stroke();
+
+  // ステージ固有の床ペイント演出
+  if (!customGLTFScene && config.stageId === "lazy_pool") {
+    // 流れるプールのドーナツ水流レーン表示
+    inkCtx.strokeStyle = "rgba(180, 245, 255, 0.35)";
+    inkCtx.lineWidth = 34;
+    inkCtx.beginPath();
+    inkCtx.arc(INK_TEX_SIZE / 2, INK_TEX_SIZE / 2, 145, 0, Math.PI * 2);
+    inkCtx.stroke();
+  } else if (!customGLTFScene && config.stageId === "amazon_river") {
+    // アマゾン川の中央河川帯
+    inkCtx.fillStyle = "rgba(24, 118, 125, 0.45)";
+    inkCtx.fillRect(INK_TEX_SIZE * 0.34, 0, INK_TEX_SIZE * 0.32, INK_TEX_SIZE);
+  }
 
   inkTexture.needsUpdate = true;
   inkGrid.fill(0);
   turfCounts = [0, 0];
 
-  // 高台・カスタムモデル上の3Dインクデカールも消去
   while (decalGroup.children.length > 0) {
     const c = decalGroup.children[0];
     c.geometry.dispose();
@@ -196,9 +224,6 @@ function resetInkFloor() {
     decalGroup.remove(c);
   }
 }
-
-const decalGroup = new THREE.Group();
-scene.add(decalGroup);
 
 function paintInkWorld(wx, wz, radius, team, colorHexStr, painter = null, wy = 0.03) {
   if (Math.abs(wx) > HALF_ARENA || Math.abs(wz) > HALF_ARENA) return;
@@ -213,7 +238,6 @@ function paintInkWorld(wx, wz, radius, team, colorHexStr, painter = null, wy = 0
   inkCtx.arc(cx, cy, pr * 0.85, 0, Math.PI * 2);
   inkCtx.fill();
 
-  // スプラッシュ飛沫
   for (let i = 0; i < 5; i++) {
     const a = Math.random() * Math.PI * 2;
     const d = pr * (0.45 + Math.random() * 0.72);
@@ -224,7 +248,6 @@ function paintInkWorld(wx, wz, radius, team, colorHexStr, painter = null, wy = 0
   }
   inkTexture.needsUpdate = true;
 
-  // 高台やBlenderステージの床の上（Y > 0.15）に着弾した場合は3Dインクデカールも貼る
   if (wy > 0.15 && decalGroup.children.length < 180) {
     const decal = new THREE.Mesh(
       new THREE.CircleGeometry(radius * 0.75, 10),
@@ -235,7 +258,6 @@ function paintInkWorld(wx, wz, radius, team, colorHexStr, painter = null, wy = 0
     decalGroup.add(decal);
   }
 
-  // グリッド更新
   const gxC = Math.floor(u * GRID_RES);
   const gzC = Math.floor(v * GRID_RES);
   const gRad = Math.max(1, Math.ceil((radius / ARENA_SIZE) * GRID_RES));
@@ -268,19 +290,19 @@ function getInkAtWorld(wx, wz) {
   return inkGrid[gz * GRID_RES + gx];
 }
 
-// ===== ステージ管理（標準3Dステージ ＆ Blender .glb/.gltf カスタムステージ） =====
+// ===== ステージ管理（流れるプール / アマゾン川 / 海の中 / Blender自作） =====
 const stageGroup = new THREE.Group();
 scene.add(stageGroup);
-let stageColliders = []; // Raycaster用メッシュ配列
-let stageBoxes = [];     // 水平押し出し用Box3（標準ステージ）
+const ambientBubbles = [];
+let stageColliders = [];
+let stageBoxes = [];
 let jumpPads = [];
 let customGLTFScene = null;
 const gltfLoader = new GLTFLoader();
 
 function clearStageObjects() {
-  while (stageGroup.children.length > 0) {
-    stageGroup.remove(stageGroup.children[0]);
-  }
+  while (stageGroup.children.length > 0) stageGroup.remove(stageGroup.children[0]);
+  ambientBubbles.length = 0;
   stageColliders = [floorMesh];
   stageBoxes = [];
   jumpPads = [];
@@ -296,11 +318,40 @@ function addStageBox(x, y, z, w, h, d, color, isWalkableTop = true) {
   mesh.receiveShadow = true;
   stageGroup.add(mesh);
   stageColliders.push(mesh);
-  if (!isWalkableTop || h > 1.3) {
-    const box = new THREE.Box3().setFromObject(mesh);
-    stageBoxes.push({ box, topY: y + h / 2 });
+  if (!isWalkableTop || h > 1.35) {
+    stageBoxes.push({ box: new THREE.Box3().setFromObject(mesh), topY: y + h / 2 });
   }
   return mesh;
+}
+
+function addCylinderObstacle(x, y, z, rt, rb, h, color, rotZ = 0, rotX = 0) {
+  const mesh = new THREE.Mesh(
+    new THREE.CylinderGeometry(rt, rb, h, 14),
+    new THREE.MeshStandardMaterial({ color, roughness: 0.6 })
+  );
+  mesh.position.set(x, y, z);
+  mesh.rotation.set(rotX, 0, rotZ);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  stageGroup.add(mesh);
+  stageColliders.push(mesh);
+  if (h > 1.3 && rotZ === 0 && rotX === 0) {
+    stageBoxes.push({ box: new THREE.Box3().setFromObject(mesh), topY: y + h / 2 });
+  }
+  return mesh;
+}
+
+function addFloatRing(x, z, color) {
+  const ring = new THREE.Mesh(
+    new THREE.TorusGeometry(1.75, 0.55, 10, 20),
+    new THREE.MeshStandardMaterial({ color, roughness: 0.3 })
+  );
+  ring.rotation.x = Math.PI / 2;
+  ring.position.set(x, 0.55, z);
+  ring.castShadow = true;
+  stageGroup.add(ring);
+  stageColliders.push(ring);
+  stageBoxes.push({ box: new THREE.Box3().setFromObject(ring), topY: 1.15 });
 }
 
 function addJumpPad(x, z, tx, tz) {
@@ -313,9 +364,9 @@ function addJumpPad(x, z, tx, tz) {
   jumpPads.push({ x, z, tx, tz, mesh: pad });
 }
 
-function buildArenaPerimeter() {
-  const wallMat = new THREE.MeshStandardMaterial({ color: 0x1e2536, roughness: 0.6 });
-  const trimMat = new THREE.MeshStandardMaterial({ color: 0xffe866, roughness: 0.4 });
+function buildArenaPerimeter(wallColor = 0x1e2536, trimColor = 0xffe866) {
+  const wallMat = new THREE.MeshStandardMaterial({ color: wallColor, roughness: 0.6 });
+  const trimMat = new THREE.MeshStandardMaterial({ color: trimColor, roughness: 0.4 });
   const specs = [
     [0, 1.5, -HALF_ARENA - 0.5, ARENA_SIZE + 2, 3, 1],
     [0, 1.5, HALF_ARENA + 0.5, ARENA_SIZE + 2, 3, 1],
@@ -327,7 +378,7 @@ function buildArenaPerimeter() {
     m.position.set(x, y, z);
     stageGroup.add(m);
     stageColliders.push(m);
-    const trim = new THREE.Mesh(new THREE.BoxGeometry(w, 0.25, d), trimMat);
+    const trim = new THREE.Mesh(new THREE.BoxGeometry(w, 0.28, d), trimMat);
     trim.position.set(x, y + 1.55, z);
     stageGroup.add(trim);
   }
@@ -335,10 +386,12 @@ function buildArenaPerimeter() {
 
 function buildStage() {
   clearStageObjects();
-  buildArenaPerimeter();
+  const meta = STAGE_META[config.stageId] || STAGE_META.lazy_pool;
+  scene.background = new THREE.Color(meta.sky);
+  scene.fog = new THREE.Fog(meta.fog, 36, meta.fogFar);
 
   if (customGLTFScene) {
-    // ユーザーが読み込んだ Blender (.glb / .gltf) ステージを配置！
+    buildArenaPerimeter(0x222a3d, 0xffe866);
     const clone = customGLTFScene.clone(true);
     clone.traverse((child) => {
       if (child.isMesh) {
@@ -348,36 +401,241 @@ function buildStage() {
       }
     });
     stageGroup.add(clone);
-    hudStageName.textContent = config.customStageName || "BLENDER CUSTOM STAGE";
+    hudStageName.textContent = config.customStageName || "BLENDER STAGE";
     return;
   }
 
-  if (config.stageId === "port") {
-    hudStageName.textContent = "PORT AXOLOTL 3D";
-    // カラフルな貨物コンテナ埠頭
-    addStageBox(-9, 1.6, -8, 8, 3.2, 3.2, 0xe63946);
-    addStageBox(9, 1.6, 8, 8, 3.2, 3.2, 0x2a9d8f);
-    addStageBox(-9, 1.6, 8, 8, 3.2, 3.2, 0xf4a261);
-    addStageBox(9, 1.6, -8, 8, 3.2, 3.2, 0x457b9d);
-    addStageBox(0, 1.4, 0, 4.2, 2.8, 4.2, 0xe9c46a);
-    // 両サイド高台デッキ
-    addStageBox(-18, 0.75, 0, 5.5, 1.5, 10, 0x4d5b7a);
-    addStageBox(18, 0.75, 0, 5.5, 1.5, 10, 0x4d5b7a);
-    addJumpPad(-16, 15, 0, 12);
-    addJumpPad(16, -15, 0, -12);
+  hudStageName.textContent = meta.name;
+
+  if (config.stageId === "lazy_pool") {
+    // 🌊 流れるプール
+    buildArenaPerimeter(0xe8f4ff, 0x00b4d8);
+    // 中央のリゾート島（ガチヤグラの邪魔にならないよう南北に配置）
+    addStageBox(0, 0.75, -10.5, 9.5, 1.5, 6.0, 0xf2d194);
+    addStageBox(0, 0.75, 10.5, 9.5, 1.5, 6.0, 0xf2d194);
+    // ビーチパラソル
+    [[-2, -10.5, 0xff597b], [2, 10.5, 0xffbe0b]].forEach(([px, pz, col]) => {
+      addCylinderObstacle(px, 2.7, pz, 0.14, 0.14, 2.6, 0xffffff);
+      const canopy = new THREE.Mesh(
+        new THREE.ConeGeometry(2.6, 1.1, 10),
+        new THREE.MeshStandardMaterial({ color: col, roughness: 0.45 })
+      );
+      canopy.position.set(px, 4.1, pz);
+      stageGroup.add(canopy);
+    });
+    // カラフル浮き輪
+    addFloatRing(-12, -12, 0xff6fa8);
+    addFloatRing(12, 12, 0x4ff27c);
+    addFloatRing(-12, 12, 0xffd166);
+    addFloatRing(12, -12, 0x4cc9f0);
+    // 監視台ブロック
+    addStageBox(-16, 1.1, -6, 3.5, 2.2, 4.5, 0xff8fab);
+    addStageBox(16, 1.1, 6, 3.5, 2.2, 4.5, 0x72efdd);
+    addJumpPad(-17, 15, -3, 10);
+    addJumpPad(17, -15, 3, -10);
+  } else if (config.stageId === "amazon_river") {
+    // 🌿 アマゾン川
+    buildArenaPerimeter(0x28422b, 0x74c69d);
+    // 巨大なハスの葉（リリーパッド足場）
+    [
+      [-7, -9, 3.6], [7, 9, 3.6], [-8, 10, 3.2], [8, -10, 3.2], [0, -14, 3.4], [0, 14, 3.4],
+    ].forEach(([lx, lz, lr]) => {
+      addCylinderObstacle(lx, 0.28, lz, lr, lr * 0.95, 0.45, 0x40916c);
+    });
+    // 大きな流木カバー
+    addStageBox(-11, 1.0, -4, 2.6, 2.0, 7.5, 0x7f4f24);
+    addStageBox(11, 1.0, 4, 2.6, 2.0, 7.5, 0x7f4f24);
+    // 岩場
+    addStageBox(-15, 1.3, 11, 5.2, 2.6, 4.4, 0x6c757d);
+    addStageBox(15, 1.3, -11, 5.2, 2.6, 4.4, 0x6c757d);
+    // ジャングルの木（装飾）
+    [[-22, -20], [22, -20], [-22, 20], [22, 20], [0, -24], [0, 24]].forEach(([tx, tz]) => {
+      addCylinderObstacle(tx, 3.2, tz, 0.7, 0.9, 6.4, 0x6f4518);
+      const leaves = new THREE.Mesh(
+        new THREE.DodecahedronGeometry(3.4),
+        new THREE.MeshStandardMaterial({ color: 0x2d6a4f, roughness: 0.75 })
+      );
+      leaves.position.set(tx, 7.2, tz);
+      stageGroup.add(leaves);
+    });
+    addJumpPad(-17, -15, -5, -8);
+    addJumpPad(17, 15, 5, 8);
   } else {
-    hudStageName.textContent = "BASS SKATEPARK 3D";
-    // 中央の広い高台ステージ（乗れる！）
-    addStageBox(0, 0.7, 0, 11, 1.4, 11, 0x45506e);
-    addStageBox(0, 1.7, 0, 3.2, 0.9, 3.2, 0xff5e7e);
-    // 左右のカラフル障害物＆カバー
-    addStageBox(-12, 1.4, -10, 4.5, 2.8, 6.5, 0xff5e7e);
-    addStageBox(12, 1.4, 10, 4.5, 2.8, 6.5, 0x42d9c8);
-    addStageBox(-11, 1.1, 11, 7.5, 2.2, 3.0, 0xffb703);
-    addStageBox(11, 1.1, -11, 7.5, 2.2, 3.0, 0x8338ec);
-    // ジャンプパッド
-    addJumpPad(-18, -14, -2, 0);
-    addJumpPad(18, 14, 2, 0);
+    // 🐠 海の中
+    buildArenaPerimeter(0x0b3a54, 0x48cae4);
+    // 色鮮やかなサンゴ礁の柱＆岩
+    addCylinderObstacle(-10, 1.7, -9, 1.4, 2.1, 3.4, 0xff6b8b);
+    addCylinderObstacle(10, 1.7, 9, 1.4, 2.1, 3.4, 0xff9f1c);
+    addCylinderObstacle(-11, 1.4, 10, 1.6, 2.2, 2.8, 0xb565f2);
+    addCylinderObstacle(11, 1.4, -10, 1.6, 2.2, 2.8, 0x2ec4b6);
+    // 沈没船のデッキ高台
+    addStageBox(0, 0.7, -12, 10, 1.4, 5, 0x8d5b4c);
+    addStageBox(0, 0.7, 12, 10, 1.4, 5, 0x8d5b4c);
+    addStageBox(-17, 1.1, 0, 3.2, 2.2, 6.5, 0x5c7a89);
+    addStageBox(17, 1.1, 0, 3.2, 2.2, 6.5, 0x5c7a89);
+    // 海中を立ち上る3D泡パーティクル
+    const bMat = new THREE.MeshBasicMaterial({ color: 0xb8f3ff, transparent: true, opacity: 0.45 });
+    for (let i = 0; i < 36; i++) {
+      const bm = new THREE.Mesh(new THREE.SphereGeometry(0.22 + Math.random() * 0.28, 8, 8), bMat);
+      bm.position.set((Math.random() - 0.5) * 48, Math.random() * 18, (Math.random() - 0.5) * 48);
+      stageGroup.add(bm);
+      ambientBubbles.push({ mesh: bm, speed: 1.5 + Math.random() * 2.2 });
+    }
+    addJumpPad(-16, 15, 0, 11);
+    addJumpPad(16, -15, 0, -11);
+  }
+}
+
+// ===== 🗼 ガチヤグラ 3D オブジェクト＆状態 =====
+const towerGroup = new THREE.Group();
+scene.add(towerGroup);
+
+const towerState = {
+  active: false,
+  x: 0,
+  bestTeam0: 0, // 0..100（100でノックアウト）
+  bestTeam1: 0,
+  riderTeam: -1, // -1:なし, 0:味方, 1:敵, 2:攻防中(CONTESTED)
+  idleTimer: 0,
+  platformMesh: null,
+  beaconMesh: null,
+  railGroup: null,
+};
+
+function setupTowerForMatch() {
+  while (towerGroup.children.length > 0) towerGroup.remove(towerGroup.children[0]);
+  towerState.active = config.rule === "tower";
+  towerState.x = 0;
+  towerState.bestTeam0 = 0;
+  towerState.bestTeam1 = 0;
+  towerState.riderTeam = -1;
+  towerState.idleTimer = 0;
+  if (!towerState.active) return;
+
+  const s1 = AXOLOTL_SKINS[config.p1Skin];
+  const s2 = AXOLOTL_SKINS[config.p2Skin];
+
+  // 光るレール（-20 .. +20）
+  const rail = new THREE.Mesh(
+    new THREE.BoxGeometry(TOWER_GOAL_X * 2, 0.14, 0.55),
+    new THREE.MeshBasicMaterial({ color: 0xffe866 })
+  );
+  rail.position.set(0, 0.08, 0);
+  towerGroup.add(rail);
+
+  // 両端のゴールリング
+  [[-TOWER_GOAL_X, s1.inkHex], [TOWER_GOAL_X, s2.inkHex]].forEach(([gx, col]) => {
+    const goal = new THREE.Mesh(
+      new THREE.TorusGeometry(2.4, 0.28, 10, 24),
+      new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 0.4 })
+    );
+    goal.rotation.x = Math.PI / 2;
+    goal.position.set(gx, 0.25, 0);
+    towerGroup.add(goal);
+  });
+
+  // ヤグラ本体（乗れる台座＋中央の柱＋チームカラービーコン）
+  const mover = new THREE.Group();
+  const base = new THREE.Mesh(
+    new THREE.BoxGeometry(3.8, 1.0, 3.8),
+    new THREE.MeshStandardMaterial({ color: 0x2a3347, roughness: 0.4 })
+  );
+  base.position.y = 0.5;
+  base.castShadow = true;
+  base.receiveShadow = true;
+  mover.add(base);
+
+  const pillar = new THREE.Mesh(
+    new THREE.BoxGeometry(0.9, 2.3, 0.9),
+    new THREE.MeshStandardMaterial({ color: 0xe2e8f5, roughness: 0.35 })
+  );
+  pillar.position.y = 2.15;
+  pillar.castShadow = true;
+  mover.add(pillar);
+
+  const beacon = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.62),
+    new THREE.MeshStandardMaterial({ color: 0xffe866, emissive: 0xffe866, emissiveIntensity: 0.65 })
+  );
+  beacon.position.y = 3.8;
+  mover.add(beacon);
+
+  towerGroup.add(mover);
+  towerState.mover = mover;
+  towerState.platformMesh = base;
+  towerState.beaconMesh = beacon;
+  stageColliders.push(base, pillar);
+}
+
+function updateTower(dt) {
+  if (!towerState.active || state !== "playing") return;
+
+  let count0 = 0;
+  let count1 = 0;
+  const riders = [];
+  for (const f of fighters) {
+    if (!f.alive) continue;
+    if (Math.abs(f.pos.x - towerState.x) < 2.25 && Math.abs(f.pos.z) < 2.25 && f.pos.y >= 0.7) {
+      if (f.team === 0) count0++;
+      else count1++;
+      riders.push(f);
+    }
+  }
+
+  let dx = 0;
+  const s1 = AXOLOTL_SKINS[config.p1Skin];
+  const s2 = AXOLOTL_SKINS[config.p2Skin];
+
+  if (count0 > 0 && count1 > 0) {
+    towerState.riderTeam = 2; // 攻防中！
+    towerState.idleTimer = 0;
+    towerState.beaconMesh.material.color.setHex(0xffe866);
+    towerState.beaconMesh.material.emissive.setHex(0xffe866);
+  } else if (count0 > 0) {
+    towerState.riderTeam = 0;
+    towerState.idleTimer = 0;
+    dx = (3.6 + Math.min(count0 - 1, 2) * 0.6) * dt;
+    towerState.beaconMesh.material.color.setHex(s1.inkHex);
+    towerState.beaconMesh.material.emissive.setHex(s1.inkHex);
+  } else if (count1 > 0) {
+    towerState.riderTeam = 1;
+    towerState.idleTimer = 0;
+    dx = -(3.6 + Math.min(count1 - 1, 2) * 0.6) * dt;
+    towerState.beaconMesh.material.color.setHex(s2.inkHex);
+    towerState.beaconMesh.material.emissive.setHex(s2.inkHex);
+  } else {
+    towerState.riderTeam = -1;
+    towerState.idleTimer += dt;
+    towerState.beaconMesh.material.color.setHex(0xffffff);
+    towerState.beaconMesh.material.emissive.setHex(0x555555);
+    if (towerState.idleTimer > 2.5 && Math.abs(towerState.x) > 0.1) {
+      dx = -Math.sign(towerState.x) * 2.2 * dt;
+    }
+  }
+
+  const prevX = towerState.x;
+  towerState.x = Math.max(-TOWER_GOAL_X, Math.min(TOWER_GOAL_X, towerState.x + dx));
+  const actualDx = towerState.x - prevX;
+
+  towerState.mover.position.x = towerState.x;
+  towerState.beaconMesh.rotation.y += dt * 3.5;
+
+  // 乗っているウーパーもヤグラと一緒に運ぶ！
+  for (const r of riders) r.pos.x += actualDx;
+
+  // カウント更新（0..100）
+  if (towerState.x > 0) {
+    towerState.bestTeam0 = Math.max(towerState.bestTeam0, (towerState.x / TOWER_GOAL_X) * 100);
+  } else if (towerState.x < 0) {
+    towerState.bestTeam1 = Math.max(towerState.bestTeam1, (-towerState.x / TOWER_GOAL_X) * 100);
+  }
+
+  // ノックアウト勝利判定！
+  if (towerState.bestTeam0 >= 99.5 || towerState.bestTeam1 >= 99.5) {
+    state = "finish";
+    stateTimer = 1.8;
+    showBanner("ガチヤグラ", "KNOCKOUT!!");
+    window.soundFX?.win();
   }
 }
 
@@ -391,16 +649,11 @@ function loadBlenderStageFile(file) {
     (gltf) => {
       URL.revokeObjectURL(url);
       const root = gltf.scene;
-      // サイズと位置を自動正規化（床を Y=0、中心を X=0,Z=0、最大幅を 42 に収める）
       const box = new THREE.Box3().setFromObject(root);
       const size = new THREE.Vector3();
-      const center = new THREE.Vector3();
       box.getSize(size);
-      box.getCenter(center);
-
       const maxXZ = Math.max(size.x, size.z, 0.001);
-      const targetSpan = 42;
-      const scale = maxXZ > 48 || maxXZ < 14 ? targetSpan / maxXZ : 1.0;
+      const scale = maxXZ > 48 || maxXZ < 14 ? 42 / maxXZ : 1.0;
 
       root.scale.setScalar(scale);
       root.updateMatrixWorld(true);
@@ -411,7 +664,7 @@ function loadBlenderStageFile(file) {
 
       customGLTFScene = root;
       config.customStageName = file.name.replace(/\.(glb|gltf)$/i, "");
-      customStageStatus.textContent = `✅ 読込完了: ${file.name} (自動スケール ${scale.toFixed(2)}x)`;
+      customStageStatus.textContent = `✅ 読込完了: ${file.name} (スケール ${scale.toFixed(2)}x)`;
       btnClearStage.classList.remove("hidden");
       buildStage();
     },
@@ -424,7 +677,7 @@ function loadBlenderStageFile(file) {
   );
 }
 
-// ===== 3D ゆるキャラ・ウーパールーパー モデル生成 =====
+// ===== 3D ゆるキャラ・ウーパールーパー モデル =====
 function createAxolotlMesh(skin) {
   const root = new THREE.Group();
   const bodyMat = new THREE.MeshStandardMaterial({ color: skin.body, roughness: 0.45 });
@@ -436,35 +689,28 @@ function createAxolotlMesh(skin) {
   const bodyGroup = new THREE.Group();
   root.add(bodyGroup);
 
-  // もちもち2頭身ボディ
   const torso = new THREE.Mesh(new THREE.SphereGeometry(0.72, 18, 16), bodyMat);
   torso.scale.set(1.0, 0.92, 1.12);
   torso.position.y = 0.85;
   torso.castShadow = true;
   bodyGroup.add(torso);
 
-  // ぽてっとした頭
   const head = new THREE.Mesh(new THREE.SphereGeometry(0.68, 18, 16), bodyMat);
   head.scale.set(1.12, 0.92, 1.0);
   head.position.set(0, 1.48, 0.12);
   head.castShadow = true;
   bodyGroup.add(head);
 
-  // 6本のふさふさ外鰓（エラ）
-  const gills = [];
   [-1, 1].forEach((side) => {
     [-0.35, 0, 0.35].forEach((angY, idx) => {
       const gill = new THREE.Mesh(new THREE.CapsuleGeometry(0.11, 0.42, 6, 8), gillMat);
       gill.position.set(side * 0.82, 1.48 + (idx - 1) * 0.22, 0.05);
       gill.rotation.z = side * (-1.15 - (idx - 1) * 0.28);
       gill.rotation.y = angY;
-      gill.castShadow = true;
       bodyGroup.add(gill);
-      gills.push(gill);
     });
   });
 
-  // つぶらな瞳＋白ハイライト
   [-0.28, 0.28].forEach((ex) => {
     const eye = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 10), darkMat);
     eye.position.set(ex, 1.54, 0.72);
@@ -472,21 +718,17 @@ function createAxolotlMesh(skin) {
     const hl = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 8), whiteMat);
     hl.position.set(ex + 0.03, 1.58, 0.81);
     bodyGroup.add(hl);
-    // ほっぺ
     const cheek = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 8), gillMat);
     cheek.scale.set(1.3, 0.7, 0.5);
     cheek.position.set(ex * 1.45, 1.38, 0.68);
     bodyGroup.add(cheek);
   });
 
-  // 尻尾
   const tail = new THREE.Mesh(new THREE.ConeGeometry(0.32, 1.05, 10), bodyMat);
   tail.rotation.x = -Math.PI / 2;
   tail.position.set(0, 0.7, -0.95);
-  tail.castShadow = true;
   bodyGroup.add(tail);
 
-  // 背中のインクタンク
   const tankFrame = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.85, 12), darkMat);
   tankFrame.position.set(0, 1.0, -0.68);
   bodyGroup.add(tankFrame);
@@ -495,28 +737,25 @@ function createAxolotlMesh(skin) {
   tankInk.position.set(0, 1.0, -0.68);
   bodyGroup.add(tankInk);
 
-  // 3Dブラスター（銃）
   const gun = new THREE.Group();
   const barrel = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.24, 1.15), darkMat);
   barrel.position.set(0.68, 1.05, 0.62);
-  barrel.castShadow = true;
   gun.add(barrel);
   const gunTank = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 10), inkMat);
   gunTank.position.set(0.68, 1.24, 0.45);
   gun.add(gunTank);
   bodyGroup.add(gun);
 
-  // 潜伏用インク波紋メッシュ
   const swimBlob = new THREE.Mesh(new THREE.SphereGeometry(0.65, 14, 10), inkMat);
   swimBlob.scale.set(1.1, 0.28, 1.35);
   swimBlob.position.y = 0.16;
   swimBlob.visible = false;
   root.add(swimBlob);
 
-  return { root, bodyGroup, tankInk, tail, gun, swimBlob, gills };
+  return { root, bodyGroup, tankInk, tail, gun, swimBlob };
 }
 
-// ===== ファイタークラス =====
+// ===== ファイター =====
 const raycaster = new THREE.Raycaster();
 const DOWN_VEC = new THREE.Vector3(0, -1, 0);
 
@@ -535,8 +774,8 @@ class Fighter {
 
     this.pos = spawnPos.clone();
     this.vel = new THREE.Vector3();
-    this.yaw = team === 0 ? Math.PI / 2 : -Math.PI / 2;
-    this.pitch = -0.14;
+    this.yaw = team === 0 ? -Math.PI / 2 : Math.PI / 2;
+    this.pitch = -0.12;
     this.onGround = true;
 
     this.maxHp = 100;
@@ -562,12 +801,11 @@ class Fighter {
     this.deaths = 0;
     this.painted = 0;
 
-    // AI用
     this.aiGoal = new THREE.Vector3((Math.random() - 0.5) * 32, 0, (Math.random() - 0.5) * 32);
     this.aiGoalTimer = 2 + Math.random() * 2;
     this.aiStrafe = Math.random() < 0.5 ? 1 : -1;
 
-    this.syncMesh(0);
+    this.syncMesh();
   }
 
   respawn() {
@@ -642,10 +880,7 @@ class Fighter {
 
   shoot(aimDir) {
     if (this.fireCooldown > 0 || !this.alive || this.isSubmerged || this.reloading) return;
-    if (this.ammo <= 0) {
-      this.startReload();
-      return;
-    }
+    if (this.ammo <= 0) { this.startReload(); return; }
     if (this.ink < this.weapon.inkCost) return;
 
     const w = this.weapon;
@@ -671,16 +906,9 @@ class Fighter {
       scene.add(mesh);
 
       bullets3D.push({
-        owner: this,
-        team: this.team,
-        pos: origin.clone(),
-        vel: dir.multiplyScalar(w.speed),
-        damage: w.damage,
-        isCrit: w.id === "sniper",
-        inkRadius: w.inkRadius,
-        gravity: w.gravity,
-        life: w.range,
-        mesh,
+        owner: this, team: this.team, pos: origin.clone(), vel: dir.multiplyScalar(w.speed),
+        damage: w.damage, isCrit: w.id === "sniper", inkRadius: w.inkRadius,
+        gravity: w.gravity, life: w.range, mesh,
       });
     }
 
@@ -721,13 +949,11 @@ class Fighter {
       new THREE.CylinderGeometry(0.85, 0.85, len, 12),
       new THREE.MeshBasicMaterial({ color: this.skin.inkHex, transparent: true, opacity: 0.88 })
     );
-    const mid = origin.clone().addScaledVector(aimDir, len / 2);
-    beamMesh.position.copy(mid);
+    beamMesh.position.copy(origin.clone().addScaledVector(aimDir, len / 2));
     beamMesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), aimDir.clone().normalize());
     scene.add(beamMesh);
     beams3D.push({ mesh: beamMesh, life: 0.45, maxLife: 0.45 });
 
-    // ビーム沿いに大量インク塗り＆貫通大ダメージ
     for (let i = 1; i <= 10; i++) {
       const p = origin.clone().addScaledVector(aimDir, (i / 10) * len);
       paintInkWorld(p.x, p.z, 3.6, this.team, this.skin.ink, null, 0.03);
@@ -737,8 +963,7 @@ class Fighter {
       const toF = f.pos.clone().add(new THREE.Vector3(0, 1, 0)).sub(origin);
       const proj = toF.dot(aimDir);
       if (proj > 0 && proj < len) {
-        const perp = toF.sub(aimDir.clone().multiplyScalar(proj)).length();
-        if (perp < 2.6) f.takeDamage(85, this, true);
+        if (toF.sub(aimDir.clone().multiplyScalar(proj)).length() < 2.6) f.takeDamage(85, this, true);
       }
     }
     window.soundFX?.specialBazooka();
@@ -761,13 +986,7 @@ class Fighter {
     const onOwnInk = inkHere === this.team + 1;
     const onEnemyInk = inkHere !== 0 && !onOwnInk;
 
-    let moveX = 0;
-    let moveZ = 0;
-    let wantJump = false;
-    let wantShoot = false;
-    let wantSwim = false;
-    let wantBomb = false;
-    let wantSpecial = false;
+    let moveX = 0, moveZ = 0, wantJump = false, wantShoot = false, wantSwim = false, wantBomb = false, wantSpecial = false;
     let aimDir = new THREE.Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw));
 
     if (this.isPlayer) {
@@ -785,7 +1004,6 @@ class Fighter {
       wantBomb = keys.has("KeyE");
       wantSpecial = keys.has("KeyQ");
 
-      // カメラ中心の照準方向を計算
       camera.getWorldDirection(aimDir);
       aimDir.normalize();
     } else {
@@ -793,6 +1011,7 @@ class Fighter {
       moveX = ai.moveX;
       moveZ = ai.moveZ;
       this.yaw = ai.yaw;
+      wantJump = ai.jump;
       wantShoot = ai.shoot;
       wantSwim = ai.swim;
       wantBomb = ai.bomb;
@@ -800,7 +1019,6 @@ class Fighter {
       aimDir = ai.aimDir;
     }
 
-    // インク潜伏
     this.isSubmerged = wantSwim && onOwnInk && !wantShoot;
     const inkRegen = this.isSubmerged ? 44 : onOwnInk ? 11 : 6;
     this.ink = Math.min(100, this.ink + inkRegen * dt);
@@ -820,7 +1038,6 @@ class Fighter {
     if (wantBomb) this.throwBomb(aimDir);
     if (wantShoot) this.shoot(aimDir);
 
-    // 水平移動
     let speed = 10.8;
     if (this.isSubmerged) speed = 16.5;
     else if (onOwnInk) speed = 12.2;
@@ -829,35 +1046,46 @@ class Fighter {
 
     const len = Math.hypot(moveX, moveZ);
     if (len > 0.01) {
-      moveX /= len;
-      moveZ /= len;
-      this.vel.x = moveX * speed;
-      this.vel.z = moveZ * speed;
+      this.vel.x = (moveX / len) * speed;
+      this.vel.z = (moveZ / len) * speed;
     } else {
       this.vel.x *= Math.pow(0.001, dt);
       this.vel.z *= Math.pow(0.001, dt);
     }
 
+    // ステージ固有ギミック：流れるプールの周回水流 ＆ アマゾン川の川流
+    if (!customGLTFScene && this.pos.y < 0.35) {
+      if (config.stageId === "lazy_pool") {
+        const r = Math.hypot(this.pos.x, this.pos.z);
+        if (r > 9.5 && r < 21.5) {
+          // 時計回りの水流！
+          this.vel.x += (-this.pos.z / r) * 3.8;
+          this.vel.z += (this.pos.x / r) * 3.8;
+        }
+      } else if (config.stageId === "amazon_river") {
+        if (Math.abs(this.pos.x) < 9.5) {
+          this.vel.z += 2.6; // 川の下流方向へ流れる
+        }
+      }
+    }
+
+    const meta = STAGE_META[config.stageId] || STAGE_META.lazy_pool;
     if (wantJump && this.onGround) {
-      this.vel.y = 10.5;
+      this.vel.y = config.stageId === "underwater" ? 11.2 : 10.5;
       this.onGround = false;
     }
 
-    // 重力
-    this.vel.y -= 26 * dt;
+    this.vel.y -= meta.gravity * dt;
 
-    // 位置更新＆衝突判定
     const prevX = this.pos.x;
     const prevZ = this.pos.z;
     this.pos.x += this.vel.x * dt;
     this.pos.z += this.vel.z * dt;
     this.pos.y += this.vel.y * dt;
 
-    // アリーナ境界
     this.pos.x = Math.max(-HALF_ARENA + 1.1, Math.min(HALF_ARENA - 1.1, this.pos.x));
     this.pos.z = Math.max(-HALF_ARENA + 1.1, Math.min(HALF_ARENA - 1.1, this.pos.z));
 
-    // 標準ブロックの側面押し出し（段差より低い場合のみ壁として止める）
     for (const sb of stageBoxes) {
       if (this.pos.y + 0.5 < sb.topY) {
         const b = sb.box;
@@ -868,7 +1096,6 @@ class Fighter {
       }
     }
 
-    // 足元レイキャストで床・高台・Blenderステージの表面に乗る！
     raycaster.set(new THREE.Vector3(this.pos.x, this.pos.y + 1.4, this.pos.z), DOWN_VEC);
     raycaster.far = 3.2;
     const hits = raycaster.intersectObjects(stageColliders, false);
@@ -885,7 +1112,6 @@ class Fighter {
       this.onGround = true;
     }
 
-    // ジャンプパッド
     if (this.jumpPadCd <= 0) {
       for (const jp of jumpPads) {
         if (Math.hypot(this.pos.x - jp.x, this.pos.z - jp.z) < 1.8 && this.pos.y < 0.8) {
@@ -899,31 +1125,27 @@ class Fighter {
       }
     }
 
-    this.syncMesh(dt);
+    this.syncMesh();
   }
 
-  syncMesh(dt) {
+  syncMesh() {
     this.meshObj.root.position.copy(this.pos);
-    // モデルの正面は +Z なので、カメラ向き(-sin yaw, -cos yaw)に合わせる
     this.meshObj.root.rotation.y = this.isPlayer ? this.yaw + Math.PI : this.yaw;
-
     this.meshObj.bodyGroup.visible = !this.isSubmerged;
     this.meshObj.swimBlob.visible = this.isSubmerged;
 
-    // ぷにぷに歩行＆しっぽ揺れ
     const spd = Math.hypot(this.vel.x, this.vel.z);
     const bob = Math.sin(elapsed * (6 + spd * 0.5)) * (spd > 0.5 ? 0.09 : 0.03);
     this.meshObj.bodyGroup.position.y = Math.abs(bob);
     this.meshObj.tail.rotation.y = Math.sin(elapsed * 9) * 0.35;
 
-    // 背中のインクタンク残量表示
     const inkScale = Math.max(0.05, this.ink / 100);
     this.meshObj.tankInk.scale.y = inkScale;
     this.meshObj.tankInk.position.y = 0.65 + inkScale * 0.35;
   }
 }
 
-// ===== 3D AI =====
+// ===== 3D AI（ガチヤグラ対応！） =====
 function computeAI3D(me, dt) {
   me.aiGoalTimer -= dt;
   if (me.aiGoalTimer <= 0 || me.pos.distanceTo(me.aiGoal) < 3.5) {
@@ -943,25 +1165,40 @@ function computeAI3D(me, dt) {
   const onOwnInk = getInkAtWorld(me.pos.x, me.pos.z) === me.team + 1;
   const shootProb = config.difficulty === "hard" ? 0.92 : config.difficulty === "easy" ? 0.45 : 0.72;
 
+  // ガチヤグラモード：ヤグラに乗る＆防衛する！
+  if (towerState.active) {
+    const towerPos = new THREE.Vector3(towerState.x, 1.0, 0);
+    const dTower = Math.hypot(me.pos.x - towerState.x, me.pos.z);
+    const needRide = towerState.riderTeam !== me.team && dTower < 26;
+    if (needRide) {
+      const toT = towerPos.clone().sub(me.pos);
+      const dirT = new THREE.Vector3(toT.x, 0, toT.z).normalize();
+      const jump = dTower < 3.4 && dTower > 1.4 && me.pos.y < 0.7;
+      const aimTarget = nearest && bestD < 24 ? nearest.pos : towerPos;
+      const aimD = aimTarget.clone().sub(me.pos).normalize();
+      return {
+        moveX: dirT.x, moveZ: dirT.z, yaw: Math.atan2(aimD.x, aimD.z), jump,
+        shoot: nearest && bestD < 24 && Math.random() < shootProb,
+        swim: false, bomb: false, special: me.special >= 100 && bestD < 22, aimDir: aimD,
+      };
+    }
+  }
+
   if (onOwnInk && (me.ink < 22 || me.hp < 35)) {
     const toSpawn = me.spawnPos.clone().sub(me.pos).normalize();
-    return { moveX: toSpawn.x, moveZ: toSpawn.z, yaw: Math.atan2(toSpawn.x, toSpawn.z), shoot: false, swim: true, bomb: false, special: false, aimDir: toSpawn };
+    return { moveX: toSpawn.x, moveZ: toSpawn.z, yaw: Math.atan2(toSpawn.x, toSpawn.z), jump: false, shoot: false, swim: true, bomb: false, special: false, aimDir: toSpawn };
   }
 
   if (nearest && bestD < 26) {
-    const toE = nearest.pos.clone().sub(me.pos);
-    const dir = toE.clone().normalize();
+    const dir = nearest.pos.clone().sub(me.pos).normalize();
     const yaw = Math.atan2(dir.x, dir.z);
     const strafe = new THREE.Vector3(-dir.z * me.aiStrafe, 0, dir.x * me.aiStrafe);
     let move = strafe.clone();
     if (bestD > 13) move.add(dir);
     else if (bestD < 7) move.sub(dir);
     return {
-      moveX: move.x,
-      moveZ: move.z,
-      yaw,
-      shoot: Math.random() < shootProb,
-      swim: false,
+      moveX: move.x, moveZ: move.z, yaw, jump: false,
+      shoot: Math.random() < shootProb, swim: false,
       bomb: me.ink > 55 && me.bombCooldown <= 0 && bestD < 18 && Math.random() < 0.015,
       special: me.special >= 100 && bestD < 24,
       aimDir: new THREE.Vector3(dir.x, (nearest.pos.y - me.pos.y) / Math.max(bestD, 1) - 0.02, dir.z).normalize(),
@@ -970,13 +1207,10 @@ function computeAI3D(me, dt) {
 
   const toGoal = me.aiGoal.clone().sub(me.pos).normalize();
   return {
-    moveX: toGoal.x,
-    moveZ: toGoal.z,
-    yaw: Math.atan2(toGoal.x, toGoal.z),
+    moveX: toGoal.x, moveZ: toGoal.z, yaw: Math.atan2(toGoal.x, toGoal.z), jump: false,
     shoot: me.ink > 35 && Math.random() < 0.42,
     swim: onOwnInk && me.ink > 65 && Math.random() < 0.25,
-    bomb: false,
-    special: false,
+    bomb: false, special: false,
     aimDir: new THREE.Vector3(toGoal.x, -0.18, toGoal.z).normalize(),
   };
 }
@@ -1024,12 +1258,19 @@ function triggerHitMarker(isCrit) {
 }
 
 // ===== 試合管理 =====
-let state = "title"; // 'title' | 'intro' | 'playing' | 'paused' | 'finish' | 'result'
+let state = "title";
 let elapsed = 0;
 let matchTimer = 90;
 let stateTimer = 0;
 let urgentTriggered = false;
 let damageFlash = 0;
+
+function safePointerLock() {
+  try {
+    const res = renderer.domElement.requestPointerLock?.();
+    if (res && typeof res.catch === "function") res.catch(() => {});
+  } catch {}
+}
 
 function clearDynamicEntities() {
   for (const f of fighters) scene.remove(f.meshObj.root);
@@ -1046,26 +1287,21 @@ function clearDynamicEntities() {
   killFeed.innerHTML = "";
 }
 
-function safePointerLock() {
-  try {
-    const res = renderer.domElement.requestPointerLock?.();
-    if (res && typeof res.catch === "function") res.catch(() => {});
-  } catch {}
-}
-
 function startMatch() {
   clearDynamicEntities();
   resetInkFloor();
   buildStage();
+  setupTowerForMatch();
 
   const s1 = AXOLOTL_SKINS[config.p1Skin];
   const s2 = AXOLOTL_SKINS[config.p2Skin];
   const sp1 = new THREE.Vector3(-22, 0.5, 0);
   const sp2 = new THREE.Vector3(22, 0.5, 0);
+  const ruleLabel = config.rule === "tower" ? "🗼 ガチヤグラ" : "🎨 床塗り";
 
-  if (config.mode === "turf3v3") {
+  if (config.size === "3v3") {
     matchTimer = 90;
-    hudModeTag.textContent = "3D TURF WAR 3v3";
+    hudModeTag.textContent = `${ruleLabel} 3v3`;
     fighters.push(
       new Fighter({ id: 0, team: 0, name: "YOU", shortTag: "YOU", isPlayer: true, skin: s1, weaponId: config.p1Weapon, spawnPos: sp1 }),
       new Fighter({ id: 1, team: 0, name: "ALLY-1", shortTag: "A1", isPlayer: false, skin: s1, weaponId: "shotgun", spawnPos: sp1.clone().add(new THREE.Vector3(0, 0, -5)) }),
@@ -1076,7 +1312,7 @@ function startMatch() {
     );
   } else {
     matchTimer = 60;
-    hudModeTag.textContent = "3D 1v1 DUEL";
+    hudModeTag.textContent = `${ruleLabel} 1v1`;
     fighters.push(
       new Fighter({ id: 0, team: 0, name: "YOU", shortTag: "YOU", isPlayer: true, skin: s1, weaponId: config.p1Weapon, spawnPos: sp1 }),
       new Fighter({ id: 1, team: 1, name: "RIVAL", shortTag: "CPU", isPlayer: false, skin: s2, weaponId: "ar", spawnPos: sp2 })
@@ -1103,10 +1339,8 @@ function startMatch() {
 
   state = "intro";
   stateTimer = 1.4;
-  showBanner(hudStageName.textContent, "READY...");
+  showBanner(`${hudStageName.textContent} — ${ruleLabel}`, "READY...");
   window.soundFX?.countdown(false);
-
-  // ポインターロック要求
   safePointerLock();
 }
 
@@ -1136,22 +1370,36 @@ function showResult() {
   lockHint.classList.add("hidden");
   window.soundFX?.win();
 
-  const p1Pct = (turfCounts[0] / totalGridCells) * 100;
-  const p2Pct = (turfCounts[1] / totalGridCells) * 100;
-  const tot = Math.max(0.1, p1Pct + p2Pct);
   const s1 = AXOLOTL_SKINS[config.p1Skin];
   const s2 = AXOLOTL_SKINS[config.p2Skin];
-  const win0 = p1Pct >= p2Pct;
+  let v1, v2, label1, label2, win0;
 
+  if (config.rule === "tower") {
+    const c1 = Math.max(0, Math.round(100 - towerState.bestTeam0));
+    const c2 = Math.max(0, Math.round(100 - towerState.bestTeam1));
+    v1 = Math.max(1, towerState.bestTeam0);
+    v2 = Math.max(1, towerState.bestTeam1);
+    label1 = `残り ${c1}`;
+    label2 = `残り ${c2}`;
+    win0 = c1 <= c2;
+  } else {
+    v1 = (turfCounts[0] / totalGridCells) * 100;
+    v2 = (turfCounts[1] / totalGridCells) * 100;
+    label1 = `${v1.toFixed(1)}%`;
+    label2 = `${v2.toFixed(1)}%`;
+    win0 = v1 >= v2;
+  }
+
+  const tot = Math.max(0.1, v1 + v2);
   document.getElementById("resultWinner").textContent = win0 ? "YOUR TEAM WIN!!" : "ENEMY TEAM WIN...";
   document.getElementById("resultTrophy").textContent = win0 ? "🏆" : "🎨";
   document.getElementById("judgeBar1").style.background = s1.ink;
   document.getElementById("judgeBar2").style.background = s2.ink;
-  document.getElementById("judgeBar1").style.width = `${((p1Pct / tot) * 100).toFixed(1)}%`;
-  document.getElementById("judgeBar2").style.width = `${((p2Pct / tot) * 100).toFixed(1)}%`;
-  document.getElementById("judgePct1").textContent = `${p1Pct.toFixed(1)}%`;
+  document.getElementById("judgeBar1").style.width = `${((v1 / tot) * 100).toFixed(1)}%`;
+  document.getElementById("judgeBar2").style.width = `${((v2 / tot) * 100).toFixed(1)}%`;
+  document.getElementById("judgePct1").textContent = label1;
   document.getElementById("judgePct1").style.color = s1.inkLight;
-  document.getElementById("judgePct2").textContent = `${p2Pct.toFixed(1)}%`;
+  document.getElementById("judgePct2").textContent = label2;
   document.getElementById("judgePct2").style.color = s2.inkLight;
 
   document.getElementById("resultStats").innerHTML = fighters
@@ -1190,15 +1438,25 @@ function updateHud() {
   const sec = Math.max(0, Math.ceil(matchTimer));
   hudTimer.textContent = `${Math.floor(sec / 60)}:${sec % 60 < 10 ? "0" : ""}${sec % 60}`;
 
-  const tot = Math.max(1, turfCounts[0] + turfCounts[1]);
-  const r1 = (turfCounts[0] / tot) * 100;
-  turfP1Bar.style.width = `${r1}%`;
-  turfP2Bar.style.width = `${100 - r1}%`;
-  turfP1Text.textContent = `${((turfCounts[0] / totalGridCells) * 100).toFixed(1)}%`;
-  turfP2Text.textContent = `${((turfCounts[1] / totalGridCells) * 100).toFixed(1)}%`;
+  if (config.rule === "tower") {
+    const posPct = ((towerState.x + TOWER_GOAL_X) / (TOWER_GOAL_X * 2)) * 100;
+    turfP1Bar.style.width = `${posPct}%`;
+    turfP2Bar.style.width = `${100 - posPct}%`;
+    const c1 = Math.max(0, Math.round(100 - towerState.bestTeam0));
+    const c2 = Math.max(0, Math.round(100 - towerState.bestTeam1));
+    turfP1Text.textContent = `残り ${c1}`;
+    turfP2Text.textContent = `残り ${c2}`;
+  } else {
+    const tot = Math.max(1, turfCounts[0] + turfCounts[1]);
+    const r1 = (turfCounts[0] / tot) * 100;
+    turfP1Bar.style.width = `${r1}%`;
+    turfP2Bar.style.width = `${100 - r1}%`;
+    turfP1Text.textContent = `${((turfCounts[0] / totalGridCells) * 100).toFixed(1)}%`;
+    turfP2Text.textContent = `${((turfCounts[1] / totalGridCells) * 100).toFixed(1)}%`;
+  }
 }
 
-// ===== TPSカメラ更新 =====
+// ===== TPSカメラ =====
 function updateCamera() {
   if (state === "title") {
     const a = elapsed * 0.22;
@@ -1236,10 +1494,7 @@ let rightMouseDown = false;
 
 window.addEventListener("keydown", (e) => {
   if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) e.preventDefault();
-  if (e.code === "Escape" && (state === "playing" || state === "paused")) {
-    togglePause();
-    return;
-  }
+  if (e.code === "Escape" && (state === "playing" || state === "paused")) { togglePause(); return; }
   if (state === "playing" && fighters[0]) {
     if (e.code === "Digit1") fighters[0].switchWeapon("ar");
     else if (e.code === "Digit2") fighters[0].switchWeapon("shotgun");
@@ -1252,9 +1507,7 @@ window.addEventListener("keyup", (e) => keys.delete(e.code));
 
 renderer.domElement.addEventListener("mousedown", (e) => {
   window.soundFX?.ensureContext();
-  if (state === "playing" && document.pointerLockElement !== renderer.domElement) {
-    safePointerLock();
-  }
+  if (state === "playing" && document.pointerLockElement !== renderer.domElement) safePointerLock();
   if (e.button === 0) mouseDown = true;
   if (e.button === 2) rightMouseDown = true;
 });
@@ -1307,10 +1560,17 @@ function setupUI() {
     [...p2Sw.children].forEach((el, i) => el.classList.toggle("selected", i === config.p2Skin));
   }
 
-  document.querySelectorAll("#modeGroup .choice-btn").forEach((b) =>
+  document.querySelectorAll("#ruleGroup .choice-btn").forEach((b) =>
     b.addEventListener("click", () => {
-      config.mode = b.dataset.mode;
-      document.querySelectorAll("#modeGroup .choice-btn").forEach((x) => x.classList.toggle("active", x === b));
+      config.rule = b.dataset.rule;
+      document.querySelectorAll("#ruleGroup .choice-btn").forEach((x) => x.classList.toggle("active", x === b));
+      setupTowerForMatch();
+    })
+  );
+  document.querySelectorAll("#sizeGroup .choice-btn").forEach((b) =>
+    b.addEventListener("click", () => {
+      config.size = b.dataset.size;
+      document.querySelectorAll("#sizeGroup .choice-btn").forEach((x) => x.classList.toggle("active", x === b));
     })
   );
   document.querySelectorAll("#weaponGroup .choice-btn").forEach((b) =>
@@ -1330,14 +1590,16 @@ function setupUI() {
       config.stageId = b.dataset.stage;
       customGLTFScene = null;
       config.customStageName = null;
+      stageDesc.textContent = STAGE_META[config.stageId].desc;
       customStageStatus.textContent = "ここに .glb ファイルをドロップ、またはクリックして選択";
       btnClearStage.classList.add("hidden");
       document.querySelectorAll("#stageGroup .choice-btn").forEach((x) => x.classList.toggle("active", x === b));
+      resetInkFloor();
       buildStage();
+      setupTowerForMatch();
     })
   );
 
-  // Blender .glb / .gltf ファイル選択＆ドラッグ＆ドロップ
   const dropZone = document.getElementById("blenderDropZone");
   const fileInput = document.getElementById("stageFileInput");
   document.getElementById("btnPickStage").addEventListener("click", () => fileInput.click());
@@ -1354,7 +1616,9 @@ function setupUI() {
     config.customStageName = null;
     customStageStatus.textContent = "ここに .glb ファイルをドロップ、またはクリックして選択";
     btnClearStage.classList.add("hidden");
+    resetInkFloor();
     buildStage();
+    setupTowerForMatch();
   });
 
   document.querySelectorAll("#weaponBar .wslot").forEach((slot) =>
@@ -1388,7 +1652,7 @@ function setupUI() {
     if (state === "paused") {
       state = "playing";
       pauseOverlay.classList.add("hidden");
-      renderer.domElement.requestPointerLock?.();
+      safePointerLock();
     }
   });
   document.getElementById("btnPause").addEventListener("click", togglePause);
@@ -1406,13 +1670,14 @@ function togglePause() {
   } else if (state === "paused") {
     state = "playing";
     pauseOverlay.classList.add("hidden");
-    renderer.domElement.requestPointerLock?.();
+    safePointerLock();
   }
 }
 
 // ===== メインループ =====
 resetInkFloor();
 buildStage();
+setupTowerForMatch();
 setupUI();
 
 let lastTime = performance.now();
@@ -1421,6 +1686,12 @@ function animate(now) {
   const dt = Math.min((now - lastTime) / 1000, 0.05);
   lastTime = now;
   elapsed += dt;
+
+  // 海の中の泡アニメーション
+  for (const ab of ambientBubbles) {
+    ab.mesh.position.y += ab.speed * dt;
+    if (ab.mesh.position.y > 20) ab.mesh.position.y = 0.5;
+  }
 
   if (hitMarkerTimer > 0) {
     hitMarkerTimer -= dt;
@@ -1432,7 +1703,7 @@ function animate(now) {
   if (state === "intro") {
     stateTimer -= dt;
     if (stateTimer <= 0.45 && bannerMain.textContent === "READY...") {
-      showBanner("PAINT & SPLAT!", "GO!!");
+      showBanner(config.rule === "tower" ? "ヤグラに乗れ！" : "床を塗りまくれ！", "GO!!");
       window.soundFX?.countdown(true);
     }
     if (stateTimer <= 0) {
@@ -1457,8 +1728,9 @@ function animate(now) {
     }
 
     for (const f of fighters) f.update(dt);
+    updateTower(dt);
 
-    // 3D弾更新＆レイキャスト着弾
+    // 3D弾更新
     for (let i = bullets3D.length - 1; i >= 0; i--) {
       const b = bullets3D[i];
       b.life -= dt;
@@ -1530,7 +1802,6 @@ function animate(now) {
       }
     }
 
-    // ビーム＆スプラッシュ寿命
     for (let i = beams3D.length - 1; i >= 0; i--) {
       const l = beams3D[i];
       l.life -= dt;

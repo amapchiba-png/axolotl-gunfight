@@ -572,6 +572,16 @@ html, body {
   transform: scale(1.16);
 }
 
+.stage-desc {
+  margin-top: 7px;
+  font-size: 11px;
+  color: #ffe866;
+  font-weight: 700;
+  background: rgba(0, 0, 0, 0.25);
+  padding: 5px 9px;
+  border-radius: 8px;
+}
+
 /* ===== Blender ドロップゾーン ===== */
 .drop-zone {
   margin-top: 10px;
