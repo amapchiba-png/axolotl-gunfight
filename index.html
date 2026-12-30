@@ -3,164 +3,148 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AXOLOTL GUNFIGHT — ゆるキャラ・ウーパールーパー本格銃撃戦</title>
+  <title>AXOLOTL GUNFIGHT — スプラトゥーン風・ゆるウーパー本格銃撃戦</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
   <div id="app">
     <!-- ゲームキャンバス -->
-    <canvas id="gameCanvas" width="1160" height="680"></canvas>
+    <canvas id="gameCanvas" width="1200" height="700"></canvas>
 
     <!-- 試合中HUD -->
     <div id="hud" class="hidden">
-      <!-- P1 ステータス -->
-      <div class="hud-player hud-p1">
-        <div class="hud-avatar" id="hudP1Avatar"></div>
-        <div class="hud-info">
+      <!-- チーム1 ステータス -->
+      <div class="hud-team hud-t1">
+        <div class="team-roster" id="rosterT1"></div>
+        <div class="hud-player-card">
           <div class="hud-top-row">
-            <span class="hud-name" id="hudP1Name">P1 ウーパー</span>
-            <span class="hud-weapon" id="hudP1Weapon">AR-AXO</span>
+            <span class="hud-name" id="hudP1Name">YOU (AR-AXO)</span>
+            <span class="ammo-badge" id="hudP1Ammo">28 / 28</span>
           </div>
-          <div class="hp-bar-bg">
-            <div class="hp-bar-fill p1-fill" id="hudP1Hp"></div>
-            <span class="hp-text" id="hudP1HpText">100 / 100</span>
-          </div>
-          <div class="ammo-row">
-            <span class="ammo-count" id="hudP1Ammo">28 / 28</span>
-            <div class="cd-pill">
-              <span class="cd-label">DIVE</span>
-              <div class="cd-bar"><div class="cd-fill dash-fill" id="hudP1Dash"></div></div>
+          <div class="bar-row">
+            <span class="bar-tag">HP</span>
+            <div class="bar-bg">
+              <div class="bar-fill hp-fill" id="hudP1Hp"></div>
+              <span class="bar-text" id="hudP1HpText">100</span>
             </div>
-            <div class="cd-pill">
-              <span class="cd-label">BOMB</span>
-              <div class="cd-bar"><div class="cd-fill skill-fill" id="hudP1Skill"></div></div>
+          </div>
+          <div class="bar-row">
+            <span class="bar-tag">INK</span>
+            <div class="bar-bg">
+              <div class="bar-fill ink-fill" id="hudP1Ink"></div>
+              <span class="bar-text" id="hudP1InkText">100%</span>
+            </div>
+          </div>
+          <div class="bar-row">
+            <span class="bar-tag sp-tag">SP</span>
+            <div class="bar-bg">
+              <div class="bar-fill sp-fill" id="hudP1Sp"></div>
+              <span class="bar-text" id="hudP1SpText">0% (Q)</span>
             </div>
           </div>
         </div>
       </div>
 
-      <!-- 中央スコア＆ナワバリバー -->
+      <!-- 中央タイマー＆リアルタイム塗り率 -->
       <div class="hud-center">
         <div class="stage-badge" id="hudStageName">BASS SKATEPARK</div>
-        <div class="score-board">
-          <span class="score-num p1-score" id="scoreP1">0</span>
-          <span class="score-sep">VS</span>
-          <span class="score-num p2-score" id="scoreP2">0</span>
-        </div>
-        <div class="turf-bar-wrap" title="インク塗り率">
+        <div class="timer-display" id="hudTimer">1:30</div>
+        <div class="turf-bar-wrap">
           <div class="turf-bar">
             <div class="turf-p1" id="turfP1Bar" style="width: 50%"></div>
             <div class="turf-p2" id="turfP2Bar" style="width: 50%"></div>
           </div>
           <div class="turf-labels">
-            <span id="turfP1Text">0%</span>
-            <span class="round-info" id="hudRoundInfo">ROUND 1</span>
-            <span id="turfP2Text">0%</span>
+            <span id="turfP1Text">0.0%</span>
+            <span class="mode-tag" id="hudModeTag">TURF WAR 3v3</span>
+            <span id="turfP2Text">0.0%</span>
           </div>
         </div>
       </div>
 
-      <!-- P2 / CPU ステータス -->
-      <div class="hud-player hud-p2">
-        <div class="hud-info">
-          <div class="hud-top-row">
-            <span class="hud-weapon" id="hudP2Weapon">AR-AXO</span>
-            <span class="hud-name" id="hudP2Name">CPU ウーパー</span>
-          </div>
-          <div class="hp-bar-bg">
-            <div class="hp-bar-fill p2-fill" id="hudP2Hp"></div>
-            <span class="hp-text" id="hudP2HpText">100 / 100</span>
-          </div>
-          <div class="ammo-row">
-            <div class="cd-pill">
-              <span class="cd-label">DIVE</span>
-              <div class="cd-bar"><div class="cd-fill dash-fill" id="hudP2Dash"></div></div>
-            </div>
-            <div class="cd-pill">
-              <span class="cd-label">BOMB</span>
-              <div class="cd-bar"><div class="cd-fill skill-fill" id="hudP2Skill"></div></div>
-            </div>
-            <span class="ammo-count" id="hudP2Ammo">28 / 28</span>
-          </div>
+      <!-- チーム2 ステータス＆キルログ -->
+      <div class="hud-team hud-t2">
+        <div class="team-roster right" id="rosterT2"></div>
+        <div class="hud-controls-inline">
+          <button id="btnMute" class="icon-btn" title="サウンド ON/OFF">🔊</button>
+          <button id="btnPause" class="icon-btn" title="ポーズ (Esc)">⏸</button>
         </div>
-        <div class="hud-avatar" id="hudP2Avatar"></div>
-      </div>
-
-      <!-- 操作ボタン -->
-      <div class="hud-controls">
-        <button id="btnMute" class="icon-btn" title="サウンド ON/OFF">🔊</button>
-        <button id="btnPause" class="icon-btn" title="ポーズ (Esc)">⏸</button>
       </div>
     </div>
 
-    <!-- 武器スロットバー（1P用） -->
+    <!-- キルフィード（右上） -->
+    <div id="killFeed" class="hidden"></div>
+
+    <!-- 武器スロットバー（下部中央） -->
     <div id="weaponBar" class="hidden">
-      <div class="wslot active" data-w="ar"><span class="wkey">1</span> AR-AXO</div>
-      <div class="wslot" data-w="shotgun"><span class="wkey">2</span> SHOTGUN</div>
-      <div class="wslot" data-w="sniper"><span class="wkey">3</span> SNIPER</div>
-      <div class="wslot" data-w="smg"><span class="wkey">4</span> DUAL SMG</div>
+      <div class="wslot active" data-w="ar"><span class="wkey">1</span> シューターAR</div>
+      <div class="wslot" data-w="shotgun"><span class="wkey">2</span> スプラ散弾</div>
+      <div class="wslot" data-w="sniper"><span class="wkey">3</span> チャージャー狙撃</div>
+      <div class="wslot" data-w="smg"><span class="wkey">4</span> マニューバーSMG</div>
     </div>
 
-    <!-- ラウンドアナウンス -->
+    <!-- アナウンスバナー -->
     <div id="roundBanner" class="banner hidden">
-      <div class="banner-sub" id="bannerSub">ROUND 1</div>
+      <div class="banner-sub" id="bannerSub">TURF WAR</div>
       <div class="banner-main" id="bannerMain">READY...</div>
     </div>
 
     <!-- タイトル画面 -->
     <div id="titleOverlay" class="overlay">
       <div class="title-card">
-        <div class="title-badge">SPLAT-STYLE TACTICAL ARENA SHOOTER</div>
+        <div class="title-badge">SPLATOON-STYLE 3v3 INK GUNFIGHT</div>
         <h1 class="game-title">
           <span class="title-pink">AXOLOTL</span>
           <span class="title-lime">GUNFIGHT</span>
         </h1>
-        <p class="subtitle">ゆるキャラ・ウーパールーパーの本格インク銃撃戦</p>
+        <p class="subtitle">ゆるキャラ・ウーパールーパーの本格インク銃撃戦＆ナワバリバトル！</p>
 
         <div class="setup-grid">
           <div class="setup-box">
-            <h3>バトル設定</h3>
+            <h3>バトルルール</h3>
             <div class="btn-group" id="modeGroup">
-              <button class="choice-btn active" data-mode="cpu">1P vs CPU</button>
-              <button class="choice-btn" data-mode="pvp">2P ローカル対戦</button>
+              <button class="choice-btn active" data-mode="turf3v3">3v3 ナワバリ銃撃戦</button>
+              <button class="choice-btn" data-mode="duel1v1">1v1 ガチ決闘</button>
+              <button class="choice-btn" data-mode="pvp">2P 対戦</button>
+            </div>
+
+            <div class="sub-setting">
+              <h4>ブキ（試合中も 1〜4 で切替OK）</h4>
+              <div class="btn-group" id="weaponGroup">
+                <button class="choice-btn small active" data-w="ar">シューターAR</button>
+                <button class="choice-btn small" data-w="shotgun">散弾銃</button>
+                <button class="choice-btn small" data-w="sniper">狙撃銃</button>
+                <button class="choice-btn small" data-w="smg">双SMG</button>
+              </div>
+            </div>
+
+            <div class="sub-setting">
+              <h4>ステージ</h4>
+              <div class="btn-group" id="stageGroup">
+                <button class="choice-btn small active" data-stage="0">スケート場</button>
+                <button class="choice-btn small" data-stage="1">コンテナ埠頭</button>
+                <button class="choice-btn small" data-stage="2">インク美術館</button>
+              </div>
             </div>
 
             <div id="difficultySection" class="sub-setting">
-              <h4>CPUの強さ</h4>
+              <h4>AIの強さ</h4>
               <div class="btn-group" id="diffGroup">
                 <button class="choice-btn small" data-diff="easy">ゆるめ</button>
                 <button class="choice-btn small active" data-diff="normal">ふつう</button>
-                <button class="choice-btn small" data-diff="hard">ガチ勢</button>
-              </div>
-            </div>
-
-            <div class="sub-setting">
-              <h4>メイン武器（試合中も1〜4で切替OK）</h4>
-              <div class="btn-group" id="weaponGroup">
-                <button class="choice-btn small active" data-w="ar">AR</button>
-                <button class="choice-btn small" data-w="shotgun">散弾</button>
-                <button class="choice-btn small" data-w="sniper">狙撃</button>
-                <button class="choice-btn small" data-w="smg">SMG</button>
-              </div>
-            </div>
-
-            <div class="sub-setting">
-              <h4>勝利条件</h4>
-              <div class="btn-group" id="roundsGroup">
-                <button class="choice-btn small active" data-rounds="2">2本先取</button>
-                <button class="choice-btn small" data-rounds="3">3本先取</button>
+                <button class="choice-btn small" data-diff="hard">ウデマエX</button>
               </div>
             </div>
           </div>
 
           <div class="setup-box">
-            <h3>ゆるウーパー選択</h3>
+            <h3>チームカラー＆ゆるウーパー</h3>
             <div class="color-row">
-              <span class="color-label">P1</span>
+              <span class="color-label">味方</span>
               <div class="color-swatches" id="p1Colors"></div>
             </div>
             <div class="color-row">
-              <span class="color-label" id="p2ColorLabel">CPU</span>
+              <span class="color-label">相手</span>
               <div class="color-swatches" id="p2Colors"></div>
             </div>
 
@@ -169,11 +153,10 @@
         </div>
 
         <div class="item-legend">
-          <span>🎨 <b>自色インク</b> 移動UP＆リロード高速化</span>
-          <span>🤿 <b>インクダイブ</b> 無敵＆潜伏移動</span>
-          <span>🎯 <b>右クリックADS</b> 精密エイム</span>
-          <span>🦘 <b>ジャンプ台</b> ステージを大ジャンプ</span>
-          <span>📦 <b>補給箱</b> 回復・シールド・強化</span>
+          <span>🤿 <b>Shift / Space長押し</b> 自色インク潜伏（高速泳ぎ＆インク・HP急回復）</span>
+          <span>💥 <b>Eキー</b> スプラッシュボム</span>
+          <span>⚡ <b>Qキー</b> スペシャル「メガ・インクバズーカ」</span>
+          <span>🎯 <b>右クリック</b> 精密ADSエイム</span>
         </div>
 
         <button id="btnStart" class="primary-btn">BATTLE START!</button>
@@ -192,12 +175,21 @@
       </div>
     </div>
 
-    <!-- リザルト画面 -->
+    <!-- リザルト（ジャッジ結果画面） -->
     <div id="resultOverlay" class="overlay hidden">
       <div class="modal-card result-card">
         <div class="trophy" id="resultTrophy">🏆</div>
-        <h2 id="resultWinner">P1 ウーパーの勝利！</h2>
-        <p class="result-score" id="resultScore">2 - 0</p>
+        <h2 id="resultWinner">YOUR TEAM WIN!</h2>
+        <div class="judge-bar-wrap">
+          <div class="judge-bar">
+            <div class="judge-fill-1" id="judgeBar1" style="width: 50%"></div>
+            <div class="judge-fill-2" id="judgeBar2" style="width: 50%"></div>
+          </div>
+          <div class="judge-nums">
+            <span id="judgePct1">50.0%</span>
+            <span id="judgePct2">50.0%</span>
+          </div>
+        </div>
         <div class="result-stats" id="resultStats"></div>
         <div class="modal-actions">
           <button id="btnRematch" class="primary-btn">もういちど戦う</button>

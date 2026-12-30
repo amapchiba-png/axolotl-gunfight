@@ -5,9 +5,9 @@
   const ctx = canvas.getContext("2d");
   const W = canvas.width;
   const H = canvas.height;
-  const ARENA = { left: 26, top: 92, right: W - 26, bottom: H - 22 };
+  const ARENA = { left: 24, top: 102, right: W - 24, bottom: H - 22 };
 
-  // インク用オフスクリーンキャンバス＆グリッド
+  // オフスクリーン・インクレイヤー＆塗り判定グリッド
   const inkCanvas = document.createElement("canvas");
   inkCanvas.width = W;
   inkCanvas.height = H;
@@ -19,154 +19,145 @@
   let turfCounts = [0, 0];
   let paintableCells = 1;
 
-  // ===== ゆるキャラ・ウーパールーパー スキン（チームインク色つき） =====
+  // ===== ゆるキャラ・ウーパールーパー スキン（チームカラー） =====
   const AXOLOTL_SKINS = [
     {
       id: "mochi_pink",
-      name: "もちピンク（ハチマキ）",
+      name: "ネオンピンク",
       body: "#ffe0ec",
       belly: "#fff5f9",
       gill: "#ff4f94",
-      gillTip: "#ff8ab8",
       cheek: "#ff75a8",
-      ink: "#ff3d8b",
-      inkDark: "#c91e67",
+      ink: "#ff3385",
+      inkLight: "#ff7eb3",
       accessory: "headband",
     },
     {
       id: "lime_gold",
-      name: "ぽてライム（ゴーグル）",
-      body: "#fff0a6",
+      name: "ライムグリーン",
+      body: "#fff2a8",
       belly: "#fffbe0",
       gill: "#ff9933",
-      gillTip: "#ffc266",
       cheek: "#ffad5c",
-      ink: "#38f06c",
-      inkDark: "#19a843",
+      ink: "#32eb68",
+      inkLight: "#85ffaa",
       accessory: "goggles",
     },
     {
-      id: "soda_mint",
-      name: "そーだミント（キャップ）",
+      id: "soda_cyan",
+      name: "サイバーシアン",
       body: "#ccf7ff",
       belly: "#f0fdff",
       gill: "#00b4d8",
-      gillTip: "#6be5ff",
       cheek: "#5ce1ff",
-      ink: "#00d4ff",
-      inkDark: "#008fb3",
+      ink: "#00ccff",
+      inkLight: "#7ee8ff",
       accessory: "cap",
     },
     {
       id: "berry_purple",
-      name: "ゆめラベンダー（リボン）",
+      name: "バイオレット",
       body: "#ead9ff",
       belly: "#f8f0ff",
       gill: "#9b5de5",
-      gillTip: "#c79bff",
       cheek: "#c77dff",
-      ink: "#b55cff",
-      inkDark: "#7b2cbf",
+      ink: "#b347ff",
+      inkLight: "#d99bff",
       accessory: "ribbon",
     },
     {
       id: "sunset_orange",
-      name: "まろオレンジ（ヘッドホン）",
+      name: "サンセットオレンジ",
       body: "#ffe4c4",
       belly: "#fff6eb",
       gill: "#ff6b35",
-      gillTip: "#ffa07a",
       cheek: "#ff8559",
-      ink: "#ff7b1a",
-      inkDark: "#cc5200",
+      ink: "#ff7714",
+      inkLight: "#ffb273",
       accessory: "headphones",
     },
   ];
 
-  // ===== 本格武器クラス定義 =====
+  // ===== 4種の本格ブキ =====
   const WEAPONS = {
     ar: {
       id: "ar",
-      name: "AR-AXO",
-      label: "アサルトライフル",
-      fireRate: 0.125,
-      damage: 14,
-      speed: 880,
+      name: "シューターAR",
+      fireRate: 0.12,
+      damage: 15,
+      speed: 890,
       radius: 4.8,
       spread: 0.055,
       adsSpread: 0.015,
       count: 1,
       magSize: 28,
-      reloadTime: 1.35,
-      inkRadius: 22,
+      reloadTime: 1.25,
+      inkCost: 1.9,
+      inkRadius: 23,
       moveMult: 1.0,
-      recoil: 5.5,
-      range: 0.95,
+      recoil: 5,
+      range: 0.85,
       tracerLen: 26,
-      pierce: false,
       laser: false,
     },
     shotgun: {
       id: "shotgun",
-      name: "SP-SHOT",
-      label: "ポンプショットガン",
-      fireRate: 0.68,
-      damage: 9.5,
-      speed: 740,
-      radius: 4.5,
-      spread: 0.34,
-      adsSpread: 0.21,
+      name: "スプラ散弾",
+      fireRate: 0.65,
+      damage: 10,
+      speed: 750,
+      radius: 4.6,
+      spread: 0.36,
+      adsSpread: 0.22,
       count: 7,
       magSize: 6,
-      reloadTime: 1.6,
-      inkRadius: 26,
+      reloadTime: 1.5,
+      inkCost: 9.5,
+      inkRadius: 27,
       moveMult: 0.96,
-      recoil: 11,
-      range: 0.45,
+      recoil: 10,
+      range: 0.44,
       tracerLen: 18,
-      pierce: false,
       laser: false,
     },
     sniper: {
       id: "sniper",
-      name: "LN-SNIPER",
-      label: "スナイパーライフル",
-      fireRate: 0.85,
-      damage: 44,
-      speed: 1380,
-      radius: 5.5,
-      spread: 0.025,
+      name: "チャージャー狙撃",
+      fireRate: 0.82,
+      damage: 48,
+      speed: 1420,
+      radius: 5.4,
+      spread: 0.02,
       adsSpread: 0.002,
       count: 1,
       magSize: 5,
-      reloadTime: 1.75,
-      inkRadius: 28,
-      moveMult: 0.9,
-      recoil: 13,
-      range: 1.35,
-      tracerLen: 54,
-      pierce: false,
+      reloadTime: 1.65,
+      inkCost: 12,
+      inkRadius: 30,
+      moveMult: 0.92,
+      recoil: 12,
+      range: 1.25,
+      tracerLen: 56,
       laser: true,
     },
     smg: {
       id: "smg",
-      name: "DUAL SMG",
-      label: "デュアルSMG",
-      fireRate: 0.075,
-      damage: 8.5,
-      speed: 790,
+      name: "マニューバーSMG",
+      fireRate: 0.072,
+      damage: 9,
+      speed: 800,
       radius: 4.2,
       spread: 0.13,
-      adsSpread: 0.06,
+      adsSpread: 0.055,
       count: 1,
       magSize: 36,
-      reloadTime: 1.15,
-      inkRadius: 19,
+      reloadTime: 1.1,
+      inkCost: 1.35,
+      inkRadius: 20,
       moveMult: 1.1,
       recoil: 3.5,
-      range: 0.72,
+      range: 0.68,
       tracerLen: 18,
-      pierce: false,
       laser: false,
     },
   };
@@ -175,84 +166,86 @@
   const STAGES = [
     {
       name: "BASS SKATEPARK",
-      floorColor: "#2a3142",
+      floorColor: "#282f40",
       gridColor: "rgba(255, 255, 255, 0.045)",
+      spawns: [
+        { x: 92, y: 395 },
+        { x: W - 92, y: 395 },
+      ],
       obstacles: [
-        { x: 255, y: 185, w: 92, h: 120, style: "ramp", color: "#ff5e7e", tag: "BASS" },
-        { x: 813, y: 465, w: 92, h: 120, style: "ramp", color: "#42d9c8", tag: "INK!" },
-        { x: 255, y: 505, w: 135, h: 52, style: "block", color: "#ffb703", tag: ">>>" },
-        { x: 770, y: 215, w: 135, h: 52, style: "block", color: "#8338ec", tag: "<<<" },
+        { x: 265, y: 190, w: 92, h: 120, style: "ramp", color: "#ff5e7e", tag: "BASS" },
+        { x: W - 357, y: 470, w: 92, h: 120, style: "ramp", color: "#42d9c8", tag: "INK!" },
+        { x: 265, y: 515, w: 140, h: 50, style: "block", color: "#ffb703", tag: ">>>" },
+        { x: W - 405, y: 220, w: 140, h: 50, style: "block", color: "#8338ec", tag: "<<<" },
       ],
-      highGrounds: [
-        { x: 475, y: 295, w: 210, h: 175, label: "HIGH" },
-      ],
+      highGrounds: [{ x: 495, y: 305, w: 210, h: 180, label: "CENTER HIGH" }],
       grates: [
-        { x: 525, y: 150, w: 110, h: 75 },
-        { x: 525, y: 535, w: 110, h: 75 },
+        { x: 545, y: 150, w: 110, h: 80 },
+        { x: 545, y: 550, w: 110, h: 80 },
       ],
       jumpPads: [
-        { x: 145, y: 165, tx: 520, ty: 380 },
-        { x: 1015, y: 595, tx: 640, ty: 380 },
+        { x: 165, y: 175, tx: 540, ty: 395 },
+        { x: W - 165, y: 605, tx: 660, ty: 395 },
       ],
     },
     {
       name: "PORT AXOLOTL",
-      floorColor: "#26303d",
+      floorColor: "#242e3b",
       gridColor: "rgba(255, 255, 255, 0.045)",
+      spawns: [
+        { x: 92, y: 395 },
+        { x: W - 92, y: 395 },
+      ],
       obstacles: [
-        { x: 325, y: 220, w: 155, h: 56, style: "container", color: "#e63946", tag: "AXO-01" },
-        { x: 680, y: 495, w: 155, h: 56, style: "container", color: "#2a9d8f", tag: "AXO-02" },
-        { x: 325, y: 495, w: 155, h: 56, style: "container", color: "#f4a261", tag: "CARGO" },
-        { x: 680, y: 220, w: 155, h: 56, style: "container", color: "#457b9d", tag: "PORT" },
-        { x: 552, y: 345, w: 56, h: 80, style: "block", color: "#e9c46a", tag: "!" },
+        { x: 335, y: 225, w: 155, h: 56, style: "container", color: "#e63946", tag: "AXO-01" },
+        { x: W - 490, y: 505, w: 155, h: 56, style: "container", color: "#2a9d8f", tag: "AXO-02" },
+        { x: 335, y: 505, w: 155, h: 56, style: "container", color: "#f4a261", tag: "CARGO" },
+        { x: W - 490, y: 225, w: 155, h: 56, style: "container", color: "#457b9d", tag: "PORT" },
+        { x: W / 2 - 28, y: 355, w: 56, h: 84, style: "block", color: "#e9c46a", tag: "!" },
       ],
       highGrounds: [
-        { x: 150, y: 315, w: 96, h: 145, label: "DECK" },
-        { x: 914, y: 315, w: 96, h: 145, label: "DECK" },
+        { x: 160, y: 325, w: 96, h: 145, label: "DECK" },
+        { x: W - 256, y: 325, w: 96, h: 145, label: "DECK" },
       ],
       grates: [
-        { x: 495, y: 235, w: 170, h: 56 },
-        { x: 495, y: 480, w: 170, h: 56 },
+        { x: 515, y: 235, w: 170, h: 56 },
+        { x: 515, y: 495, w: 170, h: 56 },
       ],
       jumpPads: [
-        { x: 198, y: 585, tx: 580, ty: 508 },
-        { x: 962, y: 185, tx: 580, ty: 262 },
+        { x: 205, y: 600, tx: 600, ty: 520 },
+        { x: W - 205, y: 185, tx: 600, ty: 262 },
       ],
     },
     {
       name: "INK MUSEUM",
-      floorColor: "#2d2a3d",
+      floorColor: "#2b283b",
       gridColor: "rgba(255, 255, 255, 0.05)",
+      spawns: [
+        { x: 92, y: 395 },
+        { x: W - 92, y: 395 },
+      ],
       obstacles: [
-        { x: 470, y: 195, w: 220, h: 40, style: "gallery", color: "#ff70a6", tag: "ART" },
-        { x: 470, y: 535, w: 220, h: 40, style: "gallery", color: "#70d6ff", tag: "POP" },
-        { x: 295, y: 325, w: 60, h: 120, style: "gallery", color: "#ffd670", tag: "MUSEUM" },
-        { x: 805, y: 325, w: 60, h: 120, style: "gallery", color: "#b8f2e6", tag: "MUSEUM" },
+        { x: 490, y: 195, w: 220, h: 40, style: "gallery", color: "#ff70a6", tag: "ART" },
+        { x: 490, y: 555, w: 220, h: 40, style: "gallery", color: "#70d6ff", tag: "POP" },
+        { x: 305, y: 335, w: 60, h: 120, style: "gallery", color: "#ffd670", tag: "MUSEUM" },
+        { x: W - 365, y: 335, w: 60, h: 120, style: "gallery", color: "#b8f2e6", tag: "MUSEUM" },
       ],
       highGrounds: [
-        { x: 165, y: 160, w: 105, h: 95, label: "STAGE" },
-        { x: 890, y: 515, w: 105, h: 95, label: "STAGE" },
+        { x: 170, y: 165, w: 105, h: 95, label: "STAGE" },
+        { x: W - 275, y: 530, w: 105, h: 95, label: "STAGE" },
       ],
-      grates: [
-        { x: 485, y: 315, w: 190, h: 140 },
-      ],
+      grates: [{ x: 505, y: 325, w: 190, h: 140 }],
       jumpPads: [
-        { x: 215, y: 575, tx: 580, ty: 385 },
-        { x: 945, y: 195, tx: 580, ty: 385 },
+        { x: 215, y: 590, tx: 600, ty: 395 },
+        { x: W - 215, y: 195, tx: 600, ty: 395 },
       ],
     },
-  ];
-
-  // ===== 補給箱アイテム =====
-  const SUPPLY_TYPES = [
-    { id: "heal", label: "メディキット", icon: "🩹", color: "#5cff9d" },
-    { id: "shield", label: "インクアーマー", icon: "🛡️", color: "#5ce1ff" },
-    { id: "overdrive", label: "ラピッド強化", icon: "⚡", color: "#ffe866" },
   ];
 
   // ===== DOM参照 =====
   const hud = document.getElementById("hud");
   const weaponBar = document.getElementById("weaponBar");
+  const killFeed = document.getElementById("killFeed");
   const titleOverlay = document.getElementById("titleOverlay");
   const pauseOverlay = document.getElementById("pauseOverlay");
   const resultOverlay = document.getElementById("resultOverlay");
@@ -260,72 +253,59 @@
   const bannerSub = document.getElementById("bannerSub");
   const bannerMain = document.getElementById("bannerMain");
 
-  const hudP1Avatar = document.getElementById("hudP1Avatar");
-  const hudP2Avatar = document.getElementById("hudP2Avatar");
+  const rosterT1 = document.getElementById("rosterT1");
+  const rosterT2 = document.getElementById("rosterT2");
   const hudP1Name = document.getElementById("hudP1Name");
-  const hudP2Name = document.getElementById("hudP2Name");
-  const hudP1Weapon = document.getElementById("hudP1Weapon");
-  const hudP2Weapon = document.getElementById("hudP2Weapon");
-  const hudP1Hp = document.getElementById("hudP1Hp");
-  const hudP2Hp = document.getElementById("hudP2Hp");
-  const hudP1HpText = document.getElementById("hudP1HpText");
-  const hudP2HpText = document.getElementById("hudP2HpText");
   const hudP1Ammo = document.getElementById("hudP1Ammo");
-  const hudP2Ammo = document.getElementById("hudP2Ammo");
-  const hudP1Dash = document.getElementById("hudP1Dash");
-  const hudP2Dash = document.getElementById("hudP2Dash");
-  const hudP1Skill = document.getElementById("hudP1Skill");
-  const hudP2Skill = document.getElementById("hudP2Skill");
+  const hudP1Hp = document.getElementById("hudP1Hp");
+  const hudP1HpText = document.getElementById("hudP1HpText");
+  const hudP1Ink = document.getElementById("hudP1Ink");
+  const hudP1InkText = document.getElementById("hudP1InkText");
+  const hudP1Sp = document.getElementById("hudP1Sp");
+  const hudP1SpText = document.getElementById("hudP1SpText");
 
   const hudStageName = document.getElementById("hudStageName");
-  const scoreP1 = document.getElementById("scoreP1");
-  const scoreP2 = document.getElementById("scoreP2");
-  const hudRoundInfo = document.getElementById("hudRoundInfo");
+  const hudTimer = document.getElementById("hudTimer");
+  const hudModeTag = document.getElementById("hudModeTag");
   const turfP1Bar = document.getElementById("turfP1Bar");
   const turfP2Bar = document.getElementById("turfP2Bar");
   const turfP1Text = document.getElementById("turfP1Text");
   const turfP2Text = document.getElementById("turfP2Text");
 
   const difficultySection = document.getElementById("difficultySection");
-  const p2ColorLabel = document.getElementById("p2ColorLabel");
   const controlsGuide = document.getElementById("controlsGuide");
   const btnMute = document.getElementById("btnMute");
   const btnPause = document.getElementById("btnPause");
 
   // ===== ゲーム設定＆状態 =====
   const config = {
-    mode: "cpu",
+    mode: "turf3v3", // 'turf3v3' | 'duel1v1' | 'pvp'
     difficulty: "normal",
-    winRounds: 2,
     p1Skin: 0,
     p2Skin: 1,
     p1Weapon: "ar",
+    stageIndex: 0,
   };
 
-  let state = "title";
+  let state = "title"; // 'title' | 'intro' | 'playing' | 'paused' | 'finish' | 'result'
   let time = 0;
-  let roundNumber = 1;
-  let stageIndex = 0;
-  let scores = [0, 0];
-  let players = [];
+  let matchTimer = 90;
+  let urgentTriggered = false;
+  let stateTimer = 0;
+  let screenShake = 0;
+  let damageFlash = 0;
+  let hitMarkerTimer = 0;
+  let hitMarkerCrit = false;
+
+  let fighters = [];
   let bullets = [];
   let bombs = [];
-  let supplies = [];
+  let beams = [];
   let shells = [];
   let particles = [];
   let floatingTexts = [];
-  let damageFlash = 0;
+  let killFeedItems = [];
 
-  let supplySpawnTimer = 5.0;
-  let stateTimer = 0;
-  let slowMoTimer = 0;
-  let screenShake = 0;
-  let matchStats = [
-    { hits: 0, damage: 0, painted: 0 },
-    { hits: 0, damage: 0, painted: 0 },
-  ];
-
-  // ===== 入力状態 =====
   const keys = new Set();
   const mouse = { x: W / 2, y: H / 2, down: false, rightDown: false };
 
@@ -337,13 +317,20 @@
     return a + diff * t;
   };
 
+  function pointInAnyRect(px, py, rects) {
+    for (const r of rects) {
+      if (px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h) return true;
+    }
+    return false;
+  }
+
   // ===== インク塗りシステム =====
   function resetInkLayer() {
     inkCtx.clearRect(0, 0, W, H);
     inkGrid.fill(0);
     turfCounts = [0, 0];
 
-    const st = STAGES[stageIndex];
+    const st = STAGES[config.stageIndex];
     paintableCells = 0;
     for (let gy = 0; gy < GRID_H; gy++) {
       for (let gx = 0; gx < GRID_W; gx++) {
@@ -357,18 +344,10 @@
     paintableCells = Math.max(1, paintableCells);
   }
 
-  function pointInAnyRect(px, py, rects) {
-    for (const r of rects) {
-      if (px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h) return true;
-    }
-    return false;
-  }
+  function paintInk(x, y, radius, teamIndex, color, painter = null) {
+    const st = STAGES[config.stageIndex];
+    const teamVal = teamIndex + 1;
 
-  function paintInk(x, y, radius, ownerIndex, color) {
-    const st = STAGES[stageIndex];
-    const teamVal = ownerIndex + 1;
-
-    // オフスクリーンへスプラッシュ描画（障害物・金網外）
     inkCtx.save();
     inkCtx.beginPath();
     inkCtx.rect(ARENA.left, ARENA.top, ARENA.right - ARENA.left, ARENA.bottom - ARENA.top);
@@ -376,36 +355,32 @@
 
     inkCtx.fillStyle = color;
     inkCtx.beginPath();
-    inkCtx.arc(x, y, radius * 0.85, 0, Math.PI * 2);
+    inkCtx.arc(x, y, radius * 0.86, 0, Math.PI * 2);
     inkCtx.fill();
 
-    // 飛沫（スプラトゥーンらしいインク飛び散り）
+    // スプラトゥーン風ランダム飛沫
     const blobs = Math.min(8, Math.max(3, Math.floor(radius / 6)));
     for (let i = 0; i < blobs; i++) {
       const a = rand(0, Math.PI * 2);
-      const d = rand(radius * 0.45, radius * 1.18);
+      const d = rand(radius * 0.45, radius * 1.2);
       const br = rand(radius * 0.16, radius * 0.36);
       inkCtx.beginPath();
       inkCtx.arc(x + Math.cos(a) * d, y + Math.sin(a) * d, br, 0, Math.PI * 2);
       inkCtx.fill();
     }
 
-    // 障害物と金網の上のインクを消去
     inkCtx.globalCompositeOperation = "destination-out";
-    for (const ob of st.obstacles) {
-      inkCtx.fillRect(ob.x, ob.y, ob.w, ob.h);
-    }
-    for (const gr of st.grates) {
-      inkCtx.fillRect(gr.x, gr.y, gr.w, gr.h);
-    }
+    for (const ob of st.obstacles) inkCtx.fillRect(ob.x, ob.y, ob.w, ob.h);
+    for (const gr of st.grates) inkCtx.fillRect(gr.x, gr.y, gr.w, gr.h);
     inkCtx.restore();
 
-    // グリッド更新
+    // グリッド塗り判定＆スペシャルゲージ加算
     const minGx = clamp(Math.floor((x - radius) / CELL), 0, GRID_W - 1);
     const maxGx = clamp(Math.floor((x + radius) / CELL), 0, GRID_W - 1);
     const minGy = clamp(Math.floor((y - radius) / CELL), 0, GRID_H - 1);
     const maxGy = clamp(Math.floor((y + radius) / CELL), 0, GRID_H - 1);
     const r2 = radius * radius;
+    let newlyPainted = 0;
 
     for (let gy = minGy; gy <= maxGy; gy++) {
       for (let gx = minGx; gx <= maxGx; gx++) {
@@ -421,37 +396,51 @@
           if (prev === 1) turfCounts[0]--;
           else if (prev === 2) turfCounts[1]--;
           inkGrid[idx] = teamVal;
-          turfCounts[ownerIndex]++;
-          matchStats[ownerIndex].painted++;
+          turfCounts[teamIndex]++;
+          newlyPainted++;
         }
       }
+    }
+
+    if (painter && newlyPainted > 0) {
+      painter.painted += newlyPainted;
+      painter.special = Math.min(100, painter.special + newlyPainted * 0.42);
     }
   }
 
   function getInkAt(x, y) {
     const gx = clamp(Math.floor(x / CELL), 0, GRID_W - 1);
     const gy = clamp(Math.floor(y / CELL), 0, GRID_H - 1);
-    return inkGrid[gy * GRID_W + gx]; // 0:なし, 1:P1, 2:P2
+    return inkGrid[gy * GRID_W + gx]; // 0:なし, 1:Team0, 2:Team1
   }
 
-  // ===== ゆるキャラ・ウーパールーパー クラス =====
+  // ===== ファイター（ゆるキャラ・ウーパールーパー）クラス =====
   class Axolotl {
-    constructor(index, x, y, skin, isCPU, weaponId) {
-      this.index = index;
-      this.x = x;
-      this.y = y;
+    constructor({ id, team, name, shortTag, control, skin, weaponId, spawnX, spawnY }) {
+      this.id = id;
+      this.team = team; // 0 or 1
+      this.name = name;
+      this.shortTag = shortTag;
+      this.control = control; // 'p1' | 'p2' | 'ai'
+      this.skin = skin;
+      this.spawnX = spawnX;
+      this.spawnY = spawnY;
+
+      this.x = spawnX;
+      this.y = spawnY;
       this.vx = 0;
       this.vy = 0;
-      this.radius = 22;
-      this.skin = skin;
-      this.isCPU = isCPU;
-      this.name = index === 0 ? "P1 ウーパー" : isCPU ? "CPU ウーパー" : "P2 ウーパー";
+      this.radius = 20;
+      this.angle = team === 0 ? 0 : Math.PI;
+      this.swimPhase = rand(0, Math.PI * 2);
 
       this.maxHp = 100;
       this.hp = 100;
+      this.ink = 100;
+      this.special = 0;
       this.alive = true;
-      this.angle = index === 0 ? 0 : Math.PI;
-      this.swimPhase = rand(0, Math.PI * 2);
+      this.respawnTimer = 0;
+      this.invulnTimer = 1.2;
 
       this.weapon = WEAPONS[weaponId] || WEAPONS.ar;
       this.ammo = this.weapon.magSize;
@@ -461,37 +450,57 @@
       this.shootAnimTimer = 0;
       this.isADS = false;
 
-      this.dashCooldown = 0;
-      this.dashMaxCd = 2.4;
-      this.dashTimer = 0;
-      this.dashDirX = 1;
-      this.dashDirY = 0;
-      this.inInkDive = false;
+      // スプラトゥーン風：インク潜伏泳ぎ＆スライド回避
+      this.isSubmerged = false;
+      this.rollCooldown = 0;
+      this.rollTimer = 0;
+      this.rollDirX = 1;
+      this.rollDirY = 0;
+      this.bombCooldown = 0;
 
-      this.skillCooldown = 0;
-      this.skillMaxCd = 6.0;
-
-      // ジャンプパッド状態
+      // ジャンプパッド
       this.jumpTimer = 0;
-      this.jumpDuration = 0.55;
-      this.jumpStartX = x;
-      this.jumpStartY = y;
-      this.jumpTargetX = x;
-      this.jumpTargetY = y;
+      this.jumpDuration = 0.52;
+      this.jumpStartX = spawnX;
+      this.jumpStartY = spawnY;
+      this.jumpTargetX = spawnX;
+      this.jumpTargetY = spawnY;
       this.jumpPadCd = 0;
 
-      this.shield = false;
-      this.overdriveTimer = 0;
       this.hurtTimer = 0;
       this.timeSinceHit = 0;
-      this.regenAccum = 0;
       this.enemyInkTick = 0;
       this.recoil = 0;
       this.afterimages = [];
 
+      // 統計
+      this.kills = 0;
+      this.deaths = 0;
+      this.painted = 0;
+
       // AI用
       this.aiStrafeDir = Math.random() < 0.5 ? 1 : -1;
       this.aiStrafeTimer = rand(0.6, 1.5);
+      this.aiGoalX = W / 2 + rand(-220, 220);
+      this.aiGoalY = H / 2 + rand(-160, 160);
+      this.aiGoalTimer = rand(1.5, 3.5);
+    }
+
+    respawn() {
+      this.x = this.spawnX + rand(-18, 18);
+      this.y = this.spawnY + rand(-30, 30);
+      this.vx = 0;
+      this.vy = 0;
+      this.hp = this.maxHp;
+      this.ink = 100;
+      this.ammo = this.weapon.magSize;
+      this.reloading = false;
+      this.alive = true;
+      this.invulnTimer = 1.6;
+      this.isSubmerged = false;
+      this.angle = this.team === 0 ? 0 : Math.PI;
+      paintInk(this.x, this.y, 44, this.team, this.skin.ink, this);
+      spawnBurst(this.x, this.y, this.skin.ink, 14, 150);
     }
 
     switchWeapon(weaponId) {
@@ -500,151 +509,134 @@
       this.weapon = w;
       this.ammo = w.magSize;
       this.reloading = false;
-      this.reloadTimer = 0;
-      this.fireCooldown = 0.15;
-      addFloatingText(this.x, this.y - 30, w.name, "#ffe866");
-      window.soundFX.reloadDone();
-      if (this.index === 0) refreshWeaponBarUI();
+      this.fireCooldown = 0.14;
+      if (this.control === "p1") {
+        window.soundFX.reloadDone();
+        addFloatingText(this.x, this.y - 28, w.name, "#ffe866");
+        refreshWeaponBarUI();
+      }
     }
 
     startReload() {
       if (this.reloading || this.ammo >= this.weapon.magSize || !this.alive) return;
       this.reloading = true;
       this.reloadTimer = this.weapon.reloadTime;
-      window.soundFX.reloadStart();
+      if (this.control === "p1") window.soundFX.reloadStart();
     }
 
-    takeDamage(amount, knockX, knockY, attackerIndex, isCrit = false) {
-      if (!this.alive || this.dashTimer > 0 || this.jumpTimer > 0) return false;
-
-      if (this.shield) {
-        this.shield = false;
-        this.hurtTimer = 0.2;
-        window.soundFX.shieldBreak();
-        spawnBurst(this.x, this.y, "#5ce1ff", 18, 220);
-        addFloatingText(this.x, this.y - 28, "ARMOR BREAK!", "#5ce1ff");
-        return false;
-      }
+    takeDamage(amount, knockX, knockY, attacker, isCrit = false) {
+      if (!this.alive || this.invulnTimer > 0 || this.rollTimer > 0 || this.jumpTimer > 0) return false;
 
       this.hp = Math.max(0, this.hp - amount);
-      this.hurtTimer = 0.26;
+      this.hurtTimer = 0.22;
       this.timeSinceHit = 0;
       this.vx += knockX;
       this.vy += knockY;
-      screenShake = Math.max(screenShake, Math.min(13, amount * 0.4));
-      if (this.index === 0) damageFlash = Math.min(0.65, damageFlash + 0.35);
 
-      if (attackerIndex !== undefined && attackerIndex !== this.index) {
-        matchStats[attackerIndex].hits += 1;
-        matchStats[attackerIndex].damage += Math.round(amount);
-        // 被弾で相手のインクが少し飛び散る
-        const attacker = players[attackerIndex];
-        if (attacker) paintInk(this.x, this.y, 18, attackerIndex, attacker.skin.ink);
+      if (attacker) {
+        paintInk(this.x, this.y, 18, attacker.team, attacker.skin.ink, attacker);
+        if (attacker.control === "p1") {
+          hitMarkerTimer = 0.14;
+          hitMarkerCrit = isCrit;
+          window.soundFX.hitMarker();
+        }
       }
 
-      spawnBurst(this.x, this.y, this.skin.ink, 10, 200);
-      addFloatingText(
-        this.x,
-        this.y - 26,
-        isCrit ? `CRIT -${Math.round(amount)}!` : `-${Math.round(amount)}`,
-        isCrit ? "#ffe866" : "#ff6b9e"
-      );
-      window.soundFX.hit(isCrit);
+      if (this.control === "p1") {
+        screenShake = Math.max(screenShake, Math.min(11, amount * 0.35));
+        damageFlash = Math.min(0.6, damageFlash + 0.32);
+        window.soundFX.hit(isCrit);
+      }
+
+      spawnBurst(this.x, this.y, this.skin.ink, 7, 170);
 
       if (this.hp <= 0) {
         this.alive = false;
-        if (attackerIndex !== undefined && players[attackerIndex]) {
-          // KO時にド派手なスプラッシュ塗り！
-          paintInk(this.x, this.y, 72, attackerIndex, players[attackerIndex].skin.ink);
+        this.deaths += 1;
+        this.respawnTimer = 3.2;
+        this.isSubmerged = false;
+
+        if (attacker) {
+          attacker.kills += 1;
+          attacker.special = Math.min(100, attacker.special + 18);
+          // 敵を倒すと周囲に大爆発インク！（スプラトゥーンの醍醐味！）
+          paintInk(this.x, this.y, 68, attacker.team, attacker.skin.ink, attacker);
+          pushKillFeed(attacker, this);
+          if (attacker.control === "p1") {
+            screenShake = Math.max(screenShake, 12);
+            window.soundFX.ko();
+            addFloatingText(this.x, this.y - 26, "SPLAT!!", "#ffe866");
+          }
         }
-        spawnBurst(this.x, this.y, this.skin.ink, 34, 320);
-        spawnBurst(this.x, this.y, "#ffffff", 14, 220);
-        window.soundFX.ko();
-        screenShake = 18;
-        slowMoTimer = 0.75;
-        onPlayerKO(this.index);
+        spawnBurst(this.x, this.y, attacker ? attacker.skin.ink : this.skin.ink, 28, 290);
+        spawnBurst(this.x, this.y, "#ffffff", 10, 200);
+        if (this.control === "p1") {
+          window.soundFX.ko();
+          addFloatingText(this.x, this.y - 26, "やられた… (3秒で復帰)", "#ff6b9e");
+        }
       }
       return true;
     }
 
-    tryDash(dirX, dirY) {
-      if (this.dashCooldown > 0 || this.dashTimer > 0 || this.jumpTimer > 0 || !this.alive) return;
-      let len = Math.hypot(dirX, dirY);
-      if (len < 0.1) {
-        dirX = Math.cos(this.angle);
-        dirY = Math.sin(this.angle);
-      } else {
-        dirX /= len;
-        dirY /= len;
-      }
-      const onOwnInk = getInkAt(this.x, this.y) === this.index + 1;
-      this.dashDirX = dirX;
-      this.dashDirY = dirY;
-      this.dashTimer = onOwnInk ? 0.28 : 0.2;
-      this.inInkDive = onOwnInk;
-      this.dashCooldown = onOwnInk ? this.dashMaxCd * 0.75 : this.dashMaxCd;
-      window.soundFX.dash(onOwnInk);
-      spawnBurst(this.x, this.y, this.skin.ink, 12, 160);
-      paintInk(this.x, this.y, 20, this.index, this.skin.ink);
-    }
-
     tryShoot(stage) {
-      if (this.fireCooldown > 0 || !this.alive || this.dashTimer > 0 || this.jumpTimer > 0 || this.reloading) return;
+      if (this.fireCooldown > 0 || !this.alive || this.isSubmerged || this.rollTimer > 0 || this.jumpTimer > 0 || this.reloading) return;
       if (this.ammo <= 0) {
         this.startReload();
         return;
       }
+      if (this.ink < this.weapon.inkCost) {
+        if (this.control === "p1" && Math.random() < 0.25) {
+          addFloatingText(this.x, this.y - 28, "インク不足！潜伏で回復", "#7ef6ff");
+        }
+        return;
+      }
 
       const w = this.weapon;
-      const rateMult = this.overdriveTimer > 0 ? 0.72 : 1.0;
-      this.fireCooldown = w.fireRate * rateMult;
-      this.shootAnimTimer = 0.22;
+      this.fireCooldown = w.fireRate;
+      this.shootAnimTimer = 0.2;
       this.recoil = w.recoil;
       this.ammo -= 1;
+      this.ink = Math.max(0, this.ink - w.inkCost);
 
       const onHigh = pointInAnyRect(this.x, this.y, stage.highGrounds);
       const dmgMult = onHigh ? 1.12 : 1.0;
       const spreadBase = this.isADS ? w.adsSpread : w.spread;
 
-      const muzzleDist = 30;
-      const mx = this.x + Math.cos(this.angle) * muzzleDist;
-      const my = this.y + Math.sin(this.angle) * muzzleDist;
+      const mx = this.x + Math.cos(this.angle) * 28;
+      const my = this.y + Math.sin(this.angle) * 28;
 
-      // マズルフラッシュ
       particles.push({
         x: mx,
         y: my,
         vx: 0,
         vy: 0,
-        r: w.id === "shotgun" || w.id === "sniper" ? 15 : 10,
+        r: w.id === "shotgun" || w.id === "sniper" ? 13 : 9,
         color: "#fff3b0",
-        life: 0.06,
-        maxLife: 0.06,
+        life: 0.055,
+        maxLife: 0.055,
         type: "flash",
       });
 
-      // 薬莢（シェル）排出
-      const ejectAng = this.angle + Math.PI / 2 + rand(-0.35, 0.35);
-      shells.push({
-        x: this.x + Math.cos(this.angle) * 8,
-        y: this.y + Math.sin(this.angle) * 8,
-        vx: Math.cos(ejectAng) * rand(90, 150),
-        vy: Math.sin(ejectAng) * rand(90, 150),
-        rot: rand(0, Math.PI * 2),
-        vrot: rand(-14, 14),
-        life: 2.2,
-      });
+      // 薬莢排出（負荷を抑えるため上限40）
+      if (shells.length < 40) {
+        const ejectAng = this.angle + Math.PI / 2 + rand(-0.35, 0.35);
+        shells.push({
+          x: this.x + Math.cos(this.angle) * 6,
+          y: this.y + Math.sin(this.angle) * 6,
+          vx: Math.cos(ejectAng) * rand(85, 140),
+          vy: Math.sin(ejectAng) * rand(85, 140),
+          rot: rand(0, Math.PI * 2),
+          vrot: rand(-14, 14),
+          life: 1.6,
+        });
+      }
 
       for (let i = 0; i < w.count; i++) {
-        let offset = 0;
-        if (w.count > 1) {
-          offset = ((i / (w.count - 1)) - 0.5) * spreadBase + rand(-0.03, 0.03);
-        } else {
-          offset = rand(-spreadBase, spreadBase);
-        }
+        let offset = w.count > 1 ? ((i / (w.count - 1)) - 0.5) * spreadBase + rand(-0.025, 0.025) : rand(-spreadBase, spreadBase);
         const a = this.angle + offset;
         bullets.push({
-          owner: this.index,
+          owner: this,
+          team: this.team,
           x: mx,
           y: my,
           vx: Math.cos(a) * w.speed,
@@ -656,68 +648,106 @@
           life: w.range,
           inkRadius: w.inkRadius,
           tracerLen: w.tracerLen,
-          dropTimer: 0.05,
+          dropTimer: 0.055,
         });
       }
 
-      // 発射反動＆足元ちょっと塗り
-      this.vx -= Math.cos(this.angle) * w.recoil * 7;
-      this.vy -= Math.sin(this.angle) * w.recoil * 7;
-      paintInk(this.x, this.y, 12, this.index, this.skin.ink);
-      window.soundFX.shoot(w.id);
-
-      if (this.ammo <= 0) {
-        this.startReload();
+      paintInk(this.x, this.y, 12, this.team, this.skin.ink, this);
+      if (this.control === "p1" || this.control === "p2") {
+        window.soundFX.shoot(w.id);
       }
+
+      if (this.ammo <= 0) this.startReload();
     }
 
     tryBomb() {
-      if (this.skillCooldown > 0 || !this.alive || this.jumpTimer > 0) return;
-      this.skillCooldown = this.skillMaxCd;
-      const mx = this.x + Math.cos(this.angle) * 28;
-      const my = this.y + Math.sin(this.angle) * 28;
+      if (this.bombCooldown > 0 || !this.alive || this.jumpTimer > 0) return;
+      if (this.ink < 45) {
+        if (this.control === "p1") addFloatingText(this.x, this.y - 28, "ボムにはインク45%必要", "#7ef6ff");
+        return;
+      }
+      this.ink -= 45;
+      this.bombCooldown = 2.8;
+      const mx = this.x + Math.cos(this.angle) * 26;
+      const my = this.y + Math.sin(this.angle) * 26;
       bombs.push({
-        owner: this.index,
+        owner: this,
+        team: this.team,
         x: mx,
         y: my,
-        vx: Math.cos(this.angle) * 390,
-        vy: Math.sin(this.angle) * 390,
+        vx: Math.cos(this.angle) * 410,
+        vy: Math.sin(this.angle) * 410,
         radius: 13,
         color: this.skin.ink,
-        life: 1.05,
-        maxLife: 1.05,
+        life: 0.95,
+        maxLife: 0.95,
       });
-      window.soundFX.bombLaunch();
-      spawnBurst(mx, my, this.skin.ink, 8, 120);
+      if (this.control === "p1" || this.control === "p2") window.soundFX.bombLaunch();
     }
 
-    update(dt, enemy, stage) {
-      if (!this.alive) return;
+    trySpecial() {
+      if (this.special < 100 || !this.alive || this.jumpTimer > 0) return;
+      this.special = 0;
+      this.ink = 100;
+      this.ammo = this.weapon.magSize;
+      this.reloading = false;
 
-      this.fireCooldown = Math.max(0, this.fireCooldown - dt);
-      this.dashCooldown = Math.max(0, this.dashCooldown - dt);
-      this.skillCooldown = Math.max(0, this.skillCooldown - dt);
-      this.hurtTimer = Math.max(0, this.hurtTimer - dt);
-      this.shootAnimTimer = Math.max(0, this.shootAnimTimer - dt);
-      this.recoil = Math.max(0, this.recoil - dt * 42);
-      this.jumpPadCd = Math.max(0, this.jumpPadCd - dt);
-      this.overdriveTimer = Math.max(0, this.overdriveTimer - dt);
-      this.timeSinceHit += dt;
+      // スペシャル「メガ・インクバズーカ」：極太貫通インクビーム！
+      const beamLen = 620;
+      const sx = this.x + Math.cos(this.angle) * 24;
+      const sy = this.y + Math.sin(this.angle) * 24;
+      const ex = sx + Math.cos(this.angle) * beamLen;
+      const ey = sy + Math.sin(this.angle) * beamLen;
 
-      const inkHere = getInkAt(this.x, this.y);
-      const onOwnInk = inkHere === this.index + 1;
-      const onEnemyInk = inkHere !== 0 && !onOwnInk;
+      beams.push({
+        sx,
+        sy,
+        ex,
+        ey,
+        color: this.skin.ink,
+        life: 0.48,
+        maxLife: 0.48,
+      });
 
-      // リロード進行（自色インク上だと1.45倍速！）
-      if (this.reloading) {
-        this.reloadTimer -= dt * (onOwnInk ? 1.45 : 1.0);
-        if (this.reloadTimer <= 0) {
-          this.reloading = false;
-          this.ammo = this.weapon.magSize;
-          window.soundFX.reloadDone();
-          addFloatingText(this.x, this.y - 28, "RELOADED!", "#ffe866");
+      // ビーム軌道に沿って広範囲を自色インクで塗りつぶし＋敵に大ダメージ！
+      const steps = 14;
+      for (let i = 1; i <= steps; i++) {
+        const t = i / steps;
+        const px = sx + (ex - sx) * t;
+        const py = sy + (ey - sy) * t;
+        paintInk(px, py, 44, this.team, this.skin.ink, null);
+        spawnBurst(px, py, this.skin.ink, 4, 180);
+      }
+
+      for (const f of fighters) {
+        if (!f.alive || f.team === this.team) continue;
+        const d = pointToSegmentDist(f.x, f.y, sx, sy, ex, ey);
+        if (d < 46 + f.radius) {
+          f.takeDamage(78, Math.cos(this.angle) * 400, Math.sin(this.angle) * 400, this, true);
         }
       }
+
+      screenShake = Math.max(screenShake, 16);
+      window.soundFX.specialBazooka();
+      addFloatingText(this.x, this.y - 34, "MEGA INK BAZOOKA!!", "#ffe866");
+    }
+
+    update(dt, stage) {
+      if (!this.alive) {
+        this.respawnTimer -= dt;
+        if (this.respawnTimer <= 0) this.respawn();
+        return;
+      }
+
+      this.fireCooldown = Math.max(0, this.fireCooldown - dt);
+      this.rollCooldown = Math.max(0, this.rollCooldown - dt);
+      this.bombCooldown = Math.max(0, this.bombCooldown - dt);
+      this.hurtTimer = Math.max(0, this.hurtTimer - dt);
+      this.shootAnimTimer = Math.max(0, this.shootAnimTimer - dt);
+      this.invulnTimer = Math.max(0, this.invulnTimer - dt);
+      this.recoil = Math.max(0, this.recoil - dt * 42);
+      this.jumpPadCd = Math.max(0, this.jumpPadCd - dt);
+      this.timeSinceHit += dt;
 
       // ジャンプパッド飛行中
       if (this.jumpTimer > 0) {
@@ -726,117 +756,148 @@
         this.x = this.jumpStartX + (this.jumpTargetX - this.jumpStartX) * t;
         this.y = this.jumpStartY + (this.jumpTargetY - this.jumpStartY) * t;
         if (this.jumpTimer <= 0) {
-          paintInk(this.x, this.y, 34, this.index, this.skin.ink);
+          paintInk(this.x, this.y, 38, this.team, this.skin.ink, this);
           spawnBurst(this.x, this.y, this.skin.ink, 14, 180);
         }
         return;
       }
 
-      // 敵インク上のスリップダメージ（少量・HP 10以下にはしない）
-      if (onEnemyInk && this.dashTimer <= 0) {
-        this.enemyInkTick += dt;
-        if (this.enemyInkTick >= 0.65) {
-          this.enemyInkTick = 0;
-          if (this.hp > 10) {
-            this.hp = Math.max(10, this.hp - 2);
-            this.timeSinceHit = Math.min(this.timeSinceHit, 2.0);
-          }
-        }
-      } else {
-        this.enemyInkTick = 0;
-      }
+      const inkHere = getInkAt(this.x, this.y);
+      const onOwnInk = inkHere === this.team + 1;
+      const onEnemyInk = inkHere !== 0 && !onOwnInk;
 
-      // 自然回復（自色インク上だと早い）
-      if (this.timeSinceHit > 3.8 && this.hp < this.maxHp && !onEnemyInk) {
-        this.regenAccum += dt * (onOwnInk ? 9.0 : 4.0);
-        if (this.regenAccum >= 1) {
-          const heal = Math.floor(this.regenAccum);
-          this.regenAccum -= heal;
-          this.hp = Math.min(this.maxHp, this.hp + heal);
-        }
-      }
-
-      // 入力 / AI
+      // 入力取得
       let moveX = 0;
       let moveY = 0;
       let wantShoot = false;
-      let wantDash = false;
+      let wantSwim = false;
       let wantBomb = false;
+      let wantSpecial = false;
       this.isADS = false;
 
-      if (this.isCPU) {
-        const ai = computeAI(this, enemy, stage, dt);
+      if (this.control === "ai") {
+        const ai = computeAI(this, stage, dt);
         moveX = ai.moveX;
         moveY = ai.moveY;
         this.angle = lerpAngle(this.angle, ai.targetAngle, clamp(dt * ai.turnSpeed, 0, 1));
         wantShoot = ai.shoot;
-        wantDash = ai.dash;
+        wantSwim = ai.swim;
         wantBomb = ai.bomb;
+        wantSpecial = ai.special;
         this.isADS = ai.ads;
-      } else if (this.index === 0) {
+      } else if (this.control === "p1") {
         if (keys.has("KeyW")) moveY -= 1;
         if (keys.has("KeyS")) moveY += 1;
         if (keys.has("KeyA")) moveX -= 1;
         if (keys.has("KeyD")) moveX += 1;
         if (keys.has("KeyR")) this.startReload();
 
-        if (config.mode === "cpu") {
+        if (config.mode !== "pvp") {
           this.angle = Math.atan2(mouse.y - this.y, mouse.x - this.x);
           wantShoot = mouse.down || keys.has("KeyF");
           this.isADS = mouse.rightDown;
-          wantDash = keys.has("Space");
-          wantBomb = keys.has("KeyE") || keys.has("ShiftLeft");
+          wantSwim = keys.has("ShiftLeft") || keys.has("Space");
+          wantBomb = keys.has("KeyE");
+          wantSpecial = keys.has("KeyQ");
         } else {
-          const toEnemy = Math.atan2(enemy.y - this.y, enemy.x - this.x);
-          this.angle = lerpAngle(this.angle, toEnemy, clamp(dt * 14, 0, 1));
+          const enemy = findNearestEnemy(this);
+          if (enemy) this.angle = lerpAngle(this.angle, Math.atan2(enemy.y - this.y, enemy.x - this.x), clamp(dt * 14, 0, 1));
           wantShoot = keys.has("KeyF");
-          wantDash = keys.has("KeyG") || keys.has("Space");
-          wantBomb = keys.has("KeyH") || keys.has("KeyE");
+          wantSwim = keys.has("KeyG") || keys.has("Space");
+          wantBomb = keys.has("KeyH");
+          wantSpecial = keys.has("KeyQ");
         }
-      } else {
+      } else if (this.control === "p2") {
         if (keys.has("ArrowUp")) moveY -= 1;
         if (keys.has("ArrowDown")) moveY += 1;
         if (keys.has("ArrowLeft")) moveX -= 1;
         if (keys.has("ArrowRight")) moveX += 1;
-
-        const toEnemy = Math.atan2(enemy.y - this.y, enemy.x - this.x);
-        this.angle = lerpAngle(this.angle, toEnemy, clamp(dt * 14, 0, 1));
+        const enemy = findNearestEnemy(this);
+        if (enemy) this.angle = lerpAngle(this.angle, Math.atan2(enemy.y - this.y, enemy.x - this.x), clamp(dt * 14, 0, 1));
         wantShoot = keys.has("Slash") || keys.has("KeyM") || keys.has("Enter");
-        wantDash = keys.has("Period") || keys.has("KeyK") || keys.has("ShiftRight");
+        wantSwim = keys.has("Period") || keys.has("KeyK") || keys.has("ShiftRight");
         wantBomb = keys.has("Comma") || keys.has("KeyL");
+        wantSpecial = keys.has("KeyP") || keys.has("Quote");
       }
 
-      if (wantDash) this.tryDash(moveX, moveY);
+      // インク潜伏泳ぎ（スプラトゥーンの核心！）
+      const wasSubmerged = this.isSubmerged;
+      if (wantSwim && onOwnInk && !wantShoot) {
+        this.isSubmerged = true;
+        if (!wasSubmerged && this.control === "p1") window.soundFX.swimDip();
+      } else {
+        this.isSubmerged = false;
+        // 自色インク外でSpace/Shiftを押した場合は回避ロール
+        if (wantSwim && !onOwnInk && this.rollCooldown <= 0 && this.rollTimer <= 0 && (moveX !== 0 || moveY !== 0)) {
+          const len = Math.hypot(moveX, moveY);
+          this.rollDirX = moveX / len;
+          this.rollDirY = moveY / len;
+          this.rollTimer = 0.18;
+          this.rollCooldown = 1.9;
+          if (this.control === "p1") window.soundFX.dash(false);
+        }
+      }
+
+      // インク回復＆HP回復（潜伏中は超高速！）
+      const inkRegen = this.isSubmerged ? 42 : onOwnInk ? 11 : 6;
+      this.ink = Math.min(100, this.ink + inkRegen * dt);
+
+      if (this.isSubmerged && this.hp < this.maxHp) {
+        this.hp = Math.min(this.maxHp, this.hp + 26 * dt);
+      } else if (this.timeSinceHit > 3.5 && this.hp < this.maxHp && !onEnemyInk) {
+        this.hp = Math.min(this.maxHp, this.hp + 7 * dt);
+      }
+
+      // 敵インク上のスリップダメージ
+      if (onEnemyInk && this.rollTimer <= 0) {
+        this.enemyInkTick += dt;
+        if (this.enemyInkTick >= 0.65) {
+          this.enemyInkTick = 0;
+          if (this.hp > 15) this.hp = Math.max(15, this.hp - 2.5);
+        }
+      } else {
+        this.enemyInkTick = 0;
+      }
+
+      // リロード進行（潜伏中または自色インク上だと早い！）
+      if (this.reloading) {
+        this.reloadTimer -= dt * (this.isSubmerged ? 1.7 : onOwnInk ? 1.3 : 1.0);
+        if (this.reloadTimer <= 0) {
+          this.reloading = false;
+          this.ammo = this.weapon.magSize;
+          if (this.control === "p1") window.soundFX.reloadDone();
+        }
+      }
+
+      if (wantSpecial) this.trySpecial();
       if (wantBomb) this.tryBomb();
       if (wantShoot) this.tryShoot(stage);
 
       // 移動物理
-      if (this.dashTimer > 0) {
-        this.dashTimer = Math.max(0, this.dashTimer - dt);
-        const dashSpeed = this.inInkDive ? 740 : 620;
-        this.vx = this.dashDirX * dashSpeed;
-        this.vy = this.dashDirY * dashSpeed;
-        this.afterimages.push({ x: this.x, y: this.y, angle: this.angle, alpha: 0.55 });
-        if (this.inInkDive && Math.random() < 0.55) {
-          paintInk(this.x, this.y, 16, this.index, this.skin.ink);
-        }
+      if (this.rollTimer > 0) {
+        this.rollTimer = Math.max(0, this.rollTimer - dt);
+        this.vx = this.rollDirX * 580;
+        this.vy = this.rollDirY * 580;
+        this.afterimages.push({ x: this.x, y: this.y, angle: this.angle, alpha: 0.5 });
       } else {
-        this.inInkDive = false;
         const len = Math.hypot(moveX, moveY);
         let speedMult = this.weapon.moveMult;
-        if (onOwnInk) speedMult *= 1.24;
-        else if (onEnemyInk) speedMult *= 0.68;
+        if (this.isSubmerged) speedMult = 1.52;
+        else if (onOwnInk) speedMult *= 1.12;
+        else if (onEnemyInk) speedMult *= 0.62;
         if (this.isADS) speedMult *= 0.72;
-        if (this.overdriveTimer > 0) speedMult *= 1.15;
 
-        const maxSpeed = 250 * speedMult;
+        const maxSpeed = 245 * speedMult;
         if (len > 0) {
           moveX /= len;
           moveY /= len;
-          this.vx += moveX * 1650 * dt;
-          this.vy += moveY * 1650 * dt;
+          this.vx += moveX * 1750 * dt;
+          this.vy += moveY * 1750 * dt;
+          if (this.isSubmerged && Math.random() < 0.35) {
+            spawnBurst(this.x, this.y, this.skin.inkLight, 1, 70);
+          }
         }
-        const drag = Math.pow(0.0008, dt);
+        const drag = Math.pow(0.0007, dt);
         this.vx *= drag;
         this.vy *= drag;
         const spd = Math.hypot(this.vx, this.vy);
@@ -853,11 +914,9 @@
       this.x = clamp(this.x, ARENA.left + this.radius, ARENA.right - this.radius);
       this.y = clamp(this.y, ARENA.top + this.radius, ARENA.bottom - this.radius);
 
-      for (const ob of stage.obstacles) {
-        resolveCircleRect(this, ob);
-      }
+      for (const ob of stage.obstacles) resolveCircleRect(this, ob);
 
-      // ジャンプパッド判定
+      // ジャンプパッド
       if (this.jumpPadCd <= 0) {
         for (const jp of stage.jumpPads) {
           if (dist(this.x, this.y, jp.x, jp.y) < 26) {
@@ -866,52 +925,160 @@
             this.jumpTargetX = jp.tx;
             this.jumpTargetY = jp.ty;
             this.jumpTimer = this.jumpDuration;
-            this.jumpPadCd = 1.6;
-            window.soundFX.jumpPad();
-            addFloatingText(this.x, this.y - 24, "SUPER JUMP!", "#ffe866");
-            spawnBurst(this.x, this.y, "#ffe866", 12, 160);
+            this.jumpPadCd = 1.8;
+            if (this.control === "p1") {
+              window.soundFX.jumpPad();
+              addFloatingText(this.x, this.y - 24, "SUPER JUMP!", "#ffe866");
+            }
             break;
           }
         }
       }
 
       for (let i = this.afterimages.length - 1; i >= 0; i--) {
-        this.afterimages[i].alpha -= dt * 3.5;
+        this.afterimages[i].alpha -= dt * 3.8;
         if (this.afterimages[i].alpha <= 0) this.afterimages.splice(i, 1);
       }
     }
   }
 
+  function findNearestEnemy(me) {
+    let best = null;
+    let bestD = Infinity;
+    for (const f of fighters) {
+      if (!f.alive || f.team === me.team) continue;
+      const d = dist(me.x, me.y, f.x, f.y);
+      if (d < bestD) {
+        bestD = d;
+        best = f;
+      }
+    }
+    return best;
+  }
+
+  // ===== チームAI（塗り＆銃撃戦＆潜伏回復＆スペシャル） =====
+  function computeAI(me, stage, dt) {
+    const params =
+      config.difficulty === "easy"
+        ? { aimError: 0.24, turnSpeed: 5.5, shootRate: 0.55 }
+        : config.difficulty === "hard"
+        ? { aimError: 0.045, turnSpeed: 13.0, shootRate: 0.94 }
+        : { aimError: 0.11, turnSpeed: 8.5, shootRate: 0.78 };
+
+    me.aiStrafeTimer -= dt;
+    if (me.aiStrafeTimer <= 0) {
+      me.aiStrafeDir *= -1;
+      me.aiStrafeTimer = rand(0.6, 1.5);
+    }
+    me.aiGoalTimer -= dt;
+    if (me.aiGoalTimer <= 0 || dist(me.x, me.y, me.aiGoalX, me.aiGoalY) < 60) {
+      me.aiGoalX = rand(ARENA.left + 120, ARENA.right - 120);
+      me.aiGoalY = rand(ARENA.top + 80, ARENA.bottom - 80);
+      me.aiGoalTimer = rand(2.2, 4.5);
+    }
+
+    const enemy = findNearestEnemy(me);
+    const onOwnInk = getInkAt(me.x, me.y) === me.team + 1;
+
+    // インクが少ないまたはHPが低いときは自色インクに潜伏して急回復！
+    if (onOwnInk && (me.ink < 24 || me.hp < 35)) {
+      const retreatAng = Math.atan2(me.spawnY - me.y, me.spawnX - me.x);
+      return {
+        moveX: Math.cos(retreatAng),
+        moveY: Math.sin(retreatAng),
+        targetAngle: retreatAng,
+        shoot: false,
+        swim: true,
+        bomb: false,
+        special: false,
+        ads: false,
+        turnSpeed: params.turnSpeed,
+      };
+    }
+
+    let moveX = 0;
+    let moveY = 0;
+    let targetAngle = me.angle;
+    let shoot = false;
+    let bomb = false;
+    let special = false;
+    let swim = false;
+    let ads = false;
+
+    const dEnemy = enemy ? dist(me.x, me.y, enemy.x, enemy.y) : Infinity;
+    const los = enemy ? hasLineOfSight(me.x, me.y, enemy.x, enemy.y, stage.obstacles) : false;
+
+    if (enemy && dEnemy < 460 && los) {
+      // 敵と交戦！
+      const angToEnemy = Math.atan2(enemy.y - me.y, enemy.x - me.x);
+      targetAngle = angToEnemy + Math.sin(time * 4 + me.id) * params.aimError;
+      const ideal = me.weapon.id === "shotgun" ? 160 : me.weapon.id === "sniper" ? 390 : 250;
+      if (dEnemy > ideal + 45) {
+        moveX += Math.cos(angToEnemy) * 0.85;
+        moveY += Math.sin(angToEnemy) * 0.85;
+      } else if (dEnemy < ideal - 50) {
+        moveX -= Math.cos(angToEnemy) * 0.8;
+        moveY -= Math.sin(angToEnemy) * 0.8;
+      }
+      moveX += Math.cos(angToEnemy + (Math.PI / 2) * me.aiStrafeDir) * 0.95;
+      moveY += Math.sin(angToEnemy + (Math.PI / 2) * me.aiStrafeDir) * 0.95;
+
+      shoot = Math.random() < params.shootRate;
+      bomb = me.ink >= 55 && me.bombCooldown <= 0 && dEnemy < 380 && Math.random() < 0.018;
+      special = me.special >= 100 && dEnemy < 520;
+      ads = me.weapon.id === "sniper" && dEnemy > 220;
+    } else {
+      // ナワバリを塗りながら前線へ移動！
+      const angGoal = Math.atan2(me.aiGoalY - me.y, me.aiGoalX - me.x);
+      moveX += Math.cos(angGoal);
+      moveY += Math.sin(angGoal);
+      targetAngle = angGoal + Math.sin(time * 5 + me.id) * 0.35;
+      if (onOwnInk && me.ink > 65 && Math.random() < 0.35) {
+        swim = true;
+      } else {
+        shoot = me.ink > 35 && Math.random() < 0.45;
+      }
+    }
+
+    // 障害物＆壁回避
+    for (const ob of stage.obstacles) {
+      const cx = ob.x + ob.w / 2;
+      const cy = ob.y + ob.h / 2;
+      const dx = me.x - cx;
+      const dy = me.y - cy;
+      const d = Math.hypot(dx, dy);
+      const safeR = Math.max(ob.w, ob.h) * 0.62 + 44;
+      if (d < safeR && d > 1) {
+        const push = (safeR - d) / safeR;
+        moveX += (dx / d) * push * 2.2;
+        moveY += (dy / d) * push * 2.2;
+      }
+    }
+    if (me.x < ARENA.left + 68) moveX += 1.4;
+    if (me.x > ARENA.right - 68) moveX -= 1.4;
+    if (me.y < ARENA.top + 68) moveY += 1.4;
+    if (me.y > ARENA.bottom - 68) moveY -= 1.4;
+
+    return { moveX, moveY, targetAngle, shoot, swim, bomb, special, ads, turnSpeed: params.turnSpeed };
+  }
+
   function resolveCircleRect(entity, rect) {
-    const closestX = clamp(entity.x, rect.x, rect.x + rect.w);
-    const closestY = clamp(entity.y, rect.y, rect.y + rect.h);
-    const dx = entity.x - closestX;
-    const dy = entity.y - closestY;
+    const cx = clamp(entity.x, rect.x, rect.x + rect.w);
+    const cy = clamp(entity.y, rect.y, rect.y + rect.h);
+    const dx = entity.x - cx;
+    const dy = entity.y - cy;
     const d2 = dx * dx + dy * dy;
     if (d2 < entity.radius * entity.radius) {
       const d = Math.sqrt(d2);
       if (d > 0.001) {
-        const overlap = entity.radius - d;
-        entity.x += (dx / d) * overlap;
-        entity.y += (dy / d) * overlap;
-      } else {
-        const leftPen = Math.abs(entity.x - rect.x);
-        const rightPen = Math.abs(rect.x + rect.w - entity.x);
-        const topPen = Math.abs(entity.y - rect.y);
-        const bottomPen = Math.abs(rect.y + rect.h - entity.y);
-        const minPen = Math.min(leftPen, rightPen, topPen, bottomPen);
-        if (minPen === leftPen) entity.x = rect.x - entity.radius;
-        else if (minPen === rightPen) entity.x = rect.x + rect.w + entity.radius;
-        else if (minPen === topPen) entity.y = rect.y - entity.radius;
-        else entity.y = rect.y + rect.h + entity.radius;
+        entity.x += (dx / d) * (entity.radius - d);
+        entity.y += (dy / d) * (entity.radius - d);
       }
-      return true;
     }
-    return false;
   }
 
   function hasLineOfSight(x1, y1, x2, y2, obstacles) {
-    const steps = 16;
+    const steps = 14;
     for (let i = 1; i < steps; i++) {
       const t = i / steps;
       const px = x1 + (x2 - x1) * t;
@@ -923,104 +1090,18 @@
     return true;
   }
 
-  // ===== CPU AI =====
-  function computeAI(me, enemy, stage, dt) {
-    const params =
-      config.difficulty === "easy"
-        ? { aimError: 0.22, turnSpeed: 5.5, dodgeChance: 0.25, predict: 0.15, shootRate: 0.55 }
-        : config.difficulty === "hard"
-        ? { aimError: 0.035, turnSpeed: 13.5, dodgeChance: 0.85, predict: 0.72, shootRate: 0.95 }
-        : { aimError: 0.1, turnSpeed: 9.0, dodgeChance: 0.55, predict: 0.45, shootRate: 0.78 };
-
-    me.aiStrafeTimer -= dt;
-    if (me.aiStrafeTimer <= 0) {
-      me.aiStrafeDir *= -1;
-      me.aiStrafeTimer = rand(0.55, 1.35);
-    }
-
-    const dToEnemy = dist(me.x, me.y, enemy.x, enemy.y);
-    const los = hasLineOfSight(me.x, me.y, enemy.x, enemy.y, stage.obstacles);
-
-    const bulletTime = clamp(dToEnemy / me.weapon.speed, 0, 0.7) * params.predict;
-    const aimX = enemy.x + enemy.vx * bulletTime;
-    const aimY = enemy.y + enemy.vy * bulletTime;
-    const targetAngle = Math.atan2(aimY - me.y, aimX - me.x) + Math.sin(time * 4.5) * params.aimError;
-
-    let moveX = 0;
-    let moveY = 0;
-    let targetSupply = null;
-    for (const s of supplies) {
-      const ds = dist(me.x, me.y, s.x, s.y);
-      if (ds < 320 && (s.type.id !== "heal" || me.hp < 75)) {
-        targetSupply = s;
-        break;
-      }
-    }
-
-    if (targetSupply) {
-      const ang = Math.atan2(targetSupply.y - me.y, targetSupply.x - me.x);
-      moveX += Math.cos(ang);
-      moveY += Math.sin(ang);
-    } else {
-      const idealDist = me.weapon.id === "shotgun" ? 170 : me.weapon.id === "sniper" ? 410 : 280;
-      const toEnemyAngle = Math.atan2(enemy.y - me.y, enemy.x - me.x);
-      if (dToEnemy > idealDist + 50 || !los) {
-        moveX += Math.cos(toEnemyAngle) * 0.9;
-        moveY += Math.sin(toEnemyAngle) * 0.9;
-      } else if (dToEnemy < idealDist - 55) {
-        moveX -= Math.cos(toEnemyAngle) * 0.85;
-        moveY -= Math.sin(toEnemyAngle) * 0.85;
-      }
-      moveX += Math.cos(toEnemyAngle + (Math.PI / 2) * me.aiStrafeDir) * 0.95;
-      moveY += Math.sin(toEnemyAngle + (Math.PI / 2) * me.aiStrafeDir) * 0.95;
-    }
-
-    for (const ob of stage.obstacles) {
-      const cx = ob.x + ob.w / 2;
-      const cy = ob.y + ob.h / 2;
-      const dx = me.x - cx;
-      const dy = me.y - cy;
-      const d = Math.hypot(dx, dy);
-      const safeR = Math.max(ob.w, ob.h) * 0.62 + 46;
-      if (d < safeR && d > 1) {
-        const push = (safeR - d) / safeR;
-        moveX += (dx / d) * push * 2.2;
-        moveY += (dy / d) * push * 2.2;
-      }
-    }
-
-    const margin = 72;
-    if (me.x < ARENA.left + margin) moveX += 1.4;
-    if (me.x > ARENA.right - margin) moveX -= 1.4;
-    if (me.y < ARENA.top + margin) moveY += 1.4;
-    if (me.y > ARENA.bottom - margin) moveY -= 1.4;
-
-    let dash = false;
-    for (const b of bullets) {
-      if (b.owner === me.index) continue;
-      const db = dist(me.x, me.y, b.x, b.y);
-      if (db < 145) {
-        const dot = (me.x - b.x) * b.vx + (me.y - b.y) * b.vy;
-        if (dot > 0) {
-          const bAng = Math.atan2(b.vy, b.vx);
-          moveX += Math.cos(bAng + Math.PI / 2) * 2.4;
-          moveY += Math.sin(bAng + Math.PI / 2) * 2.4;
-          if (db < 90 && me.dashCooldown <= 0 && Math.random() < params.dodgeChance) {
-            dash = true;
-          }
-        }
-      }
-    }
-
-    const shoot = enemy.alive && los && dToEnemy < 720 && Math.random() < params.shootRate;
-    const bomb = enemy.alive && los && dToEnemy < 430 && me.skillCooldown <= 0 && Math.random() < 0.025;
-    const ads = me.weapon.id === "sniper" && los && dToEnemy > 240;
-
-    return { moveX, moveY, targetAngle, shoot, dash, bomb, ads, turnSpeed: params.turnSpeed };
+  function pointToSegmentDist(px, py, x1, y1, x2, y2) {
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const len2 = dx * dx + dy * dy;
+    if (len2 === 0) return dist(px, py, x1, y1);
+    const t = clamp(((px - x1) * dx + (py - y1) * dy) / len2, 0, 1);
+    return dist(px, py, x1 + t * dx, y1 + t * dy);
   }
 
-  // ===== エフェクト＆ボム =====
+  // ===== エフェクト＆キルフィード =====
   function spawnBurst(x, y, color, count, maxSpeed) {
+    if (particles.length > 220) return;
     for (let i = 0; i < count; i++) {
       const a = rand(0, Math.PI * 2);
       const s = rand(maxSpeed * 0.2, maxSpeed);
@@ -1029,25 +1110,40 @@
         y,
         vx: Math.cos(a) * s,
         vy: Math.sin(a) * s,
-        r: rand(2.5, 6.5),
+        r: rand(2.5, 6),
         color,
-        life: rand(0.24, 0.52),
-        maxLife: 0.52,
+        life: rand(0.22, 0.48),
+        maxLife: 0.48,
         type: "splat",
       });
     }
   }
 
   function addFloatingText(x, y, text, color) {
-    floatingTexts.push({ x, y, text, color, life: 0.88, maxLife: 0.88 });
+    floatingTexts.push({ x, y, text, color, life: 0.9, maxLife: 0.9 });
+  }
+
+  function pushKillFeed(attacker, victim) {
+    killFeedItems.unshift({
+      text: `${attacker.name} [${attacker.weapon.name}] ▶ ${victim.name}`,
+      color: attacker.skin.ink,
+      life: 4.0,
+    });
+    if (killFeedItems.length > 4) killFeedItems.pop();
+    renderKillFeedDOM();
+  }
+
+  function renderKillFeedDOM() {
+    killFeed.innerHTML = killFeedItems
+      .map((k) => `<div class="kill-item" style="border-left-color:${k.color}">${k.text}</div>`)
+      .join("");
   }
 
   function explodeBomb(bm) {
-    window.soundFX.bombExplode();
-    screenShake = Math.max(screenShake, 14);
-    paintInk(bm.x, bm.y, 78, bm.owner, bm.color);
-    spawnBurst(bm.x, bm.y, bm.color, 28, 300);
-    spawnBurst(bm.x, bm.y, "#ffffff", 10, 200);
+    if (bm.owner.control === "p1" || bm.owner.control === "p2") window.soundFX.bombExplode();
+    screenShake = Math.max(screenShake, 10);
+    paintInk(bm.x, bm.y, 76, bm.team, bm.color, bm.owner);
+    spawnBurst(bm.x, bm.y, bm.color, 24, 280);
 
     particles.push({
       x: bm.x,
@@ -1055,115 +1151,142 @@
       vx: 0,
       vy: 0,
       r: 18,
-      maxR: 122,
+      maxR: 118,
       color: bm.color,
-      life: 0.32,
-      maxLife: 0.32,
+      life: 0.3,
+      maxLife: 0.3,
       type: "ring",
     });
 
-    for (const p of players) {
-      if (!p.alive || p.index === bm.owner) continue;
-      const d = dist(bm.x, bm.y, p.x, p.y);
-      if (d < 120 + p.radius) {
-        const ang = Math.atan2(p.y - bm.y, p.x - bm.x);
-        const dmg = Math.round(34 * (1 - d / 165));
-        p.takeDamage(Math.max(14, dmg), Math.cos(ang) * 340, Math.sin(ang) * 340, bm.owner, false);
+    for (const f of fighters) {
+      if (!f.alive || f.team === bm.team) continue;
+      const d = dist(bm.x, bm.y, f.x, f.y);
+      if (d < 115 + f.radius) {
+        const ang = Math.atan2(f.y - bm.y, f.x - bm.x);
+        const dmg = Math.round(45 * (1 - d / 160));
+        f.takeDamage(Math.max(18, dmg), Math.cos(ang) * 320, Math.sin(ang) * 320, bm.owner, false);
       }
     }
   }
 
-  function spawnSupply(stage) {
-    if (supplies.length >= 2) return;
-    for (let attempt = 0; attempt < 25; attempt++) {
-      const x = rand(ARENA.left + 90, ARENA.right - 90);
-      const y = rand(ARENA.top + 70, ARENA.bottom - 70);
-      if (!pointInAnyRect(x, y, stage.obstacles)) {
-        const type = SUPPLY_TYPES[Math.floor(Math.random() * SUPPLY_TYPES.length)];
-        supplies.push({ x, y, radius: 19, type, bob: rand(0, Math.PI * 2), life: 16 });
-        spawnBurst(x, y, type.color, 10, 110);
-        return;
-      }
-    }
-  }
-
-  // ===== 試合進行 =====
+  // ===== 試合開始＆終了 =====
   function startMatch() {
-    scores = [0, 0];
-    roundNumber = 1;
-    stageIndex = Math.floor(Math.random() * STAGES.length);
-    matchStats = [
-      { hits: 0, damage: 0, painted: 0 },
-      { hits: 0, damage: 0, painted: 0 },
-    ];
+    bullets = [];
+    bombs = [];
+    beams = [];
+    shells = [];
+    particles = [];
+    floatingTexts = [];
+    killFeedItems = [];
+    renderKillFeedDOM();
+
+    resetInkLayer();
+
+    const st = STAGES[config.stageIndex];
+    const s1 = AXOLOTL_SKINS[config.p1Skin];
+    const s2 = AXOLOTL_SKINS[config.p2Skin];
+    const weaponPool = ["ar", "shotgun", "sniper", "smg"];
+
+    fighters = [];
+    if (config.mode === "turf3v3") {
+      matchTimer = 90;
+      hudModeTag.textContent = "TURF WAR 3v3";
+      fighters.push(
+        new Axolotl({ id: 0, team: 0, name: "YOU", shortTag: "YOU", control: "p1", skin: s1, weaponId: config.p1Weapon, spawnX: st.spawns[0].x, spawnY: st.spawns[0].y }),
+        new Axolotl({ id: 1, team: 0, name: "ALLY-1", shortTag: "A1", control: "ai", skin: s1, weaponId: "shotgun", spawnX: st.spawns[0].x, spawnY: st.spawns[0].y - 70 }),
+        new Axolotl({ id: 2, team: 0, name: "ALLY-2", shortTag: "A2", control: "ai", skin: s1, weaponId: "smg", spawnX: st.spawns[0].x, spawnY: st.spawns[0].y + 70 }),
+        new Axolotl({ id: 3, team: 1, name: "ENEMY-1", shortTag: "E1", control: "ai", skin: s2, weaponId: "ar", spawnX: st.spawns[1].x, spawnY: st.spawns[1].y }),
+        new Axolotl({ id: 4, team: 1, name: "ENEMY-2", shortTag: "E2", control: "ai", skin: s2, weaponId: "sniper", spawnX: st.spawns[1].x, spawnY: st.spawns[1].y - 70 }),
+        new Axolotl({ id: 5, team: 1, name: "ENEMY-3", shortTag: "E3", control: "ai", skin: s2, weaponId: weaponPool[Math.floor(Math.random() * 4)], spawnX: st.spawns[1].x, spawnY: st.spawns[1].y + 70 })
+      );
+    } else if (config.mode === "duel1v1") {
+      matchTimer = 60;
+      hudModeTag.textContent = "1v1 DUEL";
+      fighters.push(
+        new Axolotl({ id: 0, team: 0, name: "YOU", shortTag: "YOU", control: "p1", skin: s1, weaponId: config.p1Weapon, spawnX: st.spawns[0].x, spawnY: st.spawns[0].y }),
+        new Axolotl({ id: 1, team: 1, name: "RIVAL", shortTag: "CPU", control: "ai", skin: s2, weaponId: weaponPool[Math.floor(Math.random() * 4)], spawnX: st.spawns[1].x, spawnY: st.spawns[1].y })
+      );
+    } else {
+      matchTimer = 60;
+      hudModeTag.textContent = "2P VERSUS";
+      fighters.push(
+        new Axolotl({ id: 0, team: 0, name: "P1", shortTag: "P1", control: "p1", skin: s1, weaponId: config.p1Weapon, spawnX: st.spawns[0].x, spawnY: st.spawns[0].y }),
+        new Axolotl({ id: 1, team: 1, name: "P2", shortTag: "P2", control: "p2", skin: s2, weaponId: config.p1Weapon, spawnX: st.spawns[1].x, spawnY: st.spawns[1].y })
+      );
+    }
+
+    // 初期リスポーン地点の塗り
+    paintInk(st.spawns[0].x, st.spawns[0].y, 68, 0, s1.ink);
+    paintInk(st.spawns[1].x, st.spawns[1].y, 68, 1, s2.ink);
+
+    urgentTriggered = false;
+    damageFlash = 0;
+    hudStageName.textContent = st.name;
+    turfP1Bar.style.background = s1.ink;
+    turfP2Bar.style.background = s2.ink;
+    hudTimer.classList.remove("urgent");
+
     titleOverlay.classList.add("hidden");
     resultOverlay.classList.add("hidden");
     pauseOverlay.classList.add("hidden");
     hud.classList.remove("hidden");
-    weaponBar.classList.toggle("hidden", config.mode !== "cpu");
-    startRound();
-  }
+    killFeed.classList.remove("hidden");
+    weaponBar.classList.toggle("hidden", config.mode === "pvp");
 
-  function startRound() {
-    bullets = [];
-    bombs = [];
-    supplies = [];
-    shells = [];
-    particles = [];
-    floatingTexts = [];
-    supplySpawnTimer = 4.5;
-    slowMoTimer = 0;
-    damageFlash = 0;
-
-    resetInkLayer();
-
-    const p1Skin = AXOLOTL_SKINS[config.p1Skin];
-    const p2Skin = AXOLOTL_SKINS[config.p2Skin];
-    const cpuWeapons = ["ar", "shotgun", "sniper", "smg"];
-    const p2W = config.mode === "cpu" ? cpuWeapons[(roundNumber - 1) % cpuWeapons.length] : config.p1Weapon;
-
-    players = [
-      new Axolotl(0, ARENA.left + 88, (ARENA.top + ARENA.bottom) / 2, p1Skin, false, config.p1Weapon),
-      new Axolotl(1, ARENA.right - 88, (ARENA.top + ARENA.bottom) / 2, p2Skin, config.mode === "cpu", p2W),
-    ];
-
-    // 初期リスポーン地点に自色インクを塗る
-    paintInk(players[0].x, players[0].y, 52, 0, p1Skin.ink);
-    paintInk(players[1].x, players[1].y, 52, 1, p2Skin.ink);
-
-    updateHudStatic();
-    updateHudDynamic();
     refreshWeaponBarUI();
+    updateHud();
 
     state = "intro";
-    stateTimer = 1.55;
-    showBanner(`ROUND ${roundNumber} — ${STAGES[stageIndex].name}`, "READY...");
+    stateTimer = 1.6;
+    showBanner(`${st.name}`, "READY...");
     window.soundFX.countdown(false);
   }
 
-  function onPlayerKO(loserIndex) {
-    if (state !== "playing") return;
-    const winnerIndex = loserIndex === 0 ? 1 : 0;
-    scores[winnerIndex] += 1;
-    state = "roundEnd";
-    stateTimer = 2.1;
-    updateHudDynamic();
-    showBanner("SPLATTED!", `${players[winnerIndex].name} WIN!`);
+  function finishMatch() {
+    state = "finish";
+    stateTimer = 1.8;
+    showBanner("TIME UP!", "FINISH!!");
+    window.soundFX.ko();
   }
 
-  function finishMatch(winnerIndex) {
-    state = "matchEnd";
+  function showJudgeResult() {
+    state = "result";
     hideBanner();
     window.soundFX.win();
 
-    const p1Pct = Math.round((turfCounts[0] / paintableCells) * 100);
-    const p2Pct = Math.round((turfCounts[1] / paintableCells) * 100);
-    document.getElementById("resultWinner").textContent = `${players[winnerIndex].name}の勝利！`;
-    document.getElementById("resultScore").textContent = `${scores[0]} - ${scores[1]}`;
-    document.getElementById("resultStats").innerHTML = `
-      <div><b>${players[0].name}</b>：命中 ${matchStats[0].hits}回 ／ 与ダメージ ${matchStats[0].damage} ／ 最終塗り ${p1Pct}%</div>
-      <div><b>${players[1].name}</b>：命中 ${matchStats[1].hits}回 ／ 与ダメージ ${matchStats[1].damage} ／ 最終塗り ${p2Pct}%</div>
-    `;
+    const p1Pct = (turfCounts[0] / paintableCells) * 100;
+    const p2Pct = (turfCounts[1] / paintableCells) * 100;
+    const total = Math.max(0.1, p1Pct + p2Pct);
+    const bar1 = (p1Pct / total) * 100;
+
+    const s1 = AXOLOTL_SKINS[config.p1Skin];
+    const s2 = AXOLOTL_SKINS[config.p2Skin];
+    const winTeam = p1Pct >= p2Pct ? 0 : 1;
+
+    document.getElementById("resultWinner").textContent =
+      winTeam === 0 ? "YOUR TEAM WIN!!" : "ENEMY TEAM WIN...";
+    document.getElementById("resultTrophy").textContent = winTeam === 0 ? "🏆" : "🎨";
+    const jb1 = document.getElementById("judgeBar1");
+    const jb2 = document.getElementById("judgeBar2");
+    jb1.style.background = s1.ink;
+    jb2.style.background = s2.ink;
+    jb1.style.width = `${bar1.toFixed(1)}%`;
+    jb2.style.width = `${(100 - bar1).toFixed(1)}%`;
+    document.getElementById("judgePct1").textContent = `${p1Pct.toFixed(1)}%`;
+    document.getElementById("judgePct1").style.color = s1.inkLight;
+    document.getElementById("judgePct2").textContent = `${p2Pct.toFixed(1)}%`;
+    document.getElementById("judgePct2").style.color = s2.inkLight;
+
+    const rows = fighters
+      .map(
+        (f) =>
+          `<div style="display:flex;justify-content:space-between;color:${f.team === 0 ? s1.inkLight : s2.inkLight}">
+            <span><b>${f.name}</b> (${f.weapon.name})</span>
+            <span>${f.kills} キル / ${f.deaths} デス / 塗り ${f.painted}p</span>
+          </div>`
+      )
+      .join("");
+    document.getElementById("resultStats").innerHTML = rows;
     resultOverlay.classList.remove("hidden");
   }
 
@@ -1177,79 +1300,66 @@
     roundBanner.classList.add("hidden");
   }
 
-  function updateHudStatic() {
-    const st = STAGES[stageIndex];
-    hudStageName.textContent = st.name;
-    hudRoundInfo.textContent = `R${roundNumber} (${config.winRounds}本先取)`;
-
-    hudP1Name.textContent = players[0].name;
-    hudP2Name.textContent = players[1].name;
-    hudP1Avatar.style.background = `radial-gradient(circle at 35% 35%, ${players[0].skin.belly}, ${players[0].skin.body})`;
-    hudP1Avatar.style.borderColor = players[0].skin.ink;
-    hudP2Avatar.style.background = `radial-gradient(circle at 35% 35%, ${players[1].skin.belly}, ${players[1].skin.body})`;
-    hudP2Avatar.style.borderColor = players[1].skin.ink;
-    turfP1Bar.style.background = players[0].skin.ink;
-    turfP2Bar.style.background = players[1].skin.ink;
-  }
-
-  function updateHudDynamic() {
-    if (players.length < 2) return;
-    const p1 = players[0];
-    const p2 = players[1];
-
-    scoreP1.textContent = scores[0];
-    scoreP2.textContent = scores[1];
-
-    hudP1Hp.style.width = `${(p1.hp / p1.maxHp) * 100}%`;
-    hudP1HpText.textContent = `${Math.ceil(p1.hp)} / ${p1.maxHp}`;
-    hudP1Weapon.textContent = p1.weapon.name;
-    hudP1Ammo.textContent = p1.reloading ? "RELOAD" : `${p1.ammo} / ${p1.weapon.magSize}`;
-    hudP1Dash.style.width = `${(1 - p1.dashCooldown / p1.dashMaxCd) * 100}%`;
-    hudP1Skill.style.width = `${(1 - p1.skillCooldown / p1.skillMaxCd) * 100}%`;
-
-    hudP2Hp.style.width = `${(p2.hp / p2.maxHp) * 100}%`;
-    hudP2HpText.textContent = `${Math.ceil(p2.hp)} / ${p2.maxHp}`;
-    hudP2Weapon.textContent = p2.weapon.name;
-    hudP2Ammo.textContent = p2.reloading ? "RELOAD" : `${p2.ammo} / ${p2.weapon.magSize}`;
-    hudP2Dash.style.width = `${(1 - p2.dashCooldown / p2.dashMaxCd) * 100}%`;
-    hudP2Skill.style.width = `${(1 - p2.skillCooldown / p2.skillMaxCd) * 100}%`;
-
-    const totalPainted = Math.max(1, turfCounts[0] + turfCounts[1]);
-    const p1Ratio = (turfCounts[0] / totalPainted) * 100;
-    turfP1Bar.style.width = `${p1Ratio}%`;
-    turfP2Bar.style.width = `${100 - p1Ratio}%`;
-    turfP1Text.textContent = `${Math.round((turfCounts[0] / paintableCells) * 100)}%`;
-    turfP2Text.textContent = `${Math.round((turfCounts[1] / paintableCells) * 100)}%`;
-  }
-
   function refreshWeaponBarUI() {
-    if (!players[0]) return;
+    const p1 = fighters[0];
+    if (!p1) return;
     document.querySelectorAll("#weaponBar .wslot").forEach((el) => {
-      el.classList.toggle("active", el.dataset.w === players[0].weapon.id);
+      el.classList.toggle("active", el.dataset.w === p1.weapon.id);
     });
   }
 
-  // ===== メイン更新 =====
+  function updateHud() {
+    if (!fighters.length) return;
+    const p1 = fighters[0];
+
+    // ロスター更新
+    const t0 = fighters.filter((f) => f.team === 0);
+    const t1 = fighters.filter((f) => f.team === 1);
+    rosterT1.innerHTML = t0
+      .map((f) => `<div class="roster-chip ${f.alive ? "" : "dead"}" style="background:${f.skin.ink}">${f.shortTag}</div>`)
+      .join("");
+    rosterT2.innerHTML = t1
+      .map((f) => `<div class="roster-chip ${f.alive ? "" : "dead"}" style="background:${f.skin.ink}">${f.shortTag}</div>`)
+      .join("");
+
+    hudP1Name.textContent = `${p1.name} (${p1.weapon.name})`;
+    hudP1Ammo.textContent = p1.reloading ? "RELOAD" : `${p1.ammo} / ${p1.weapon.magSize}`;
+    hudP1Hp.style.width = `${(p1.hp / p1.maxHp) * 100}%`;
+    hudP1HpText.textContent = p1.alive ? `${Math.ceil(p1.hp)}` : `復帰 ${p1.respawnTimer.toFixed(1)}s`;
+    hudP1Ink.style.width = `${p1.ink}%`;
+    hudP1InkText.textContent = `${Math.floor(p1.ink)}%`;
+    hudP1Sp.style.width = `${p1.special}%`;
+    hudP1Sp.classList.toggle("ready", p1.special >= 100);
+    hudP1SpText.textContent = p1.special >= 100 ? "READY! [Q]" : `${Math.floor(p1.special)}%`;
+
+    // タイマー＆塗り率
+    const sec = Math.max(0, Math.ceil(matchTimer));
+    const m = Math.floor(sec / 60);
+    const s = sec % 60;
+    hudTimer.textContent = `${m}:${s < 10 ? "0" : ""}${s}`;
+
+    const totalPainted = Math.max(1, turfCounts[0] + turfCounts[1]);
+    const r1 = (turfCounts[0] / totalPainted) * 100;
+    turfP1Bar.style.width = `${r1}%`;
+    turfP2Bar.style.width = `${100 - r1}%`;
+    turfP1Text.textContent = `${((turfCounts[0] / paintableCells) * 100).toFixed(1)}%`;
+    turfP2Text.textContent = `${((turfCounts[1] / paintableCells) * 100).toFixed(1)}%`;
+  }
+
+  // ===== メイン更新ループ =====
   function update(rawDt) {
     const dt = Math.min(rawDt, 0.05);
     time += dt;
     damageFlash = Math.max(0, damageFlash - dt * 1.8);
-
-    if (state === "paused" || state === "title" || state === "matchEnd") return;
-
-    let simDt = dt;
-    if (slowMoTimer > 0) {
-      slowMoTimer = Math.max(0, slowMoTimer - dt);
-      simDt = dt * 0.25;
-    }
+    hitMarkerTimer = Math.max(0, hitMarkerTimer - dt);
     screenShake = Math.max(0, screenShake - dt * 36);
 
-    const stage = STAGES[stageIndex];
+    if (state === "paused" || state === "title" || state === "result") return;
 
     if (state === "intro") {
       stateTimer -= dt;
       if (stateTimer <= 0.45 && bannerMain.textContent === "READY...") {
-        showBanner(`ROUND ${roundNumber}`, "GO!!");
+        showBanner("PAINT & SPLAT!", "GO!!");
         window.soundFX.countdown(true);
       }
       if (stateTimer <= 0) {
@@ -1259,57 +1369,71 @@
       return;
     }
 
-    if (state === "roundEnd") {
+    if (state === "finish") {
       stateTimer -= dt;
-      updateEffects(simDt);
-      if (stateTimer <= 0) {
-        if (scores[0] >= config.winRounds) finishMatch(0);
-        else if (scores[1] >= config.winRounds) finishMatch(1);
-        else {
-          roundNumber += 1;
-          stageIndex = (stageIndex + 1) % STAGES.length;
-          startRound();
-        }
-      }
+      updateEffects(dt);
+      if (stateTimer <= 0) showJudgeResult();
       return;
     }
 
-    players[0].update(simDt, players[1], stage);
-    players[1].update(simDt, players[0], stage);
+    // 試合タイマー
+    matchTimer -= dt;
+    if (matchTimer <= 30 && !urgentTriggered) {
+      urgentTriggered = true;
+      hudTimer.classList.add("urgent");
+      window.soundFX.urgentBell();
+      showBanner("NOW OR NEVER!", "残り 30 秒!!");
+      setTimeout(() => {
+        if (state === "playing") hideBanner();
+      }, 1500);
+    }
+    if (matchTimer <= 0) {
+      matchTimer = 0;
+      finishMatch();
+      return;
+    }
 
-    // プレイヤー同士押し出し
-    if (players[0].alive && players[1].alive && players[0].jumpTimer <= 0 && players[1].jumpTimer <= 0) {
-      const dx = players[1].x - players[0].x;
-      const dy = players[1].y - players[0].y;
-      const d = Math.hypot(dx, dy);
-      const minD = players[0].radius + players[1].radius;
-      if (d < minD && d > 0.01) {
-        const push = (minD - d) * 0.5;
-        players[0].x -= (dx / d) * push;
-        players[0].y -= (dy / d) * push;
-        players[1].x += (dx / d) * push;
-        players[1].y += (dy / d) * push;
+    const stage = STAGES[config.stageIndex];
+
+    // ファイター更新
+    for (const f of fighters) f.update(dt, stage);
+
+    // ファイター同士の軽い押し出し
+    for (let i = 0; i < fighters.length; i++) {
+      const a = fighters[i];
+      if (!a.alive || a.jumpTimer > 0) continue;
+      for (let j = i + 1; j < fighters.length; j++) {
+        const b = fighters[j];
+        if (!b.alive || b.jumpTimer > 0) continue;
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const d = Math.hypot(dx, dy);
+        const minD = a.radius + b.radius;
+        if (d < minD && d > 0.01) {
+          const push = (minD - d) * 0.45;
+          a.x -= (dx / d) * push;
+          a.y -= (dy / d) * push;
+          b.x += (dx / d) * push;
+          b.y += (dy / d) * push;
+        }
       }
     }
 
     // 弾更新
     for (let i = bullets.length - 1; i >= 0; i--) {
       const b = bullets[i];
-      b.x += b.vx * simDt;
-      b.y += b.vy * simDt;
-      b.life -= simDt;
-      b.dropTimer -= simDt;
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+      b.life -= dt;
+      b.dropTimer -= dt;
 
-      // 飛翔中のインク滴り
       if (b.dropTimer <= 0) {
-        b.dropTimer = 0.055;
-        paintInk(b.x, b.y, b.inkRadius * 0.55, b.owner, b.color);
+        b.dropTimer = 0.06;
+        paintInk(b.x, b.y, b.inkRadius * 0.56, b.team, b.color, b.owner);
       }
 
       let remove = b.life <= 0;
-      if (b.x < ARENA.left || b.x > ARENA.right || b.y < ARENA.top || b.y > ARENA.bottom) {
-        remove = true;
-      }
+      if (b.x < ARENA.left || b.x > ARENA.right || b.y < ARENA.top || b.y > ARENA.bottom) remove = true;
 
       if (!remove) {
         for (const ob of stage.obstacles) {
@@ -1321,11 +1445,11 @@
       }
 
       if (!remove) {
-        for (const p of players) {
-          if (p.index === b.owner || !p.alive || p.jumpTimer > 0) continue;
-          if (dist(b.x, b.y, p.x, p.y) < b.radius + p.radius) {
+        for (const f of fighters) {
+          if (f.team === b.team || !f.alive || f.jumpTimer > 0) continue;
+          if (dist(b.x, b.y, f.x, f.y) < b.radius + f.radius) {
             const ang = Math.atan2(b.vy, b.vx);
-            p.takeDamage(b.damage, Math.cos(ang) * 145, Math.sin(ang) * 145, b.owner, b.isCrit);
+            f.takeDamage(b.damage, Math.cos(ang) * 135, Math.sin(ang) * 135, b.owner, b.isCrit);
             remove = true;
             break;
           }
@@ -1333,8 +1457,8 @@
       }
 
       if (remove) {
-        paintInk(b.x, b.y, b.inkRadius, b.owner, b.color);
-        spawnBurst(b.x, b.y, b.color, 4, 110);
+        paintInk(b.x, b.y, b.inkRadius, b.team, b.color, b.owner);
+        spawnBurst(b.x, b.y, b.color, 3, 100);
         bullets.splice(i, 1);
       }
     }
@@ -1342,22 +1466,21 @@
     // ボム更新
     for (let i = bombs.length - 1; i >= 0; i--) {
       const bm = bombs[i];
-      bm.x += bm.vx * simDt;
-      bm.y += bm.vy * simDt;
-      bm.vx *= Math.pow(0.28, simDt);
-      bm.vy *= Math.pow(0.28, simDt);
-      bm.life -= simDt;
+      bm.x += bm.vx * dt;
+      bm.y += bm.vy * dt;
+      bm.vx *= Math.pow(0.25, dt);
+      bm.vy *= Math.pow(0.25, dt);
+      bm.life -= dt;
 
-      // 壁跳ね返り
       if (bm.x - bm.radius < ARENA.left || bm.x + bm.radius > ARENA.right) bm.vx *= -0.7;
       if (bm.y - bm.radius < ARENA.top || bm.y + bm.radius > ARENA.bottom) bm.vy *= -0.7;
       bm.x = clamp(bm.x, ARENA.left + bm.radius, ARENA.right - bm.radius);
       bm.y = clamp(bm.y, ARENA.top + bm.radius, ARENA.bottom - bm.radius);
 
       let detonate = bm.life <= 0;
-      for (const p of players) {
-        if (p.index === bm.owner || !p.alive) continue;
-        if (dist(bm.x, bm.y, p.x, p.y) < bm.radius + p.radius) {
+      for (const f of fighters) {
+        if (f.team === bm.team || !f.alive) continue;
+        if (dist(bm.x, bm.y, f.x, f.y) < bm.radius + f.radius) {
           detonate = true;
           break;
         }
@@ -1368,49 +1491,26 @@
       }
     }
 
-    // 補給箱
-    supplySpawnTimer -= simDt;
-    if (supplySpawnTimer <= 0) {
-      spawnSupply(stage);
-      supplySpawnTimer = rand(6.0, 9.0);
-    }
-
-    for (let i = supplies.length - 1; i >= 0; i--) {
-      const s = supplies[i];
-      s.bob += simDt * 3.5;
-      s.life -= simDt;
-      if (s.life <= 0) {
-        supplies.splice(i, 1);
-        continue;
-      }
-      for (const p of players) {
-        if (!p.alive || p.jumpTimer > 0) continue;
-        if (dist(p.x, p.y, s.x, s.y) < p.radius + s.radius) {
-          if (s.type.id === "heal") {
-            p.hp = Math.min(p.maxHp, p.hp + 38);
-            window.soundFX.heal();
-            addFloatingText(p.x, p.y - 30, "HP +38!", "#5cff9d");
-          } else if (s.type.id === "shield") {
-            p.shield = true;
-            window.soundFX.pickup();
-            addFloatingText(p.x, p.y - 30, "INK ARMOR!", "#5ce1ff");
-          } else if (s.type.id === "overdrive") {
-            p.overdriveTimer = 7.0;
-            window.soundFX.pickup();
-            addFloatingText(p.x, p.y - 30, "RAPID FIRE!", "#ffe866");
-          }
-          spawnBurst(s.x, s.y, s.type.color, 14, 150);
-          supplies.splice(i, 1);
-          break;
-        }
+    // キルフィード寿命
+    let feedChanged = false;
+    for (let i = killFeedItems.length - 1; i >= 0; i--) {
+      killFeedItems[i].life -= dt;
+      if (killFeedItems[i].life <= 0) {
+        killFeedItems.splice(i, 1);
+        feedChanged = true;
       }
     }
+    if (feedChanged) renderKillFeedDOM();
 
-    updateEffects(simDt);
-    updateHudDynamic();
+    updateEffects(dt);
+    updateHud();
   }
 
   function updateEffects(dt) {
+    for (let i = beams.length - 1; i >= 0; i--) {
+      beams[i].life -= dt;
+      if (beams[i].life <= 0) beams.splice(i, 1);
+    }
     for (let i = shells.length - 1; i >= 0; i--) {
       const sh = shells[i];
       sh.life -= dt;
@@ -1419,10 +1519,8 @@
       sh.vx *= Math.pow(0.015, dt);
       sh.vy *= Math.pow(0.015, dt);
       sh.rot += sh.vrot * dt;
-      sh.vrot *= Math.pow(0.05, dt);
       if (sh.life <= 0) shells.splice(i, 1);
     }
-
     for (let i = particles.length - 1; i >= 0; i--) {
       const pt = particles[i];
       pt.life -= dt;
@@ -1439,11 +1537,10 @@
         pt.vy *= Math.pow(0.06, dt);
       }
     }
-
     for (let i = floatingTexts.length - 1; i >= 0; i--) {
       const ft = floatingTexts[i];
       ft.life -= dt;
-      ft.y -= 40 * dt;
+      ft.y -= 38 * dt;
       if (ft.life <= 0) floatingTexts.splice(i, 1);
     }
   }
@@ -1451,13 +1548,9 @@
   // ===== 描画 =====
   function render() {
     ctx.save();
-    if (screenShake > 0.2) {
-      ctx.translate(rand(-screenShake, screenShake), rand(-screenShake, screenShake));
-    }
+    if (screenShake > 0.2) ctx.translate(rand(-screenShake, screenShake), rand(-screenShake, screenShake));
 
-    const st = STAGES[stageIndex];
-
-    // ストリート床ベース
+    const st = STAGES[config.stageIndex];
     ctx.fillStyle = st.floorColor;
     ctx.fillRect(0, 0, W, H);
 
@@ -1477,37 +1570,46 @@
       ctx.stroke();
     }
 
-    // センターライン装飾
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.1)";
-    ctx.setLineDash([12, 10]);
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(W / 2, ARENA.top);
-    ctx.lineTo(W / 2, ARENA.bottom);
-    ctx.stroke();
-    ctx.setLineDash([]);
+    // リスポーン台
+    const s1 = AXOLOTL_SKINS[config.p1Skin];
+    const s2 = AXOLOTL_SKINS[config.p2Skin];
+    [
+      { sp: st.spawns[0], col: s1.ink, label: "SPAWN" },
+      { sp: st.spawns[1], col: s2.ink, label: "SPAWN" },
+    ].forEach(({ sp, col, label }) => {
+      ctx.save();
+      ctx.fillStyle = "#171c29";
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.arc(sp.x, sp.y, 34, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "rgba(255,255,255,0.55)";
+      ctx.font = "900 10px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(label, sp.x, sp.y + 4);
+      ctx.restore();
+    });
 
-    // 高台ゾーン（床より一段高く見せる）
+    // 高台ゾーン
     for (const hg of st.highGrounds) {
-      ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
+      ctx.fillStyle = "rgba(0, 0, 0, 0.36)";
       roundRectPath(ctx, hg.x + 6, hg.y + 8, hg.w, hg.h, 12);
       ctx.fill();
-
       ctx.fillStyle = "#3a435c";
       roundRectPath(ctx, hg.x, hg.y, hg.w, hg.h, 12);
       ctx.fill();
-
       ctx.strokeStyle = "#ffe866";
       ctx.lineWidth = 2.5;
       ctx.stroke();
-
-      ctx.fillStyle = "rgba(255, 232, 102, 0.2)";
-      ctx.font = "900 13px sans-serif";
+      ctx.fillStyle = "rgba(255, 232, 102, 0.24)";
+      ctx.font = "900 12px sans-serif";
       ctx.textAlign = "center";
-      ctx.fillText(`▲ ${hg.label} (+12% DMG)`, hg.x + hg.w / 2, hg.y + 18);
+      ctx.fillText(`▲ ${hg.label} (+12%)`, hg.x + hg.w / 2, hg.y + 18);
     }
 
-    // オフスクリーン・インクレイヤーを合成！
+    // インクレイヤー合成
     if (state !== "title") {
       ctx.save();
       ctx.globalAlpha = 0.88;
@@ -1515,13 +1617,13 @@
       ctx.restore();
     }
 
-    // 金網ゾーン（インク不可）
+    // 金網ゾーン
     for (const gr of st.grates) {
       ctx.save();
       ctx.fillStyle = "rgba(18, 22, 34, 0.55)";
       ctx.fillRect(gr.x, gr.y, gr.w, gr.h);
-      ctx.strokeStyle = "rgba(210, 225, 255, 0.38)";
-      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = "rgba(210, 225, 255, 0.36)";
+      ctx.lineWidth = 1.4;
       for (let gx = gr.x; gx <= gr.x + gr.w; gx += 12) {
         ctx.beginPath();
         ctx.moveTo(gx, gr.y);
@@ -1551,14 +1653,11 @@
       ctx.arc(jp.x, jp.y, 24, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
-
       ctx.strokeStyle = "#4ff27c";
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.arc(jp.x, jp.y, 13 + pulse * 0.5, 0, Math.PI * 2);
       ctx.stroke();
-
-      // 飛ぶ方向の矢印
       const ang = Math.atan2(jp.ty - jp.y, jp.tx - jp.x);
       ctx.translate(jp.x, jp.y);
       ctx.rotate(ang);
@@ -1573,7 +1672,7 @@
       ctx.restore();
     }
 
-    // アリーナ枠（スプラトゥーン風警戒枠）
+    // アリーナ枠
     ctx.strokeStyle = "#4d597a";
     ctx.lineWidth = 4;
     roundRectPath(ctx, ARENA.left, ARENA.top, ARENA.right - ARENA.left, ARENA.bottom - ARENA.top, 12);
@@ -1585,7 +1684,7 @@
       return;
     }
 
-    // 薬莢（シェル）
+    // 薬莢
     for (const sh of shells) {
       ctx.save();
       ctx.globalAlpha = clamp(sh.life, 0, 1);
@@ -1596,31 +1695,40 @@
       ctx.restore();
     }
 
-    // 障害物（コンテナ・グラフィティブロック）
-    for (const ob of st.obstacles) {
-      drawObstacle(ob);
+    // 障害物
+    for (const ob of st.obstacles) drawObstacle(ob);
+
+    // ファイター
+    const sorted = [...fighters].sort((a, b) => a.jumpTimer - b.jumpTimer);
+    for (const f of sorted) {
+      if (f.alive) drawYuruAxolotl(f);
     }
 
-    // 補給箱
-    for (const s of supplies) {
-      drawSupply(s);
+    // メガ・インクバズーカ ビーム
+    for (const bm of beams) {
+      const a = clamp(bm.life / bm.maxLife, 0, 1);
+      ctx.save();
+      ctx.globalAlpha = a;
+      ctx.strokeStyle = bm.color;
+      ctx.lineWidth = 54 * a;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(bm.sx, bm.sy);
+      ctx.lineTo(bm.ex, bm.ey);
+      ctx.stroke();
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 22 * a;
+      ctx.beginPath();
+      ctx.moveTo(bm.sx, bm.sy);
+      ctx.lineTo(bm.ex, bm.ey);
+      ctx.stroke();
+      ctx.restore();
     }
 
-    // プレイヤー（ジャンプ中のキャラは最後に上へ描画）
-    const sortedPlayers = [...players].sort((a, b) => a.jumpTimer - b.jumpTimer);
-    for (const p of sortedPlayers) {
-      drawYuruAxolotl(p);
-    }
-
-    // 弾（弾道トレーサー付き）
-    for (const b of bullets) {
-      drawBullet(b);
-    }
-
-    // スプラッシュボム
-    for (const bm of bombs) {
-      drawBomb(bm);
-    }
+    // 弾
+    for (const b of bullets) drawBullet(b);
+    // ボム
+    for (const bm of bombs) drawBomb(bm);
 
     // パーティクル
     for (const pt of particles) {
@@ -1633,11 +1741,6 @@
         ctx.beginPath();
         ctx.arc(pt.x, pt.y, pt.r, 0, Math.PI * 2);
         ctx.stroke();
-      } else if (pt.type === "flash") {
-        ctx.fillStyle = pt.color;
-        ctx.beginPath();
-        ctx.arc(pt.x, pt.y, pt.r, 0, Math.PI * 2);
-        ctx.fill();
       } else {
         ctx.fillStyle = pt.color;
         ctx.beginPath();
@@ -1662,10 +1765,10 @@
       ctx.restore();
     }
 
-    // ミニマップ（右下）
+    // ミニマップ
     drawMinimap(st);
 
-    // 被弾ダメージフラッシュ
+    // 被弾フラッシュ
     if (damageFlash > 0) {
       const grad = ctx.createRadialGradient(W / 2, H / 2, W * 0.25, W / 2, H / 2, W * 0.6);
       grad.addColorStop(0, "rgba(255,0,60,0)");
@@ -1674,19 +1777,23 @@
       ctx.fillRect(0, 0, W, H);
     }
 
-    // レティクル（1P vs CPU）
-    if (state === "playing" && config.mode === "cpu") {
-      drawReticle(mouse.x, mouse.y, players[0]?.isADS);
+    // レティクル＋ヒットマーカー
+    if (state === "playing" && config.mode !== "pvp") {
+      drawReticle(mouse.x, mouse.y, fighters[0]?.isADS);
     }
 
     ctx.restore();
   }
 
   function drawTitleDemo() {
-    const d1 = new Axolotl(0, 190 + Math.sin(time) * 40, 310 + Math.cos(time * 1.2) * 30, AXOLOTL_SKINS[config.p1Skin], false, config.p1Weapon);
+    const d1 = new Axolotl({ id: 0, team: 0, name: "", shortTag: "", control: "p1", skin: AXOLOTL_SKINS[config.p1Skin], weaponId: config.p1Weapon, spawnX: 200, spawnY: 320 });
+    d1.x = 185 + Math.sin(time) * 35;
+    d1.y = 330 + Math.cos(time * 1.2) * 28;
     d1.angle = Math.sin(time * 0.8) * 0.2;
     d1.swimPhase = time * 5;
-    const d2 = new Axolotl(1, W - 190 + Math.cos(time * 0.9) * 40, 410 + Math.sin(time * 1.1) * 30, AXOLOTL_SKINS[config.p2Skin], true, "shotgun");
+    const d2 = new Axolotl({ id: 1, team: 1, name: "", shortTag: "", control: "ai", skin: AXOLOTL_SKINS[config.p2Skin], weaponId: "shotgun", spawnX: W - 200, spawnY: 420 });
+    d2.x = W - 185 + Math.cos(time * 0.9) * 35;
+    d2.y = 420 + Math.sin(time * 1.1) * 28;
     d2.angle = Math.PI + Math.cos(time * 0.8) * 0.2;
     d2.swimPhase = time * 5 + 1.4;
     drawYuruAxolotl(d1);
@@ -1695,17 +1802,12 @@
 
   function drawObstacle(ob) {
     ctx.save();
-    // 立体影
     ctx.fillStyle = "rgba(0, 0, 0, 0.42)";
     roundRectPath(ctx, ob.x + 6, ob.y + 8, ob.w, ob.h, 10);
     ctx.fill();
-
-    // 本体
     ctx.fillStyle = ob.color;
     roundRectPath(ctx, ob.x, ob.y, ob.w, ob.h, 10);
     ctx.fill();
-
-    // コンテナのリブ線
     if (ob.style === "container") {
       ctx.strokeStyle = "rgba(0, 0, 0, 0.22)";
       ctx.lineWidth = 3;
@@ -1716,14 +1818,10 @@
         ctx.stroke();
       }
     }
-
-    // 太めストリート枠線
     ctx.strokeStyle = "#141824";
     ctx.lineWidth = 3.5;
     roundRectPath(ctx, ob.x, ob.y, ob.w, ob.h, 10);
     ctx.stroke();
-
-    // グラフィティタグ
     if (ob.tag) {
       ctx.fillStyle = "rgba(255, 255, 255, 0.88)";
       ctx.font = "900 italic 13px sans-serif";
@@ -1734,30 +1832,11 @@
     ctx.restore();
   }
 
-  function drawSupply(s) {
-    const by = s.y + Math.sin(s.bob) * 4;
-    ctx.save();
-    ctx.fillStyle = "#192030";
-    ctx.strokeStyle = s.type.color;
-    ctx.lineWidth = 3;
-    roundRectPath(ctx, s.x - 18, by - 18, 36, 36, 9);
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.font = "19px sans-serif";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText(s.type.icon, s.x, by + 1);
-    ctx.restore();
-  }
-
   function drawBullet(b) {
     ctx.save();
     const ang = Math.atan2(b.vy, b.vx);
     const tx = b.x - Math.cos(ang) * b.tracerLen;
     const ty = b.y - Math.sin(ang) * b.tracerLen;
-
-    // 弾道トレーサー
     const grad = ctx.createLinearGradient(tx, ty, b.x, b.y);
     grad.addColorStop(0, "rgba(255,255,255,0)");
     grad.addColorStop(1, b.color);
@@ -1768,8 +1847,6 @@
     ctx.moveTo(tx, ty);
     ctx.lineTo(b.x, b.y);
     ctx.stroke();
-
-    // 弾頭
     ctx.fillStyle = "#ffffff";
     ctx.beginPath();
     ctx.arc(b.x, b.y, b.radius * 0.78, 0, Math.PI * 2);
@@ -1781,15 +1858,12 @@
     const t = 1 - bm.life / bm.maxLife;
     const arcLift = Math.sin(t * Math.PI) * 26;
     ctx.save();
-    // 地面の影
     ctx.fillStyle = "rgba(0,0,0,0.38)";
     ctx.beginPath();
     ctx.ellipse(bm.x, bm.y + 8, 12, 6, 0, 0, Math.PI * 2);
     ctx.fill();
-
-    // 三角スプラッシュボム本体
     ctx.translate(bm.x, bm.y - arcLift);
-    ctx.rotate(time * 8);
+    ctx.rotate(time * 9);
     ctx.fillStyle = bm.color;
     ctx.strokeStyle = "#141824";
     ctx.lineWidth = 3;
@@ -1800,7 +1874,6 @@
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
-
     ctx.fillStyle = "#ffffff";
     ctx.beginPath();
     ctx.arc(0, 1, 4, 0, Math.PI * 2);
@@ -1810,14 +1883,15 @@
 
   // ===== ゆるキャラ・ウーパールーパー描画 =====
   function drawYuruAxolotl(p) {
-    // レーザーサイト（スナイパー or ADS中）
-    if (p.alive && p.jumpTimer <= 0 && (p.weapon.laser || p.isADS)) {
+    // レーザーサイト
+    if (!p.isSubmerged && p.jumpTimer <= 0 && (p.weapon.laser || p.isADS)) {
       ctx.save();
-      ctx.strokeStyle = p.index === 0 ? "rgba(255, 70, 140, 0.5)" : "rgba(70, 245, 120, 0.45)";
+      ctx.strokeStyle = p.skin.ink;
+      ctx.globalAlpha = p.weapon.laser ? 0.55 : 0.35;
       ctx.lineWidth = p.weapon.laser ? 2 : 1.3;
       ctx.setLineDash([8, 6]);
       ctx.beginPath();
-      ctx.moveTo(p.x + Math.cos(p.angle) * 32, p.y + Math.sin(p.angle) * 32);
+      ctx.moveTo(p.x + Math.cos(p.angle) * 28, p.y + Math.sin(p.angle) * 28);
       ctx.lineTo(p.x + Math.cos(p.angle) * 520, p.y + Math.sin(p.angle) * 520);
       ctx.stroke();
       ctx.restore();
@@ -1828,385 +1902,284 @@
       ctx.save();
       ctx.globalAlpha = ai.alpha * 0.45;
       ctx.translate(ai.x, ai.y);
-      ctx.rotate(ai.angle);
       ctx.fillStyle = p.skin.ink;
       ctx.beginPath();
-      ctx.ellipse(0, 0, 20, 17, 0, 0, Math.PI * 2);
+      ctx.arc(0, 0, 17, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }
 
-    // ジャンプ高さ演出
     let jumpLift = 0;
     let jumpScale = 1;
     if (p.jumpTimer > 0) {
       const jt = 1 - p.jumpTimer / p.jumpDuration;
       jumpLift = Math.sin(jt * Math.PI) * 65;
-      jumpScale = 1 + Math.sin(jt * Math.PI) * 0.42;
+      jumpScale = 1 + Math.sin(jt * Math.PI) * 0.4;
     }
 
     ctx.save();
-    // 足元の影
-    ctx.fillStyle = "rgba(0, 0, 0, 0.32)";
-    ctx.beginPath();
-    ctx.ellipse(p.x, p.y + 16, 20, 8, 0, 0, Math.PI * 2);
-    ctx.fill();
+    // インク潜伏泳ぎ中！（波紋＋頭だけひょっこり！）
+    if (p.isSubmerged) {
+      const ripple = 14 + Math.sin(time * 14) * 3;
+      ctx.strokeStyle = "#ffffff";
+      ctx.globalAlpha = 0.65;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, ripple, 0, Math.PI * 2);
+      ctx.stroke();
 
-    ctx.translate(p.x, p.y - jumpLift);
-    ctx.scale(jumpScale, jumpScale);
-    if (!p.alive) ctx.globalAlpha = 0.48;
-
-    // インクダイブ潜伏中はインクの中からエラと目だけひょっこり！
-    if (p.inInkDive && p.dashTimer > 0) {
+      ctx.globalAlpha = 1;
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.angle);
       ctx.fillStyle = p.skin.ink;
       ctx.strokeStyle = "#181d2b";
-      ctx.lineWidth = 3;
+      ctx.lineWidth = 2.5;
       ctx.beginPath();
-      ctx.arc(0, 0, 18, 0, Math.PI * 2);
+      ctx.ellipse(0, 0, 14, 11, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
       ctx.fillStyle = "#ffffff";
       ctx.beginPath();
-      ctx.arc(5, -5, 3, 0, Math.PI * 2);
-      ctx.arc(5, 5, 3, 0, Math.PI * 2);
+      ctx.arc(5, -4, 2.5, 0, Math.PI * 2);
+      ctx.arc(5, 4, 2.5, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
       return;
     }
 
+    // 影
+    ctx.fillStyle = "rgba(0, 0, 0, 0.3)";
+    ctx.beginPath();
+    ctx.ellipse(p.x, p.y + 15, 18, 7, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // スペシャル満タン時のキラキラオーラ
+    if (p.special >= 100) {
+      ctx.strokeStyle = "#ffe866";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y - jumpLift, p.radius + 7 + Math.sin(time * 10) * 2.5, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    ctx.translate(p.x, p.y - jumpLift);
+    ctx.scale(jumpScale, jumpScale);
+    if (p.invulnTimer > 0 && Math.floor(time * 18) % 2 === 0) ctx.globalAlpha = 0.6;
+
     ctx.rotate(p.angle);
 
     const outline = "#261f30";
-    const sway = Math.sin(p.swimPhase) * 4.5;
-    const bounce = Math.sin(p.swimPhase * 2) * 0.04;
-    ctx.scale(1 + bounce, 1 - bounce);
-
+    const sway = Math.sin(p.swimPhase) * 4;
     const bodyCol = p.hurtTimer > 0 && Math.floor(p.hurtTimer * 24) % 2 === 0 ? "#ffffff" : p.skin.body;
 
-    // 1. もちもち尻尾
+    // 尻尾
     ctx.fillStyle = bodyCol;
     ctx.strokeStyle = outline;
-    ctx.lineWidth = 3;
+    ctx.lineWidth = 2.8;
     ctx.beginPath();
-    ctx.moveTo(-14, -7);
-    ctx.quadraticCurveTo(-28, sway * 0.7 - 5, -34, sway);
-    ctx.quadraticCurveTo(-28, sway * 0.7 + 5, -14, 7);
+    ctx.moveTo(-13, -6);
+    ctx.quadraticCurveTo(-26, sway * 0.7 - 4, -31, sway);
+    ctx.quadraticCurveTo(-26, sway * 0.7 + 4, -13, 6);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
 
-    // 2. ぽてっとした短い手足
-    ctx.fillStyle = bodyCol;
-    ctx.beginPath();
-    ctx.ellipse(-9, -17, 6.5, 4.5, -0.35, 0, Math.PI * 2);
-    ctx.ellipse(-9, 17, 6.5, 4.5, 0.35, 0, Math.PI * 2);
+    // 背中のインクタンク（残量がリアルタイムに見える！）
+    ctx.fillStyle = "#181d2b";
+    roundRectPath(ctx, -17, -7, 10, 14, 4);
     ctx.fill();
     ctx.stroke();
+    const tankH = (p.ink / 100) * 10;
+    ctx.fillStyle = p.skin.ink;
+    ctx.fillRect(-15, 5 - tankH, 6, tankH);
 
-    // 3. ゆるキャラ風ふっくら6本外鰓（エラ）
+    // 6本外鰓（エラ）
     const gillAngles = [-2.2, -1.8, -1.4, 1.4, 1.8, 2.2];
     for (let i = 0; i < gillAngles.length; i++) {
       const a = gillAngles[i] + Math.sin(p.swimPhase * 1.1 + i) * 0.12;
-      const bx = 1 + Math.cos(a) * 13;
-      const by = Math.sin(a) * 13;
-      const ex = 1 + Math.cos(a) * 26;
-      const ey = Math.sin(a) * 26;
-
+      const bx = 2 + Math.cos(a) * 12;
+      const by = Math.sin(a) * 12;
+      const ex = 2 + Math.cos(a) * 24;
+      const ey = Math.sin(a) * 24;
       ctx.strokeStyle = outline;
-      ctx.lineWidth = 8.5;
+      ctx.lineWidth = 7.8;
       ctx.lineCap = "round";
       ctx.beginPath();
       ctx.moveTo(bx, by);
       ctx.lineTo(ex, ey);
       ctx.stroke();
-
       ctx.strokeStyle = p.skin.gill;
-      ctx.lineWidth = 4.6;
+      ctx.lineWidth = 4.2;
       ctx.beginPath();
       ctx.moveTo(bx, by);
       ctx.lineTo(ex, ey);
       ctx.stroke();
     }
 
-    // 4. 2頭身もちもち丸ボディ
+    // もちもち2頭身ボディ
     ctx.fillStyle = bodyCol;
     ctx.strokeStyle = outline;
-    ctx.lineWidth = 3.2;
+    ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.ellipse(0, 0, 21.5, 18.5, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 0, 19.5, 17, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
 
-    // お腹のハイライト
-    ctx.fillStyle = p.skin.belly;
-    ctx.beginPath();
-    ctx.ellipse(-3, 0, 11, 10, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // ぷにぷにほっぺ
+    // ほっぺ
     ctx.fillStyle = p.skin.cheek;
     ctx.globalAlpha = 0.65;
     ctx.beginPath();
-    ctx.ellipse(9, -11, 4.2, 2.8, 0, 0, Math.PI * 2);
-    ctx.ellipse(9, 11, 4.2, 2.8, 0, 0, Math.PI * 2);
+    ctx.ellipse(8, -10, 3.8, 2.5, 0, 0, Math.PI * 2);
+    ctx.ellipse(8, 10, 3.8, 2.5, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.globalAlpha = p.alive ? 1 : 0.48;
+    ctx.globalAlpha = 1;
 
-    // 5. ゆるキャラアクセサリー
-    drawAccessory(p.skin);
-
-    // 6. ゆるカワ表情
+    // ゆるカワ表情
     ctx.strokeStyle = outline;
     ctx.fillStyle = outline;
-    if (!p.alive) {
-      ctx.lineWidth = 2.4;
-      [-6.5, 6.5].forEach((ey) => {
-        ctx.beginPath();
-        ctx.moveTo(9, ey - 2.8);
-        ctx.lineTo(14.5, ey + 2.8);
-        ctx.moveTo(14.5, ey - 2.8);
-        ctx.lineTo(9, ey + 2.8);
-        ctx.stroke();
-      });
-    } else if (p.hurtTimer > 0) {
-      // びっくり顔
-      [-6.5, 6.5].forEach((ey) => {
-        ctx.beginPath();
-        ctx.arc(12, ey, 3.6, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = "#fff";
-        ctx.beginPath();
-        ctx.arc(12, ey, 1.8, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = outline;
-      });
-    } else if (p.reloading) {
-      // あわあわリロード顔（＞＜）
-      ctx.lineWidth = 2.2;
+    if (p.reloading) {
+      ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.moveTo(9, -9);
-      ctx.lineTo(14, -6.5);
-      ctx.lineTo(9, -4);
-      ctx.moveTo(9, 4);
-      ctx.lineTo(14, 6.5);
-      ctx.lineTo(9, 9);
+      ctx.moveTo(8, -8);
+      ctx.lineTo(13, -6);
+      ctx.lineTo(8, -4);
+      ctx.moveTo(8, 4);
+      ctx.lineTo(13, 6);
+      ctx.lineTo(8, 8);
       ctx.stroke();
     } else {
-      // つぶらなゆる目
-      [-6.8, 6.8].forEach((ey) => {
+      [-6.2, 6.2].forEach((ey) => {
         ctx.beginPath();
-        ctx.arc(12, ey, 3.3, 0, Math.PI * 2);
+        ctx.arc(11, ey, 3.1, 0, Math.PI * 2);
         ctx.fill();
         ctx.fillStyle = "#ffffff";
         ctx.beginPath();
-        ctx.arc(13, ey - 1.1, 1.25, 0, Math.PI * 2);
+        ctx.arc(12, ey - 1, 1.15, 0, Math.PI * 2);
         ctx.fill();
         ctx.fillStyle = outline;
       });
-      // 射撃中はちょっとキリッと眉
-      if (p.shootAnimTimer > 0) {
-        ctx.lineWidth = 2.2;
-        ctx.beginPath();
-        ctx.moveTo(7, -10.5);
-        ctx.lineTo(12, -8.5);
-        ctx.moveTo(7, 10.5);
-        ctx.lineTo(12, 8.5);
-        ctx.stroke();
-      }
     }
 
-    // ゆるい「ω」っぽいニコニコ口
-    ctx.lineWidth = 2;
+    // ω口
+    ctx.lineWidth = 1.8;
     ctx.beginPath();
-    ctx.arc(14.5, -1.6, 2.2, -0.3, 1.4);
+    ctx.arc(13.5, -1.5, 2, -0.3, 1.4);
     ctx.stroke();
     ctx.beginPath();
-    ctx.arc(14.5, 1.6, 2.2, -1.4, 0.3);
+    ctx.arc(13.5, 1.5, 2, -1.4, 0.3);
     ctx.stroke();
 
-    // 7. 本格銃の描画（ゆるキャラとのギャップ！）
+    // 本格ブキ描画
     drawWeaponModel(p, bodyCol, outline);
 
     ctx.restore();
 
-    // リロード円形ゲージ（頭上）
-    if (p.reloading && p.alive) {
+    // 頭上ネーム＆ミニHPバー（自分以外またはリロード中）
+    if (p.name) {
+      ctx.save();
+      ctx.font = "900 10px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillStyle = p.control === "p1" ? "#ffe866" : p.skin.inkLight;
+      ctx.fillText(p.name, p.x, p.y - 29 - jumpLift);
+      if (p.hp < p.maxHp) {
+        ctx.fillStyle = "rgba(0,0,0,0.6)";
+        ctx.fillRect(p.x - 18, p.y - 25 - jumpLift, 36, 4);
+        ctx.fillStyle = p.skin.ink;
+        ctx.fillRect(p.x - 18, p.y - 25 - jumpLift, 36 * (p.hp / p.maxHp), 4);
+      }
+      ctx.restore();
+    }
+
+    if (p.reloading) {
       const prog = 1 - p.reloadTimer / p.weapon.reloadTime;
       ctx.save();
-      ctx.strokeStyle = "rgba(0, 0, 0, 0.6)";
-      ctx.lineWidth = 5;
-      ctx.beginPath();
-      ctx.arc(p.x, p.y - 34, 10, 0, Math.PI * 2);
-      ctx.stroke();
       ctx.strokeStyle = "#ffe866";
-      ctx.lineWidth = 3.5;
-      ctx.beginPath();
-      ctx.arc(p.x, p.y - 34, 10, -Math.PI / 2, -Math.PI / 2 + prog * Math.PI * 2);
-      ctx.stroke();
-      ctx.restore();
-    }
-
-    // インクアーマー
-    if (p.shield && p.alive) {
-      ctx.save();
-      ctx.strokeStyle = "#5ce1ff";
-      ctx.fillStyle = "rgba(92, 225, 255, 0.14)";
       ctx.lineWidth = 3;
       ctx.beginPath();
-      ctx.arc(p.x, p.y - jumpLift, p.radius + 9, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.arc(p.x, p.y - 40, 8, -Math.PI / 2, -Math.PI / 2 + prog * Math.PI * 2);
       ctx.stroke();
       ctx.restore();
     }
-  }
-
-  function drawAccessory(skin) {
-    ctx.save();
-    if (skin.accessory === "headband") {
-      ctx.strokeStyle = "#ff2e63";
-      ctx.lineWidth = 4;
-      ctx.beginPath();
-      ctx.arc(2, 0, 17, -1.1, 1.1);
-      ctx.stroke();
-    } else if (skin.accessory === "goggles") {
-      ctx.fillStyle = "#2b334a";
-      ctx.strokeStyle = "#ffe866";
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(3, -6.5, 4.5, 0, Math.PI * 2);
-      ctx.arc(3, 6.5, 4.5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-    } else if (skin.accessory === "cap") {
-      ctx.fillStyle = "#0096c7";
-      ctx.strokeStyle = "#261f30";
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(-5, 0, 11, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-    } else if (skin.accessory === "ribbon") {
-      ctx.fillStyle = "#ff5ca0";
-      ctx.strokeStyle = "#261f30";
-      ctx.lineWidth = 1.8;
-      ctx.beginPath();
-      ctx.ellipse(-4, -13, 6, 3.5, -0.4, 0, Math.PI * 2);
-      ctx.ellipse(-4, -7, 6, 3.5, 0.4, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-    } else if (skin.accessory === "headphones") {
-      ctx.strokeStyle = "#261f30";
-      ctx.lineWidth = 3.5;
-      ctx.beginPath();
-      ctx.arc(-2, 0, 18.5, -1.45, 1.45);
-      ctx.stroke();
-      ctx.fillStyle = "#ff7b1a";
-      ctx.fillRect(-5, -21, 7, 5);
-      ctx.fillRect(-5, 16, 7, 5);
-    }
-    ctx.restore();
   }
 
   function drawWeaponModel(p, bodyCol, outline) {
-    const gx = 12 - p.recoil;
-    const gy = 13;
+    const gx = 11 - p.recoil;
+    const gy = 12;
     ctx.save();
     ctx.strokeStyle = outline;
-    ctx.lineWidth = 2.4;
-
+    ctx.lineWidth = 2.2;
     if (p.weapon.id === "sniper") {
       ctx.fillStyle = "#2d3548";
-      roundRectPath(ctx, gx - 2, gy - 3, 36, 7, 3);
+      roundRectPath(ctx, gx - 2, gy - 3, 34, 6.5, 3);
       ctx.fill();
       ctx.stroke();
-      // スコープ
       ctx.fillStyle = p.skin.ink;
-      roundRectPath(ctx, gx + 6, gy - 7, 13, 4.5, 2);
+      roundRectPath(ctx, gx + 6, gy - 6.5, 12, 4, 2);
       ctx.fill();
       ctx.stroke();
     } else if (p.weapon.id === "shotgun") {
       ctx.fillStyle = "#3b4254";
-      roundRectPath(ctx, gx, gy - 4.5, 26, 9.5, 3);
+      roundRectPath(ctx, gx, gy - 4, 24, 8.5, 3);
       ctx.fill();
       ctx.stroke();
       ctx.fillStyle = p.skin.ink;
-      ctx.fillRect(gx + 8, gy - 3.5, 9, 7.5);
+      ctx.fillRect(gx + 7, gy - 3, 8, 6.5);
     } else if (p.weapon.id === "smg") {
-      // デュアルSMG（両手持ち！）
-      [-13, 13].forEach((sy) => {
+      [-12, 12].forEach((sy) => {
         ctx.fillStyle = "#2f384d";
-        roundRectPath(ctx, gx, sy - 3.5, 18, 7, 3);
+        roundRectPath(ctx, gx, sy - 3, 17, 6.5, 3);
         ctx.fill();
         ctx.stroke();
         ctx.fillStyle = p.skin.ink;
-        ctx.fillRect(gx + 4, sy - 2.5, 6, 5);
+        ctx.fillRect(gx + 4, sy - 2, 5.5, 4.5);
       });
     } else {
-      // AR-AXO
       ctx.fillStyle = "#2d3548";
-      roundRectPath(ctx, gx, gy - 4, 27, 8, 3);
+      roundRectPath(ctx, gx, gy - 3.5, 25, 7.5, 3);
       ctx.fill();
       ctx.stroke();
-      // インクタンク
       ctx.fillStyle = p.skin.ink;
       ctx.beginPath();
-      ctx.arc(gx + 10, gy - 4, 4.5, 0, Math.PI * 2);
+      ctx.arc(gx + 9, gy - 3.5, 4, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
     }
-
-    // 銃を持つもちもち手
     ctx.fillStyle = bodyCol;
     ctx.beginPath();
-    ctx.arc(gx + 5, gy + 2, 4.5, 0, Math.PI * 2);
+    ctx.arc(gx + 4, gy + 2, 4, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
     ctx.restore();
   }
 
   function drawMinimap(st) {
-    const mw = 156;
-    const mh = 90;
+    const mw = 160;
+    const mh = 92;
     const mx = W - mw - 18;
     const my = H - mh - 16;
     const sx = mw / (ARENA.right - ARENA.left);
     const sy = mh / (ARENA.bottom - ARENA.top);
 
     ctx.save();
-    ctx.fillStyle = "rgba(14, 18, 28, 0.82)";
+    ctx.fillStyle = "rgba(14, 18, 28, 0.84)";
     ctx.strokeStyle = "rgba(255, 255, 255, 0.28)";
     ctx.lineWidth = 2;
     roundRectPath(ctx, mx, my, mw, mh, 10);
     ctx.fill();
     ctx.stroke();
 
-    // インクの簡易プレビュー
-    ctx.drawImage(
-      inkCanvas,
-      ARENA.left,
-      ARENA.top,
-      ARENA.right - ARENA.left,
-      ARENA.bottom - ARENA.top,
-      mx + 2,
-      my + 2,
-      mw - 4,
-      mh - 4
-    );
-
-    // 障害物
+    ctx.drawImage(inkCanvas, ARENA.left, ARENA.top, ARENA.right - ARENA.left, ARENA.bottom - ARENA.top, mx + 2, my + 2, mw - 4, mh - 4);
     ctx.fillStyle = "#181d2b";
     for (const ob of st.obstacles) {
       ctx.fillRect(mx + (ob.x - ARENA.left) * sx, my + (ob.y - ARENA.top) * sy, ob.w * sx, ob.h * sy);
     }
-
-    // プレイヤー点
-    for (const p of players) {
-      if (!p.alive) continue;
-      ctx.fillStyle = p.skin.ink;
+    for (const f of fighters) {
+      if (!f.alive) continue;
+      ctx.fillStyle = f.control === "p1" ? "#ffe866" : f.skin.ink;
       ctx.strokeStyle = "#fff";
-      ctx.lineWidth = 1.8;
+      ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.arc(mx + (p.x - ARENA.left) * sx, my + (p.y - ARENA.top) * sy, 4.2, 0, Math.PI * 2);
+      ctx.arc(mx + (f.x - ARENA.left) * sx, my + (f.y - ARENA.top) * sy, f.control === "p1" ? 4.5 : 3.5, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
     }
@@ -2232,6 +2205,22 @@
     ctx.moveTo(0, r - 3);
     ctx.lineTo(0, r + 6);
     ctx.stroke();
+
+    // ヒットマーカー（×）
+    if (hitMarkerTimer > 0) {
+      ctx.strokeStyle = hitMarkerCrit ? "#ffe866" : "#ffffff";
+      ctx.lineWidth = 2.8;
+      ctx.beginPath();
+      ctx.moveTo(-9, -9);
+      ctx.lineTo(-4, -4);
+      ctx.moveTo(9, -9);
+      ctx.lineTo(4, -4);
+      ctx.moveTo(-9, 9);
+      ctx.lineTo(-4, 4);
+      ctx.moveTo(9, 9);
+      ctx.lineTo(4, 4);
+      ctx.stroke();
+    }
     ctx.restore();
   }
 
@@ -2253,7 +2242,7 @@
     AXOLOTL_SKINS.forEach((skin, idx) => {
       const s1 = document.createElement("button");
       s1.className = "swatch" + (idx === config.p1Skin ? " selected" : "");
-      s1.style.background = `radial-gradient(circle at 35% 35%, ${skin.belly}, ${skin.body} 55%, ${skin.ink})`;
+      s1.style.background = `radial-gradient(circle at 35% 35%, ${skin.belly}, ${skin.ink})`;
       s1.title = skin.name;
       s1.addEventListener("click", () => {
         config.p1Skin = idx;
@@ -2263,7 +2252,7 @@
 
       const s2 = document.createElement("button");
       s2.className = "swatch" + (idx === config.p2Skin ? " selected" : "");
-      s2.style.background = `radial-gradient(circle at 35% 35%, ${skin.belly}, ${skin.body} 55%, ${skin.ink})`;
+      s2.style.background = `radial-gradient(circle at 35% 35%, ${skin.belly}, ${skin.ink})`;
       s2.title = skin.name;
       s2.addEventListener("click", () => {
         config.p2Skin = idx;
@@ -2278,21 +2267,20 @@
     }
 
     function refreshControlsGuide() {
-      if (config.mode === "cpu") {
+      if (config.mode !== "pvp") {
         difficultySection.classList.remove("hidden");
-        p2ColorLabel.textContent = "CPU";
         controlsGuide.innerHTML = `
-          <div><b>操作方法 (1P vs CPU)</b></div>
+          <div><b>操作方法</b></div>
           <div>移動: <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> ／ 射撃: <kbd>左クリック</kbd> ／ 精密ADS: <kbd>右クリック</kbd></div>
-          <div>リロード: <kbd>R</kbd> ／ インクダイブ: <kbd>Space</kbd> ／ ボム: <kbd>E</kbd>(<kbd>Shift</kbd>) ／ 武器: <kbd>1</kbd>〜<kbd>4</kbd></div>
+          <div>インク潜伏＆高速泳ぎ: <kbd>Shift</kbd> / <kbd>Space</kbd>長押し ／ リロード: <kbd>R</kbd></div>
+          <div>ボム: <kbd>E</kbd> ／ スペシャル(100%): <kbd>Q</kbd> ／ ブキ切替: <kbd>1</kbd>〜<kbd>4</kbd></div>
         `;
       } else {
         difficultySection.classList.add("hidden");
-        p2ColorLabel.textContent = "P2";
         controlsGuide.innerHTML = `
-          <div><b>操作方法 (2P ローカル対戦・自動照準)</b></div>
-          <div><b>P1</b>：移動 <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> ／ 射撃 <kbd>F</kbd> ／ ダイブ <kbd>G</kbd> ／ ボム <kbd>H</kbd> ／ リロード <kbd>R</kbd></div>
-          <div><b>P2</b>：移動 <kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> ／ 射撃 <kbd>/</kbd>(<kbd>M</kbd>) ／ ダイブ <kbd>.</kbd>(<kbd>K</kbd>) ／ ボム <kbd>,</kbd>(<kbd>L</kbd>)</div>
+          <div><b>2P ローカル対戦（自動照準）</b></div>
+          <div><b>P1</b>：移動 <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> ／ 射撃 <kbd>F</kbd> ／ 潜伏 <kbd>G</kbd> ／ ボム <kbd>H</kbd> ／ SP <kbd>Q</kbd></div>
+          <div><b>P2</b>：移動 <kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> ／ 射撃 <kbd>/</kbd>(<kbd>M</kbd>) ／ 潜伏 <kbd>.</kbd>(<kbd>K</kbd>) ／ ボム <kbd>,</kbd>(<kbd>L</kbd>) ／ SP <kbd>P</kbd></div>
         `;
       }
     }
@@ -2305,13 +2293,6 @@
       });
     });
 
-    document.querySelectorAll("#diffGroup .choice-btn").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        config.difficulty = btn.dataset.diff;
-        document.querySelectorAll("#diffGroup .choice-btn").forEach((b) => b.classList.toggle("active", b === btn));
-      });
-    });
-
     document.querySelectorAll("#weaponGroup .choice-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
         config.p1Weapon = btn.dataset.w;
@@ -2319,16 +2300,23 @@
       });
     });
 
-    document.querySelectorAll("#roundsGroup .choice-btn").forEach((btn) => {
+    document.querySelectorAll("#stageGroup .choice-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
-        config.winRounds = Number(btn.dataset.rounds);
-        document.querySelectorAll("#roundsGroup .choice-btn").forEach((b) => b.classList.toggle("active", b === btn));
+        config.stageIndex = Number(btn.dataset.stage);
+        document.querySelectorAll("#stageGroup .choice-btn").forEach((b) => b.classList.toggle("active", b === btn));
+      });
+    });
+
+    document.querySelectorAll("#diffGroup .choice-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        config.difficulty = btn.dataset.diff;
+        document.querySelectorAll("#diffGroup .choice-btn").forEach((b) => b.classList.toggle("active", b === btn));
       });
     });
 
     document.querySelectorAll("#weaponBar .wslot").forEach((slot) => {
       slot.addEventListener("click", () => {
-        if (state === "playing" && players[0]) players[0].switchWeapon(slot.dataset.w);
+        if (state === "playing" && fighters[0]) fighters[0].switchWeapon(slot.dataset.w);
       });
     });
 
@@ -2336,12 +2324,12 @@
       window.soundFX.ensureContext();
       startMatch();
     });
-
     document.getElementById("btnRematch").addEventListener("click", startMatch);
 
     const backToTitle = () => {
       state = "title";
       hud.classList.add("hidden");
+      killFeed.classList.add("hidden");
       weaponBar.classList.add("hidden");
       pauseOverlay.classList.add("hidden");
       resultOverlay.classList.add("hidden");
@@ -2351,7 +2339,6 @@
 
     document.getElementById("btnBackTitlePause").addEventListener("click", backToTitle);
     document.getElementById("btnBackTitleResult").addEventListener("click", backToTitle);
-
     document.getElementById("btnResume").addEventListener("click", () => {
       if (state === "paused") {
         state = "playing";
@@ -2380,24 +2367,21 @@
 
   // ===== 入力イベント =====
   window.addEventListener("keydown", (e) => {
-    if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) {
-      e.preventDefault();
-    }
+    if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) e.preventDefault();
     if (e.code === "Escape" && (state === "playing" || state === "paused")) {
       togglePause();
       return;
     }
-    if (state === "playing" && config.mode === "cpu" && players[0]) {
-      if (e.code === "Digit1") players[0].switchWeapon("ar");
-      else if (e.code === "Digit2") players[0].switchWeapon("shotgun");
-      else if (e.code === "Digit3") players[0].switchWeapon("sniper");
-      else if (e.code === "Digit4") players[0].switchWeapon("smg");
+    if (state === "playing" && config.mode !== "pvp" && fighters[0]) {
+      if (e.code === "Digit1") fighters[0].switchWeapon("ar");
+      else if (e.code === "Digit2") fighters[0].switchWeapon("shotgun");
+      else if (e.code === "Digit3") fighters[0].switchWeapon("sniper");
+      else if (e.code === "Digit4") fighters[0].switchWeapon("smg");
     }
     keys.add(e.code);
   });
 
   window.addEventListener("keyup", (e) => keys.delete(e.code));
-
   window.addEventListener("blur", () => {
     keys.clear();
     mouse.down = false;
@@ -2423,7 +2407,7 @@
   });
   canvas.addEventListener("contextmenu", (e) => e.preventDefault());
 
-  // ===== ゲームループ =====
+  // ===== ループ開始 =====
   setupUI();
   let lastTime = performance.now();
   function loop(now) {

@@ -172,6 +172,25 @@ class SoundFX {
       });
     });
   }
+
+  specialBazooka() {
+    this.playTone({ freqStart: 180, freqEnd: 920, duration: 0.25, type: "sawtooth", gain: 0.18 });
+    this.playNoise({ duration: 0.45, gain: 0.26, filterFreq: 680, filterType: "lowpass", delay: 0.08 });
+    this.playTone({ freqStart: 110, freqEnd: 55, duration: 0.48, type: "sawtooth", gain: 0.2, delay: 0.08 });
+  }
+
+  swimDip() {
+    this.playTone({ freqStart: 380, freqEnd: 200, duration: 0.09, type: "sine", gain: 0.1 });
+  }
+
+  hitMarker() {
+    this.playTone({ freqStart: 1450, freqEnd: 1100, duration: 0.045, type: "triangle", gain: 0.12 });
+  }
+
+  urgentBell() {
+    this.playTone({ freqStart: 880, freqEnd: 880, duration: 0.1, type: "square", gain: 0.12 });
+    this.playTone({ freqStart: 1174, freqEnd: 1174, duration: 0.18, type: "square", gain: 0.14, delay: 0.12 });
+  }
 }
 
 window.soundFX = new SoundFX();
