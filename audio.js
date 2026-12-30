@@ -4,6 +4,8 @@ class SoundFX {
     this.ctx = null;
     this.muted = false;
     this.lastSplatTime = 0;
+    this.bgmTimer = null;
+    this.bgmStep = 0;
   }
 
   ensureContext() {
@@ -21,7 +23,37 @@ class SoundFX {
 
   toggleMute() {
     this.muted = !this.muted;
+    if (this.muted) this.stopBgm();
     return this.muted;
+  }
+
+  startBgm() {
+    if (this.muted || this.bgmTimer) return;
+    const bass = [130.8, 130.8, 164.8, 196.0, 146.8, 146.8, 196.0, 220.0];
+    const lead = [523.2, 659.2, 784.0, 659.2, 880.0, 784.0, 659.2, 587.3];
+    this.bgmTimer = setInterval(() => {
+      if (this.muted) return;
+      const idx = this.bgmStep % bass.length;
+      this.playTone({ freqStart: bass[idx], freqEnd: bass[idx], duration: 0.14, type: "triangle", gain: 0.055 });
+      if (this.bgmStep % 2 === 0) {
+        const l = lead[(this.bgmStep / 2) % lead.length];
+        this.playTone({ freqStart: l, freqEnd: l * 1.01, duration: 0.13, type: "sine", gain: 0.045 });
+      }
+      this.bgmStep++;
+    }, 185);
+  }
+
+  stopBgm() {
+    if (this.bgmTimer) {
+      clearInterval(this.bgmTimer);
+      this.bgmTimer = null;
+    }
+  }
+
+  awaken() {
+    [523, 659, 784, 1046, 1318].forEach((f, i) => {
+      this.playTone({ freqStart: f, freqEnd: f * 1.04, duration: 0.18, type: "triangle", gain: 0.2, delay: i * 0.06 });
+    });
   }
 
   playTone({ freqStart, freqEnd, duration, type = "sine", gain = 0.2, delay = 0 }) {

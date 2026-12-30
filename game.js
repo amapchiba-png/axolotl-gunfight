@@ -9,7 +9,40 @@ const GRID_RES = 64;
 const TOWER_GOAL_X = 52;
 const AXO_LEN = 2.2; // ウーパールーパー1体分の長さ（射程基準）
 const BASE_HP = 100;
-const CURRENT_VERSION = "3d11";
+const CURRENT_VERSION = "3d12";
+
+// ===== ショップ強化データ（localStorage保存） =====
+const UPGRADE_CATALOG = [
+  { id: "atk", name: "💥 攻撃力アップ", desc: "弾のダメージ +10%", price: 120 },
+  { id: "hp",  name: "❤️ 体力アップ", desc: "最大HP +15", price: 120 },
+  { id: "spd", name: "👟 足速アップ", desc: "移動速度 +10%", price: 120 },
+  { id: "ink", name: "💧 インク節約", desc: "インク消費 -15%", price: 120 },
+  { id: "sp",  name: "⚡ SPチャージ", desc: "SPたまる速さ +20%", price: 150 },
+  { id: "rel", name: "🔄 高速リロード", desc: "リロード時間 -15%", price: 120 },
+];
+
+const SAVE_KEY = "axolotl_gunfight_save_v1";
+let saveData = { points: 250, owned: {}, equipped: [] };
+try {
+  const raw = localStorage.getItem(SAVE_KEY);
+  if (raw) saveData = Object.assign(saveData, JSON.parse(raw));
+} catch {}
+function persistSave() {
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(saveData)); } catch {}
+}
+function getPlayerBuffs() {
+  const b = { atk: 1, hp: 0, spd: 1, ink: 1, sp: 1, rel: 1 };
+  saveData.equipped.forEach((uid, idx) => {
+    const mult = idx < 2 ? 1.5 : 1.0; // 最初の2枠は効果1.5倍！
+    if (uid === "atk") b.atk += 0.1 * mult;
+    if (uid === "hp") b.hp += Math.round(15 * mult);
+    if (uid === "spd") b.spd += 0.1 * mult;
+    if (uid === "ink") b.ink *= Math.max(0.5, 1 - 0.15 * mult);
+    if (uid === "sp") b.sp += 0.2 * mult;
+    if (uid === "rel") b.rel *= Math.max(0.5, 1 - 0.15 * mult);
+  });
+  return b;
+}
 
 // ===== ステージ情報 =====
 const STAGE_META = {
@@ -166,6 +199,7 @@ const bootError = document.getElementById("bootError");
 const rosterT1 = document.getElementById("rosterT1");
 const rosterT2 = document.getElementById("rosterT2");
 const hudP1Name = document.getElementById("hudP1Name");
+const hudAwakeBadge = document.getElementById("hudAwakeBadge");
 const hudP1Ammo = document.getElementById("hudP1Ammo");
 const hudP1Hp = document.getElementById("hudP1Hp");
 const hudP1HpText = document.getElementById("hudP1HpText");
@@ -191,7 +225,7 @@ const btnUpdateApp = document.getElementById("btnUpdateApp");
 // ===== ゲーム設定 =====
 const config = {
   rule: "tower",
-  size: "3v3",
+  size: "4v4",
   difficulty: "normal",
   p1Skin: 0,
   p2Skin: 1,
@@ -1025,6 +1059,24 @@ function buildArenaPerimeter(wallColor = 0x1e2536, trimColor = 0xffe866) {
     trim.position.set(x, y + 1.45, z);
     stageGroup.add(trim);
   }
+  // 敵が登れないリスポーン安全高台 ＆ 3方向トランポリン（nurichaスタイル！）
+  const s1 = AXOLOTL_SKINS[config.p1Skin];
+  const s2 = AXOLOTL_SKINS[config.p2Skin];
+  [
+    { x: -62, dir: 1, col: s1.inkHex },
+    { x: 62, dir: -1, col: s2.inkHex },
+  ].forEach(({ x, dir, col }) => {
+    addStageBox(x, 1.8, 0, 8.5, 3.6, 16, col, true);
+    [-5.2, 0, 5.2].forEach((tz) => {
+      const pad = new THREE.Mesh(
+        new THREE.CylinderGeometry(1.5, 1.7, 0.28, 16),
+        new THREE.MeshStandardMaterial({ color: 0xffe866, emissive: 0x665500, roughness: 0.3 })
+      );
+      pad.position.set(x + dir * 2.4, 3.74, tz);
+      stageGroup.add(pad);
+      jumpPads.push({ x: x + dir * 2.4, z: tz, yMin: 3.0, tx: x + dir * 26, tz: tz * 3.2, mesh: pad });
+    });
+  });
 }
 
 function buildStage() {
@@ -1365,13 +1417,19 @@ class Fighter {
     this.pitch = -0.1;
     this.onGround = true;
 
-    this.maxHp = BASE_HP;
-    this.hp = BASE_HP;
+    const buffs = isPlayer ? getPlayerBuffs() : { atk: 1, hp: 0, spd: 1, ink: 1, sp: 1, rel: 1 };
+    this.buffs = buffs;
+    this.maxHp = BASE_HP + buffs.hp;
+    this.hp = this.maxHp;
     this.ink = 100;
     this.special = 0;
     this.alive = true;
     this.respawnTimer = 0;
-    this.invulnTimer = 1.5;
+    this.invulnTimer = 2.0;
+    this.revivePowerTimer = 10.0; // 復活パワー（10秒間強化！）
+    this.streak = 0;              // 連続キル（3連続で覚醒モード！）
+    this.awakeLevel = 0;
+    this.awakeTimer = 0;
 
     this.weapon = WEAPONS[weaponId] || WEAPONS.ar;
     this.ammo = this.weapon.magSize;
@@ -1427,9 +1485,9 @@ class Fighter {
 
   respawn() {
     this.pos.copy(this.spawnPos);
-    this.pos.x += (Math.random() - 0.5) * 4;
+    this.pos.x += (Math.random() - 0.5) * 2.5;
     this.pos.z += (Math.random() - 0.5) * 6;
-    this.pos.y = 1.5;
+    this.pos.y = 4.0; // 安全高台の上にリスポーン！
     this.vel.set(0, 0, 0);
     this.hp = this.maxHp;
     this.ink = 100;
@@ -1438,10 +1496,13 @@ class Fighter {
     this.isCharging = false;
     this.chargeRatio = 0;
     this.alive = true;
-    this.invulnTimer = 1.6;
+    this.invulnTimer = 2.0;
+    this.revivePowerTimer = 10.0;
+    this.streak = 0;
+    this.awakeLevel = 0;
+    this.awakeTimer = 0;
     this.isSubmerged = false;
     this.meshObj.root.visible = true;
-    paintInkWorld(this.pos.x, this.pos.z, 4.5, this.team, this.skin.ink, this, 0.03);
   }
 
   switchWeapon(id) {
@@ -1470,7 +1531,9 @@ class Fighter {
 
   takeDamage(amount, attacker, isCrit = false) {
     if (!this.alive || this.invulnTimer > 0) return;
-    this.hp = Math.max(0, this.hp - amount);
+    // 復活パワー中は受けるダメージ軽減
+    const dmgScale = this.revivePowerTimer > 0 ? 0.78 : 1.0;
+    this.hp = Math.max(0, this.hp - amount * dmgScale);
     this.timeSinceHit = 0;
 
     if (attacker) {
@@ -1492,7 +1555,19 @@ class Fighter {
       this.meshObj.root.visible = false;
       if (attacker) {
         attacker.kills++;
-        attacker.special = Math.min(100, attacker.special + 20);
+        attacker.streak++;
+        // やられずに3人倒すと覚醒モード！（覚醒中は1人倒すごとにLvUP＆残り15秒リセット＆全回復！）
+        if (attacker.streak >= 3) {
+          attacker.awakeLevel = Math.max(attacker.awakeLevel + 1, this.awakeLevel);
+          attacker.awakeTimer = 15.0;
+          attacker.hp = attacker.maxHp;
+          attacker.ink = 100;
+          if (attacker.isPlayer) {
+            showTempBanner(`⚡ 覚醒モード Lv.${attacker.awakeLevel}!!`, "全ステータスUP＆全回復 (15秒)");
+            window.soundFX?.awaken();
+          }
+        }
+        attacker.special = Math.min(100, attacker.special + 20 * attacker.buffs.sp);
         paintInkWorld(this.pos.x, this.pos.z, 5.5, attacker.team, attacker.skin.ink, attacker, this.pos.y);
         pushKillFeed(attacker, this);
         if (attacker.isPlayer) window.soundFX?.ko();
@@ -1529,9 +1604,11 @@ class Fighter {
     if (this.ink < this.weapon.inkCost) return;
 
     const w = this.weapon;
-    this.fireCooldown = w.fireRate;
+    const awakeBoost = this.awakeTimer > 0 ? (1 + 0.14 * Math.min(this.awakeLevel, 5)) : 1.0;
+    const revBoost = this.revivePowerTimer > 0 ? 1.12 : 1.0;
+    this.fireCooldown = w.fireRate / awakeBoost;
     this.ammo--;
-    this.ink = Math.max(0, this.ink - w.inkCost);
+    this.ink = Math.max(0, this.ink - w.inkCost * this.buffs.ink);
 
     const aimDir = this.applyAimAssist(rawAimDir);
     const sideOffset = w.id === "smg" ? (this.dualToggle *= -1) * 0.65 : 0.45;
@@ -1541,7 +1618,7 @@ class Fighter {
     // チャージ武器（散乱銃・ライフル）はチャージ率に応じて射程と威力が最大100%へ！
     const powerScale = w.chargeable ? (0.45 + 0.55 * chargePower) : 1.0;
     const shotDist = w.maxDist * powerScale;
-    const shotDmg = w.damage * powerScale;
+    const shotDmg = w.damage * powerScale * this.buffs.atk * awakeBoost * revBoost;
     const pellets = w.chargeable && w.id === "shotgun" ? Math.max(4, Math.round(w.count * powerScale)) : w.count;
 
     for (let i = 0; i < pellets; i++) {
@@ -1699,6 +1776,11 @@ class Fighter {
     this.jumpPadCd = Math.max(0, this.jumpPadCd - dt);
     this.sniperLockTimer = Math.max(0, this.sniperLockTimer - dt);
     this.sushiCooldown = Math.max(0, this.sushiCooldown - dt);
+    this.revivePowerTimer = Math.max(0, this.revivePowerTimer - dt);
+    if (this.awakeTimer > 0) {
+      this.awakeTimer = Math.max(0, this.awakeTimer - dt);
+      if (this.awakeTimer <= 0) this.awakeLevel = 0;
+    }
     this.timeSinceHit += dt;
 
     // 緑SP：3秒後に10秒間半透明
@@ -1741,12 +1823,18 @@ class Fighter {
       if (keys.has("KeyS")) { moveX -= forward.x; moveZ -= forward.z; }
       if (keys.has("KeyD")) { moveX += right.x; moveZ += right.z; }
       if (keys.has("KeyA")) { moveX -= right.x; moveZ -= right.z; }
+      // 矢印キーでも視点操作できる（nurichaスタイル！）
+      if (keys.has("ArrowLeft")) this.yaw += 2.2 * dt;
+      if (keys.has("ArrowRight")) this.yaw -= 2.2 * dt;
+      if (keys.has("ArrowUp")) this.pitch = Math.min(0.45, this.pitch + 1.5 * dt);
+      if (keys.has("ArrowDown")) this.pitch = Math.max(-0.55, this.pitch - 1.5 * dt);
+
       wantJump = keys.has("Space");
-      wantSwim = keys.has("ShiftLeft") || keys.has("ShiftRight");
-      // 右クリック（メイン）＆左クリックの両方で快適に撃てる＆チャージできる！
-      wantFireHeld = rightMouseDown || mouseDown;
+      wantSwim = keys.has("ShiftLeft") || keys.has("ShiftRight") || keys.has("KeyE") || keys.has("KeyC");
+      // 右クリック＝こうげき／チャージ、左クリック＝サブ武器（ボム）
+      wantFireHeld = rightMouseDown;
+      wantBomb = mouseDown;
       if (keys.has("KeyR")) this.startReload();
-      wantBomb = keys.has("KeyE");
       wantSpecial = keys.has("KeyQ");
 
       camera.getWorldDirection(aimDir);
@@ -1827,7 +1915,7 @@ class Fighter {
     }
     this.wasInWater = inPoolWater;
 
-    let speed = 13.5;
+    let speed = 13.5 * this.buffs.spd * (this.awakeTimer > 0 ? 1.18 : 1.0) * (this.revivePowerTimer > 0 ? 1.14 : 1.0);
     if (this.isSubmerged) speed = 20.5;
     else if (inPoolWater) speed = wantSwim ? 16.5 : 10.2;
     else if (onOwnInk) speed = 15.2;
@@ -1912,16 +2000,17 @@ class Fighter {
 
     if (this.jumpPadCd <= 0) {
       for (const jp of jumpPads) {
-        if (Math.hypot(this.pos.x - jp.x, this.pos.z - jp.z) < 2.2 && this.pos.y < 0.8) {
+        const yOk = jp.yMin ? (this.pos.y >= jp.yMin && this.pos.y <= jp.yMin + 1.5) : (this.pos.y < 0.8);
+        if (Math.hypot(this.pos.x - jp.x, this.pos.z - jp.z) < 2.2 && yOk) {
           this.vel.y = 12.8;
           const jdx = jp.tx - this.pos.x;
           const jdz = jp.tz - this.pos.z;
           const jlen = Math.max(1, Math.hypot(jdx, jdz));
-          const jSpd = Math.min(14, jlen * 0.65);
+          const jSpd = Math.min(18, jlen * 0.72);
           this.vel.x = (jdx / jlen) * jSpd;
           this.vel.z = (jdz / jlen) * jSpd;
           this.onGround = false;
-          this.jumpPadCd = 2.0;
+          this.jumpPadCd = 1.8;
           if (this.isPlayer) window.soundFX?.jumpPad();
         }
       }
@@ -2113,20 +2202,33 @@ function startMatch() {
 
   const s1 = AXOLOTL_SKINS[config.p1Skin];
   const s2 = AXOLOTL_SKINS[config.p2Skin];
-  const sp1 = new THREE.Vector3(-58, 0.5, 0);
-  const sp2 = new THREE.Vector3(58, 0.5, 0);
+  const sp1 = new THREE.Vector3(-62, 4.0, 0);
+  const sp2 = new THREE.Vector3(62, 4.0, 0);
   const ruleLabel = config.rule === "tower" ? "🗼 ガチヤグラ" : "🎨 床塗り";
 
-  if (config.size === "3v3") {
+  if (config.size === "4v4") {
+    matchTimer = 120;
+    hudModeTag.textContent = `${ruleLabel} 4v4`;
+    fighters.push(
+      new Fighter({ id: 0, team: 0, name: "YOU", shortTag: "YOU", isPlayer: true, skin: s1, weaponId: config.p1Weapon, spawnPos: sp1 }),
+      new Fighter({ id: 1, team: 0, name: "ALLY-1", shortTag: "A1", isPlayer: false, skin: s1, weaponId: "shotgun", spawnPos: sp1.clone().add(new THREE.Vector3(0, 0, -5)) }),
+      new Fighter({ id: 2, team: 0, name: "ALLY-2", shortTag: "A2", isPlayer: false, skin: s1, weaponId: "smg", spawnPos: sp1.clone().add(new THREE.Vector3(0, 0, 5)) }),
+      new Fighter({ id: 3, team: 0, name: "ALLY-3", shortTag: "A3", isPlayer: false, skin: s1, weaponId: "sniper", spawnPos: sp1.clone().add(new THREE.Vector3(-1.5, 0, -2.5)) }),
+      new Fighter({ id: 4, team: 1, name: "ENEMY-1", shortTag: "E1", isPlayer: false, skin: s2, weaponId: "ar", spawnPos: sp2 }),
+      new Fighter({ id: 5, team: 1, name: "ENEMY-2", shortTag: "E2", isPlayer: false, skin: s2, weaponId: "sniper", spawnPos: sp2.clone().add(new THREE.Vector3(0, 0, -5)) }),
+      new Fighter({ id: 6, team: 1, name: "ENEMY-3", shortTag: "E3", isPlayer: false, skin: s2, weaponId: "shotgun", spawnPos: sp2.clone().add(new THREE.Vector3(0, 0, 5)) }),
+      new Fighter({ id: 7, team: 1, name: "ENEMY-4", shortTag: "E4", isPlayer: false, skin: s2, weaponId: "smg", spawnPos: sp2.clone().add(new THREE.Vector3(1.5, 0, 2.5)) })
+    );
+  } else if (config.size === "3v3") {
     matchTimer = 90;
     hudModeTag.textContent = `${ruleLabel} 3v3`;
     fighters.push(
       new Fighter({ id: 0, team: 0, name: "YOU", shortTag: "YOU", isPlayer: true, skin: s1, weaponId: config.p1Weapon, spawnPos: sp1 }),
-      new Fighter({ id: 1, team: 0, name: "ALLY-1", shortTag: "A1", isPlayer: false, skin: s1, weaponId: "shotgun", spawnPos: sp1.clone().add(new THREE.Vector3(0, 0, -7)) }),
-      new Fighter({ id: 2, team: 0, name: "ALLY-2", shortTag: "A2", isPlayer: false, skin: s1, weaponId: "smg", spawnPos: sp1.clone().add(new THREE.Vector3(0, 0, 7)) }),
+      new Fighter({ id: 1, team: 0, name: "ALLY-1", shortTag: "A1", isPlayer: false, skin: s1, weaponId: "shotgun", spawnPos: sp1.clone().add(new THREE.Vector3(0, 0, -5)) }),
+      new Fighter({ id: 2, team: 0, name: "ALLY-2", shortTag: "A2", isPlayer: false, skin: s1, weaponId: "smg", spawnPos: sp1.clone().add(new THREE.Vector3(0, 0, 5)) }),
       new Fighter({ id: 3, team: 1, name: "ENEMY-1", shortTag: "E1", isPlayer: false, skin: s2, weaponId: "ar", spawnPos: sp2 }),
-      new Fighter({ id: 4, team: 1, name: "ENEMY-2", shortTag: "E2", isPlayer: false, skin: s2, weaponId: "sniper", spawnPos: sp2.clone().add(new THREE.Vector3(0, 0, -7)) }),
-      new Fighter({ id: 5, team: 1, name: "ENEMY-3", shortTag: "E3", isPlayer: false, skin: s2, weaponId: "shotgun", spawnPos: sp2.clone().add(new THREE.Vector3(0, 0, 7)) })
+      new Fighter({ id: 4, team: 1, name: "ENEMY-2", shortTag: "E2", isPlayer: false, skin: s2, weaponId: "sniper", spawnPos: sp2.clone().add(new THREE.Vector3(0, 0, -5)) }),
+      new Fighter({ id: 5, team: 1, name: "ENEMY-3", shortTag: "E3", isPlayer: false, skin: s2, weaponId: "shotgun", spawnPos: sp2.clone().add(new THREE.Vector3(0, 0, 5)) })
     );
   } else {
     matchTimer = 60;
@@ -2136,6 +2238,7 @@ function startMatch() {
       new Fighter({ id: 1, team: 1, name: "RIVAL", shortTag: "CPU", isPlayer: false, skin: s2, weaponId: "ar", spawnPos: sp2 })
     );
   }
+  window.soundFX?.startBgm();
 
   paintInkWorld(sp1.x, sp1.z, 7.5, 0, s1.ink);
   paintInkWorld(sp2.x, sp2.z, 7.5, 1, s2.ink);
@@ -2184,6 +2287,7 @@ function showResult() {
   document.exitPointerLock?.();
   crosshair.classList.add("hidden");
   lockHint.classList.add("hidden");
+  window.soundFX?.stopBgm();
   window.soundFX?.win();
 
   const s1 = AXOLOTL_SKINS[config.p1Skin];
@@ -2204,6 +2308,25 @@ function showResult() {
     label1 = `${v1.toFixed(1)}%`;
     label2 = `${v2.toFixed(1)}%`;
     win0 = v1 >= v2;
+  }
+
+  // ポイント獲得＆MVP表彰（nurichaスタイル！）
+  const p1 = fighters[0];
+  const earned = Math.round((p1 ? p1.painted * 0.4 + p1.kills * 25 : 0) + (win0 ? 120 : 40));
+  saveData.points += earned;
+  persistSave();
+  const titlePtEl = document.getElementById("titlePoints");
+  if (titlePtEl) titlePtEl.textContent = saveData.points;
+
+  const topPainter = [...fighters].sort((a, b) => b.painted - a.painted)[0];
+  const topKiller = [...fighters].sort((a, b) => b.kills - a.kills)[0];
+  const mvpEl = document.getElementById("resultMvp");
+  if (mvpEl) {
+    mvpEl.innerHTML = `
+      <div>🎨 いちばんぬった人：<b>${topPainter?.name || "-"}</b> (${topPainter?.painted || 0}p)</div>
+      <div>💥 いちばんたおした人：<b>${topKiller?.name || "-"}</b> (${topKiller?.kills || 0}キル)</div>
+      <div>🪙 獲得ポイント：<b>+${earned} pt</b>（合計 ${saveData.points} pt）</div>
+    `;
   }
 
   const tot = Math.max(0.1, v1 + v2);
@@ -2238,6 +2361,12 @@ function updateHud() {
     .map((f) => `<div class="roster-chip ${f.alive ? "" : "dead"}" style="background:${f.skin.ink}">${f.shortTag}</div>`).join("");
 
   hudP1Name.textContent = `${p1.name} (${p1.weapon.name})`;
+  if (p1.awakeTimer > 0) {
+    hudAwakeBadge.textContent = `⚡ 覚醒Lv.${p1.awakeLevel} (${Math.ceil(p1.awakeTimer)}s)`;
+    hudAwakeBadge.classList.remove("hidden");
+  } else {
+    hudAwakeBadge.classList.add("hidden");
+  }
   hudP1Ammo.textContent = p1.reloading ? "RELOAD" : `${p1.ammo} / ${p1.weapon.magSize}`;
   hudP1Hp.style.width = `${(p1.hp / p1.maxHp) * 100}%`;
   hudP1HpText.textContent = p1.alive ? `${Math.ceil(p1.hp)}` : `復帰 ${p1.respawnTimer.toFixed(1)}s`;
@@ -2313,6 +2442,11 @@ let rightMouseDown = false;
 window.addEventListener("keydown", (e) => {
   if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) e.preventDefault();
   if (e.code === "Escape" && (state === "playing" || state === "paused")) { togglePause(); return; }
+  if (e.code === "KeyM") {
+    const muted = window.soundFX?.toggleMute();
+    document.getElementById("btnMute").textContent = muted ? "🔇" : "🔊";
+    if (!muted && state === "playing") window.soundFX?.startBgm();
+  }
   if (state === "playing" && fighters[0]) {
     if (e.code === "Digit1") fighters[0].switchWeapon("ar");
     else if (e.code === "Digit2") fighters[0].switchWeapon("shotgun");
@@ -2458,6 +2592,7 @@ function setupUI() {
 
   const backTitle = () => {
     state = "title";
+    window.soundFX?.stopBgm();
     document.exitPointerLock?.();
     hud.classList.add("hidden");
     killFeed.classList.add("hidden");
@@ -2482,7 +2617,79 @@ function setupUI() {
   document.getElementById("btnMute").addEventListener("click", () => {
     const muted = window.soundFX?.toggleMute();
     document.getElementById("btnMute").textContent = muted ? "🔇" : "🔊";
+    if (!muted && state === "playing") window.soundFX?.startBgm();
   });
+
+  // 🛒 ショップ＆強化装備UI（最大5枠・最初の2枠は効果1.5倍！）
+  const shopOverlay = document.getElementById("shopOverlay");
+  const titlePoints = document.getElementById("titlePoints");
+  const shopPoints = document.getElementById("shopPoints");
+  const equippedSlots = document.getElementById("equippedSlots");
+  const shopGrid = document.getElementById("shopGrid");
+
+  function renderShop() {
+    titlePoints.textContent = saveData.points;
+    shopPoints.textContent = `${saveData.points} pt`;
+    equippedSlots.innerHTML = "";
+    for (let i = 0; i < 5; i++) {
+      const uid = saveData.equipped[i];
+      const item = UPGRADE_CATALOG.find((u) => u.id === uid);
+      const el = document.createElement("div");
+      el.className = "eq-slot" + (i < 2 ? " boost" : "");
+      el.innerHTML = `<div>${i < 2 ? "★1.5倍 枠" + (i + 1) : "枠" + (i + 1)}</div><div>${item ? item.name : "空き"}</div>`;
+      if (item) {
+        el.title = "クリックで外す";
+        el.addEventListener("click", () => {
+          saveData.equipped.splice(i, 1);
+          persistSave();
+          window.soundFX?.uiClick();
+          renderShop();
+        });
+      }
+      equippedSlots.appendChild(el);
+    }
+
+    shopGrid.innerHTML = "";
+    UPGRADE_CATALOG.forEach((u) => {
+      const owned = saveData.owned[u.id] || 0;
+      const card = document.createElement("div");
+      card.className = "shop-item";
+      card.innerHTML = `
+        <div>
+          <div class="shop-item-title">${u.name} ${owned > 0 ? `(所持${owned})` : ""}</div>
+          <div class="shop-item-desc">${u.desc}</div>
+        </div>
+        <button class="mini-btn">${owned > 0 ? "装備 / 購入(" + u.price + ")" : "購入 " + u.price + "pt"}</button>
+      `;
+      card.querySelector("button").addEventListener("click", () => {
+        if (owned > 0 && saveData.equipped.length < 5 && !saveData.equipped.includes(u.id)) {
+          saveData.equipped.push(u.id);
+          persistSave();
+          window.soundFX?.reloadDone();
+          renderShop();
+        } else if (saveData.points >= u.price) {
+          saveData.points -= u.price;
+          saveData.owned[u.id] = owned + 1;
+          if (saveData.equipped.length < 5) saveData.equipped.push(u.id);
+          persistSave();
+          window.soundFX?.reloadDone();
+          renderShop();
+        } else {
+          window.soundFX?.uiClick();
+        }
+      });
+      shopGrid.appendChild(card);
+    });
+  }
+
+  document.getElementById("btnOpenShop").addEventListener("click", () => {
+    renderShop();
+    shopOverlay.classList.remove("hidden");
+  });
+  document.getElementById("btnCloseShop").addEventListener("click", () => {
+    shopOverlay.classList.add("hidden");
+  });
+  renderShop();
 
   // タイトル画面のすべてのボタンに効果音を付与
   document.querySelectorAll("#titleOverlay button").forEach((btn) => {
