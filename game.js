@@ -9,7 +9,7 @@ const GRID_RES = 64;
 const TOWER_GOAL_X = 36;
 const AXO_LEN = 2.2; // ウーパールーパー1体分の長さ（射程基準）
 const BASE_HP = 100;
-const CURRENT_VERSION = "3d8";
+const CURRENT_VERSION = "3d9";
 
 // ===== ステージ情報 =====
 const STAGE_META = {
@@ -358,6 +358,7 @@ const animatedWaters = [];
 const swimmingFish = [];
 const waterRipples = [];
 const spectators = [];
+const movableFloats = [];
 let stageColliders = [];
 let stageBoxes = [];
 let jumpPads = [];
@@ -714,25 +715,33 @@ function addSteppedPlatform(x, z, w, h, d, color, trimColor = 0xffffff) {
   return main;
 }
 
-function addDuckFloat(x, z, color = 0xffe047) {
+function addDuckFloat(x, z, color = 0xffe047, withDuck = true) {
   const g = new THREE.Group();
   g.position.set(x, 0, z);
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(2.4, 0.75, 10, 22), new THREE.MeshStandardMaterial({ color, roughness: 0.3 }));
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(2.3, 0.72, 10, 22), new THREE.MeshStandardMaterial({ color, roughness: 0.28 }));
   ring.rotation.x = Math.PI / 2;
-  ring.position.y = 0.75;
+  ring.position.y = 0.72;
   ring.castShadow = true;
   g.add(ring);
-  // 可愛いアヒルの頭とくちばし！
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.95, 14, 12), new THREE.MeshStandardMaterial({ color, roughness: 0.3 }));
-  head.position.set(0, 2.2, 2.1);
-  g.add(head);
-  const beak = new THREE.Mesh(new THREE.ConeGeometry(0.42, 0.9, 8), new THREE.MeshStandardMaterial({ color: 0xff7b1a }));
-  beak.rotation.x = Math.PI / 2;
-  beak.position.set(0, 2.05, 3.05);
-  g.add(beak);
+  if (withDuck) {
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.92, 14, 12), new THREE.MeshStandardMaterial({ color, roughness: 0.28 }));
+    head.position.set(0, 2.15, 2.0);
+    g.add(head);
+    const beak = new THREE.Mesh(new THREE.ConeGeometry(0.4, 0.85, 8), new THREE.MeshStandardMaterial({ color: 0xff7b1a }));
+    beak.rotation.x = Math.PI / 2;
+    beak.position.set(0, 2.0, 2.95);
+    g.add(beak);
+  }
   stageGroup.add(g);
   stageColliders.push(ring);
-  stageBoxes.push({ box: new THREE.Box3().setFromObject(ring), topY: 1.55 });
+  movableFloats.push({
+    mesh: g,
+    pos: new THREE.Vector3(x, 0, z),
+    vel: new THREE.Vector3(),
+    radius: 2.85,
+    bobPhase: Math.random() * Math.PI * 2,
+    rotSpeed: (Math.random() - 0.5) * 0.6,
+  });
 }
 
 function addBeachBall(x, z, r = 1.8) {
@@ -952,6 +961,7 @@ function clearStageObjects() {
   animatedWaters.length = 0;
   swimmingFish.length = 0;
   spectators.length = 0;
+  movableFloats.length = 0;
   stageColliders = [floorMesh];
   stageBoxes = [];
   jumpPads = [];
@@ -1072,9 +1082,11 @@ function buildStage() {
     // 盛り上がっている丘（左右の砂山マウンド）
     addHillMound(-26, -24, 7.5, 2.8, 0xffe5b4);
     addHillMound(26, 24, 7.5, 2.8, 0xffe5b4);
-    // 可愛いアヒルちゃん浮き輪＆ビーチボール！
-    addDuckFloat(-18, -15, 0xffe047);
-    addDuckFloat(18, 15, 0xff85b8);
+    // 動かせる可愛いアヒルちゃん浮き輪＆カラフル浮き輪＆ビーチボール！
+    addDuckFloat(-18, -15, 0xffe047, true);
+    addDuckFloat(18, 15, 0xff85b8, true);
+    addDuckFloat(-24, 12, 0x4ff27c, false);
+    addDuckFloat(24, -12, 0x4cc9f0, false);
     addBeachBall(-20, 18, 2.2);
     addBeachBall(20, -18, 2.2);
     addJumpPad(-32, 26, -6, 16);
@@ -2504,6 +2516,98 @@ function animate(now) {
   // 観戦ウーパーたちがぴょんぴょん応援！
   for (const sp of spectators) {
     sp.mesh.position.y = sp.baseY + Math.abs(Math.sin(elapsed * 4.5 + sp.phase)) * 0.55;
+  }
+
+  // 動かせる浮き輪の物理更新（押して動かせる・弾で飛ぶ・水流でぷかぷか流れる！）
+  for (let i = 0; i < movableFloats.length; i++) {
+    const fl = movableFloats[i];
+    const wi = getWaterInfoAt(fl.pos.x, fl.pos.z);
+
+    // 流れるプールの水流でぷかぷか移動
+    if (wi.inWater && config.stageId === "lazy_pool") {
+      const r = Math.hypot(fl.pos.x, fl.pos.z);
+      if (r > 1) {
+        fl.vel.x += (-fl.pos.z / r) * 3.8 * dt;
+        fl.vel.z += (fl.pos.x / r) * 3.8 * dt;
+      }
+    }
+
+    // ファイターの体当たりで押せる！
+    for (const f of fighters) {
+      if (!f.alive || f.pos.y > 1.8) continue;
+      const dx = fl.pos.x - f.pos.x;
+      const dz = fl.pos.z - f.pos.z;
+      const d = Math.hypot(dx, dz);
+      const minD = fl.radius + 0.95;
+      if (d < minD && d > 0.01) {
+        const nx = dx / d, nz = dz / d;
+        const push = (minD - d);
+        fl.pos.x += nx * push * 0.85;
+        fl.pos.z += nz * push * 0.85;
+        fl.vel.x += nx * 12.5 + f.vel.x * 0.45;
+        fl.vel.z += nz * 12.5 + f.vel.z * 0.45;
+        fl.rotSpeed = (Math.random() - 0.5) * 2.5;
+      }
+    }
+
+    // 弾が当たったらポヨンと動く！
+    for (const b of bullets3D) {
+      if (b.pos.y < 2.2 && Math.hypot(b.pos.x - fl.pos.x, b.pos.z - fl.pos.z) < fl.radius) {
+        fl.vel.x += b.vel.x * 0.12;
+        fl.vel.z += b.vel.z * 0.12;
+      }
+    }
+
+    // 扇風機の風＆巨大お寿司でも吹っ飛ぶ！
+    for (const fn of fans3D) {
+      if (fn.warmup > 0) continue;
+      const toF = fl.pos.clone().sub(fn.pos);
+      const proj = toF.x * fn.dir.x + toF.z * fn.dir.z;
+      if (proj > 0 && proj < 26 && Math.hypot(toF.x - fn.dir.x * proj, toF.z - fn.dir.z * proj) < 6.0) {
+        fl.vel.x += fn.dir.x * 26 * dt;
+        fl.vel.z += fn.dir.z * 26 * dt;
+      }
+    }
+    for (const su of sushis3D) {
+      if (Math.hypot(su.pos.x - fl.pos.x, su.pos.z - fl.pos.z) < fl.radius + 2.2) {
+        fl.vel.x += su.dir.x * 18;
+        fl.vel.z += su.dir.z * 18;
+      }
+    }
+
+    // 浮き輪同士のバウンド
+    for (let j = i + 1; j < movableFloats.length; j++) {
+      const other = movableFloats[j];
+      const dx = other.pos.x - fl.pos.x;
+      const dz = other.pos.z - fl.pos.z;
+      const d = Math.hypot(dx, dz);
+      const minD = fl.radius + other.radius;
+      if (d < minD && d > 0.01) {
+        const nx = dx / d, nz = dz / d;
+        const overlap = (minD - d) * 0.5;
+        fl.pos.x -= nx * overlap; fl.pos.z -= nz * overlap;
+        other.pos.x += nx * overlap; other.pos.z += nz * overlap;
+        fl.vel.x -= nx * 4; fl.vel.z -= nz * 4;
+        other.vel.x += nx * 4; other.vel.z += nz * 4;
+      }
+    }
+
+    fl.pos.x += fl.vel.x * dt;
+    fl.pos.z += fl.vel.z * dt;
+    const damp = Math.pow(0.18, dt);
+    fl.vel.x *= damp;
+    fl.vel.z *= damp;
+
+    // アリーナ壁でポヨンと反射
+    const lim = HALF_ARENA - fl.radius - 0.8;
+    if (fl.pos.x < -lim) { fl.pos.x = -lim; fl.vel.x = Math.abs(fl.vel.x) * 0.65; }
+    if (fl.pos.x > lim) { fl.pos.x = lim; fl.vel.x = -Math.abs(fl.vel.x) * 0.65; }
+    if (fl.pos.z < -lim) { fl.pos.z = -lim; fl.vel.z = Math.abs(fl.vel.z) * 0.65; }
+    if (fl.pos.z > lim) { fl.pos.z = lim; fl.vel.z = -Math.abs(fl.vel.z) * 0.65; }
+
+    const bobY = (wi.inWater ? 0.15 : 0) + Math.sin(elapsed * 3.2 + fl.bobPhase) * 0.12;
+    fl.mesh.position.set(fl.pos.x, bobY, fl.pos.z);
+    fl.mesh.rotation.y += fl.rotSpeed * dt;
   }
 
   for (const ab of ambientBubbles) {
