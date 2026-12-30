@@ -9,7 +9,7 @@ const GRID_RES = 64;
 const TOWER_GOAL_X = 36;
 const AXO_LEN = 2.2; // ウーパールーパー1体分の長さ（射程基準）
 const BASE_HP = 100;
-const CURRENT_VERSION = "3d9";
+const CURRENT_VERSION = "3d10";
 
 // ===== ステージ情報 =====
 const STAGE_META = {
@@ -1076,21 +1076,22 @@ function buildStage() {
       stageGroup.add(rim);
     });
 
-    // 階段付き段差高台（南北の広いリゾート島）
-    addSteppedPlatform(0, -16, 13, 2.2, 8, 0xf7d794, 0xff85a2);
-    addSteppedPlatform(0, 16, 13, 2.2, 8, 0xf7d794, 0x70d6ff);
-    // 盛り上がっている丘（左右の砂山マウンド）
-    addHillMound(-26, -24, 7.5, 2.8, 0xffe5b4);
-    addHillMound(26, 24, 7.5, 2.8, 0xffe5b4);
-    // 動かせる可愛いアヒルちゃん浮き輪＆カラフル浮き輪＆ビーチボール！
-    addDuckFloat(-18, -15, 0xffe047, true);
-    addDuckFloat(18, 15, 0xff85b8, true);
-    addDuckFloat(-24, 12, 0x4ff27c, false);
-    addDuckFloat(24, -12, 0x4cc9f0, false);
-    addBeachBall(-20, 18, 2.2);
-    addBeachBall(20, -18, 2.2);
-    addJumpPad(-32, 26, -6, 16);
-    addJumpPad(32, -26, 6, -16);
+    // プール中央の陸地（半径15以内）：ガチヤグラを邪魔しないコンパクト段差高台
+    addSteppedPlatform(0, -9.5, 8.5, 1.8, 4.5, 0xf7d794, 0xff85a2);
+    addSteppedPlatform(0, 9.5, 8.5, 1.8, 4.5, 0xf7d794, 0x70d6ff);
+    // 流れるプールの上（半径15.5〜38.0）には動かせる浮き輪だけを配置！
+    addDuckFloat(-20, -16, 0xffe047, true);
+    addDuckFloat(20, 16, 0xff85b8, true);
+    addDuckFloat(-25, 14, 0x4ff27c, false);
+    addDuckFloat(25, -14, 0x4cc9f0, false);
+    addDuckFloat(0, 26, 0xff9f1c, false);
+    // 丘・ビーチボール・ジャンプパッドはプールの外側（プールサイドコーナー）へ配置
+    addHillMound(-40, -40, 6.5, 2.4, 0xffe5b4);
+    addHillMound(40, 40, 6.5, 2.4, 0xffe5b4);
+    addBeachBall(-41, 38, 2.2);
+    addBeachBall(41, -38, 2.2);
+    addJumpPad(-42, 26, -10, 10);
+    addJumpPad(42, -26, 10, -10);
   } else if (config.stageId === "amazon_river") {
     buildArenaPerimeter(0x28422b, 0x74c69d);
     buildAmazonSurroundings();
@@ -1314,6 +1315,35 @@ function loadBlenderStageFile(file) {
 // ===== ファイター =====
 const raycaster = new THREE.Raycaster();
 const DOWN_VEC = new THREE.Vector3(0, -1, 0);
+const UP_VEC = new THREE.Vector3(0, 1, 0);
+
+// ===== 3D 弾丸メッシュ（尖った弾頭＋真鍮ボディ＋チームカラー光跡！） =====
+function createBulletMesh(weaponId, teamColorHex) {
+  const g = new THREE.Group();
+  const isSniper = weaponId === "sniper";
+  const isShotgun = weaponId === "shotgun";
+  const r = isSniper ? 0.11 : isShotgun ? 0.08 : 0.095;
+  const bodyLen = isSniper ? 0.72 : isShotgun ? 0.28 : 0.42;
+
+  const brassMat = new THREE.MeshStandardMaterial({ color: 0xf5c84c, metalness: 0.75, roughness: 0.25 });
+  const tipMat = new THREE.MeshStandardMaterial({ color: 0xd97a2b, metalness: 0.8, roughness: 0.2 });
+  const glowMat = new THREE.MeshBasicMaterial({ color: teamColorHex, transparent: true, opacity: 0.8 });
+
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(r, r, bodyLen, 8), brassMat);
+  g.add(body);
+
+  const tip = new THREE.Mesh(new THREE.ConeGeometry(r, bodyLen * 0.65, 8), tipMat);
+  tip.position.y = bodyLen * 0.5 + bodyLen * 0.325;
+  g.add(tip);
+
+  // チームカラーの弾道光トレイル
+  const trailLen = isSniper ? 1.8 : 0.75;
+  const trail = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.65, 0.01, trailLen, 6), glowMat);
+  trail.position.y = -(bodyLen * 0.5 + trailLen * 0.5);
+  g.add(trail);
+
+  return g;
+}
 
 class Fighter {
   constructor({ id, team, name, shortTag, isPlayer, skin, weaponId, spawnPos }) {
@@ -1520,11 +1550,9 @@ class Fighter {
       dir.z += (Math.random() - 0.5) * w.spread * 2;
       dir.normalize();
 
-      const mesh = new THREE.Mesh(
-        new THREE.SphereGeometry(w.id === "sniper" ? 0.24 : 0.19, 8, 8),
-        new THREE.MeshBasicMaterial({ color: this.skin.inkHex })
-      );
+      const mesh = createBulletMesh(w.id, this.skin.inkHex);
       mesh.position.copy(origin);
+      mesh.quaternion.setFromUnitVectors(UP_VEC, dir);
       scene.add(mesh);
 
       bullets3D.push({
@@ -2736,6 +2764,9 @@ function animate(now) {
       if (!hit) {
         b.pos.add(step);
         b.mesh.position.copy(b.pos);
+        if (stepLen > 0.001) {
+          b.mesh.quaternion.setFromUnitVectors(UP_VEC, step.clone().normalize());
+        }
         for (const f of fighters) {
           if (!f.alive || f.team === b.team) continue;
           const center = f.pos.clone().add(new THREE.Vector3(0, 1.1, 0));
