@@ -9,7 +9,7 @@ const GRID_RES = 64;
 const TOWER_GOAL_X = 36;
 const AXO_LEN = 2.2; // ウーパールーパー1体分の長さ（射程基準）
 const BASE_HP = 100;
-const CURRENT_VERSION = "3d7";
+const CURRENT_VERSION = "3d8";
 
 // ===== ステージ情報 =====
 const STAGE_META = {
@@ -1817,17 +1817,18 @@ class Fighter {
     const meta = STAGE_META[config.stageId] || STAGE_META.lazy_pool;
     if (wantJump && !sniperImmobilized) {
       if (inPoolWater) {
-        // 水中ではSpaceでグッと浮上してプールサイドへ上がれる！
-        this.vel.y = 9.8;
+        // 水中では緩やかに浮上（飛びすぎ防止！）
+        this.vel.y = Math.min(this.vel.y + 26 * dt, 6.8);
         this.onGround = false;
       } else if (this.onGround) {
-        this.vel.y = config.stageId === "underwater" ? 12.0 : 11.2;
+        this.vel.y = config.stageId === "underwater" ? 10.5 : 10.2;
         this.onGround = false;
         if (this.isPlayer) window.soundFX?.jump();
       }
     }
 
     this.vel.y -= (inPoolWater ? 11.0 : meta.gravity) * dt;
+    this.vel.y = Math.max(-24, Math.min(14, this.vel.y));
 
     const prevX = this.pos.x;
     const prevZ = this.pos.z;
@@ -1837,6 +1838,7 @@ class Fighter {
 
     this.pos.x = Math.max(-HALF_ARENA + 1.2, Math.min(HALF_ARENA - 1.2, this.pos.x));
     this.pos.z = Math.max(-HALF_ARENA + 1.2, Math.min(HALF_ARENA - 1.2, this.pos.z));
+    this.pos.y = Math.min(11.0, this.pos.y);
 
     for (const sb of stageBoxes) {
       if (this.pos.y + 0.7 < sb.topY) {
@@ -1848,13 +1850,14 @@ class Fighter {
       }
     }
 
-    // 盛り上がり丘・階段段差・水底（プール/川の中に入れる！）を判定
-    raycaster.set(new THREE.Vector3(this.pos.x, this.pos.y + 1.8, this.pos.z), DOWN_VEC);
-    raycaster.far = 3.8;
+    // 盛り上がり丘・階段段差・水底を判定（現在の足元から最大+1.1mの段差のみ登れる＝柱へのワープ防止！）
+    raycaster.set(new THREE.Vector3(this.pos.x, this.pos.y + 1.15, this.pos.z), DOWN_VEC);
+    raycaster.far = 3.2;
     const hits = raycaster.intersectObjects(stageColliders, false);
     const waterBaseY = waterInfo.inWater ? waterInfo.bottomY : 0;
-    if (hits.length > 0 && hits[0].object !== floorMesh && this.vel.y <= 0) {
-      const groundY = hits[0].point.y;
+    const validHit = hits.find((h) => h.object !== floorMesh && h.point.y <= this.pos.y + 1.1);
+    if (validHit && this.vel.y <= 0) {
+      const groundY = validHit.point.y;
       if (this.pos.y <= groundY + 0.35) {
         this.pos.y = groundY;
         this.vel.y = 0;
@@ -1869,11 +1872,15 @@ class Fighter {
     if (this.jumpPadCd <= 0) {
       for (const jp of jumpPads) {
         if (Math.hypot(this.pos.x - jp.x, this.pos.z - jp.z) < 2.2 && this.pos.y < 0.8) {
-          this.vel.y = 19.5;
-          this.vel.x = (jp.tx - this.pos.x) * 0.8;
-          this.vel.z = (jp.tz - this.pos.z) * 0.8;
+          this.vel.y = 12.8;
+          const jdx = jp.tx - this.pos.x;
+          const jdz = jp.tz - this.pos.z;
+          const jlen = Math.max(1, Math.hypot(jdx, jdz));
+          const jSpd = Math.min(14, jlen * 0.65);
+          this.vel.x = (jdx / jlen) * jSpd;
+          this.vel.z = (jdz / jlen) * jSpd;
           this.onGround = false;
-          this.jumpPadCd = 1.6;
+          this.jumpPadCd = 2.0;
           if (this.isPlayer) window.soundFX?.jumpPad();
         }
       }
@@ -1939,7 +1946,7 @@ function computeAI3D(me, dt) {
     if (towerState.riderTeam !== me.team && dTower < 48) {
       const toT = towerPos.clone().sub(me.pos);
       const dirT = new THREE.Vector3(toT.x, 0, toT.z).normalize();
-      const jump = dTower < 3.8 && dTower > 1.6 && me.pos.y < 0.7;
+      const jump = me.onGround && dTower < 3.6 && dTower > 1.7 && me.pos.y < 0.6;
       const aimTarget = nearest && bestD < engageRange ? nearest.pos : towerPos;
       const aimD = aimTarget.clone().sub(me.pos).normalize();
       return {
@@ -2713,9 +2720,9 @@ function animate(now) {
           if (proj > 0 && proj < 26) {
             const perp = Math.hypot(toF.x - fn.dir.x * proj, toF.z - fn.dir.z * proj);
             if (perp < 5.2) {
-              f.pos.x += fn.dir.x * 22 * dt;
-              f.pos.z += fn.dir.z * 22 * dt;
-              f.vel.y = Math.max(f.vel.y, 2.5);
+              f.pos.x = Math.max(-HALF_ARENA + 1.4, Math.min(HALF_ARENA - 1.4, f.pos.x + fn.dir.x * 16 * dt));
+              f.pos.z = Math.max(-HALF_ARENA + 1.4, Math.min(HALF_ARENA - 1.4, f.pos.z + fn.dir.z * 16 * dt));
+              if (f.onGround) f.vel.y = Math.max(f.vel.y, 2.0);
             }
           }
         }
