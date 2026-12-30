@@ -1,8 +1,9 @@
-// Web Audio API を使った本格銃撃戦＋スプラッシュ効果音シンセサイザー
+// Web Audio API を使った本格銃撃戦＋スプラトゥーン風効果音シンセサイザー
 class SoundFX {
   constructor() {
     this.ctx = null;
     this.muted = false;
+    this.lastSplatTime = 0;
   }
 
   ensureContext() {
@@ -23,7 +24,7 @@ class SoundFX {
     return this.muted;
   }
 
-  playTone({ freqStart, freqEnd, duration, type = "sine", gain = 0.14, delay = 0 }) {
+  playTone({ freqStart, freqEnd, duration, type = "sine", gain = 0.2, delay = 0 }) {
     const ctx = this.ensureContext();
     if (!ctx) return;
 
@@ -46,7 +47,7 @@ class SoundFX {
     osc.stop(now + duration + 0.02);
   }
 
-  playNoise({ duration = 0.1, gain = 0.14, filterFreq = 1000, filterType = "bandpass", delay = 0 }) {
+  playNoise({ duration = 0.1, gain = 0.18, filterFreq = 1000, filterType = "bandpass", delay = 0 }) {
     const ctx = this.ensureContext();
     if (!ctx) return;
 
@@ -54,9 +55,7 @@ class SoundFX {
     const bufferSize = Math.max(1, Math.floor(ctx.sampleRate * duration));
     const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
     const data = buffer.getChannelData(0);
-    for (let i = 0; i < bufferSize; i++) {
-      data[i] = Math.random() * 2 - 1;
-    }
+    for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
 
     const src = ctx.createBufferSource();
     src.buffer = buffer;
@@ -76,87 +75,118 @@ class SoundFX {
     src.start(now);
   }
 
+  uiClick() {
+    this.playTone({ freqStart: 560, freqEnd: 880, duration: 0.065, type: "sine", gain: 0.18 });
+  }
+
+  jump() {
+    this.playTone({ freqStart: 260, freqEnd: 620, duration: 0.13, type: "sine", gain: 0.18 });
+  }
+
+  inkSplat() {
+    const now = performance.now();
+    if (now - this.lastSplatTime < 75) return;
+    this.lastSplatTime = now;
+    this.playTone({ freqStart: 420 + Math.random() * 140, freqEnd: 180, duration: 0.06, type: "sine", gain: 0.1 });
+    this.playNoise({ duration: 0.045, gain: 0.09, filterFreq: 1600 });
+  }
+
+  chargeTick(ratio) {
+    const f = 320 + ratio * 680;
+    this.playTone({ freqStart: f, freqEnd: f + 80, duration: 0.05, type: "triangle", gain: 0.1 });
+  }
+
+  chargeReady() {
+    this.playTone({ freqStart: 880, freqEnd: 1320, duration: 0.1, type: "triangle", gain: 0.22 });
+    this.playTone({ freqStart: 1320, freqEnd: 1760, duration: 0.12, type: "sine", gain: 0.18, delay: 0.06 });
+  }
+
   shoot(weaponId) {
     if (weaponId === "shotgun") {
-      this.playNoise({ duration: 0.18, gain: 0.24, filterFreq: 520, filterType: "lowpass" });
-      this.playTone({ freqStart: 190, freqEnd: 55, duration: 0.16, type: "sawtooth", gain: 0.16 });
-      this.playTone({ freqStart: 420, freqEnd: 260, duration: 0.07, type: "triangle", gain: 0.08, delay: 0.1 });
+      this.playNoise({ duration: 0.2, gain: 0.3, filterFreq: 560, filterType: "lowpass" });
+      this.playTone({ freqStart: 210, freqEnd: 58, duration: 0.18, type: "sawtooth", gain: 0.22 });
+      this.playTone({ freqStart: 440, freqEnd: 240, duration: 0.08, type: "triangle", gain: 0.12, delay: 0.09 });
     } else if (weaponId === "sniper") {
-      this.playNoise({ duration: 0.22, gain: 0.22, filterFreq: 1800, filterType: "bandpass" });
-      this.playTone({ freqStart: 920, freqEnd: 110, duration: 0.2, type: "sawtooth", gain: 0.18 });
+      this.playNoise({ duration: 0.24, gain: 0.28, filterFreq: 1900, filterType: "bandpass" });
+      this.playTone({ freqStart: 1020, freqEnd: 115, duration: 0.22, type: "sawtooth", gain: 0.24 });
     } else if (weaponId === "smg") {
-      this.playNoise({ duration: 0.055, gain: 0.12, filterFreq: 1700 });
-      this.playTone({ freqStart: 440, freqEnd: 210, duration: 0.05, type: "square", gain: 0.07 });
+      this.playNoise({ duration: 0.06, gain: 0.16, filterFreq: 1800 });
+      this.playTone({ freqStart: 500, freqEnd: 230, duration: 0.055, type: "square", gain: 0.11 });
     } else {
-      // AR-AXO
-      this.playNoise({ duration: 0.08, gain: 0.16, filterFreq: 1300 });
-      this.playTone({ freqStart: 320, freqEnd: 120, duration: 0.075, type: "sawtooth", gain: 0.1 });
+      // 銃 (AR)
+      this.playNoise({ duration: 0.085, gain: 0.2, filterFreq: 1350 });
+      this.playTone({ freqStart: 360, freqEnd: 140, duration: 0.08, type: "sawtooth", gain: 0.14 });
     }
   }
 
   reloadStart() {
-    this.playTone({ freqStart: 280, freqEnd: 190, duration: 0.07, type: "square", gain: 0.08 });
-    this.playTone({ freqStart: 360, freqEnd: 460, duration: 0.06, type: "triangle", gain: 0.08, delay: 0.08 });
+    this.playTone({ freqStart: 300, freqEnd: 190, duration: 0.08, type: "square", gain: 0.13 });
+    this.playTone({ freqStart: 380, freqEnd: 500, duration: 0.07, type: "triangle", gain: 0.13, delay: 0.08 });
   }
 
   reloadDone() {
-    this.playTone({ freqStart: 520, freqEnd: 780, duration: 0.08, type: "triangle", gain: 0.11 });
-    this.playTone({ freqStart: 880, freqEnd: 1080, duration: 0.07, type: "sine", gain: 0.09, delay: 0.06 });
+    this.playTone({ freqStart: 560, freqEnd: 840, duration: 0.09, type: "triangle", gain: 0.16 });
+    this.playTone({ freqStart: 920, freqEnd: 1160, duration: 0.08, type: "sine", gain: 0.14, delay: 0.06 });
   }
 
   hit(isCrit = false) {
     if (isCrit) {
-      this.playTone({ freqStart: 880, freqEnd: 1320, duration: 0.1, type: "triangle", gain: 0.16 });
+      this.playTone({ freqStart: 920, freqEnd: 1400, duration: 0.12, type: "triangle", gain: 0.22 });
     }
-    this.playTone({ freqStart: 240, freqEnd: 90, duration: 0.09, type: "square", gain: 0.12 });
-    this.playNoise({ duration: 0.07, gain: 0.12, filterFreq: 1100 });
+    this.playTone({ freqStart: 250, freqEnd: 95, duration: 0.1, type: "square", gain: 0.16 });
+    this.playNoise({ duration: 0.08, gain: 0.16, filterFreq: 1150 });
   }
 
-  shieldBreak() {
-    this.playTone({ freqStart: 980, freqEnd: 400, duration: 0.18, type: "sine", gain: 0.16 });
-    this.playTone({ freqStart: 1380, freqEnd: 620, duration: 0.14, type: "triangle", gain: 0.12, delay: 0.03 });
+  hitMarker() {
+    this.playTone({ freqStart: 1520, freqEnd: 1120, duration: 0.05, type: "triangle", gain: 0.18 });
   }
 
   dash(onInk = false) {
-    this.playNoise({ duration: 0.15, gain: 0.14, filterFreq: onInk ? 850 : 1500 });
-    this.playTone({ freqStart: onInk ? 210 : 320, freqEnd: onInk ? 560 : 620, duration: 0.14, type: "sine", gain: 0.12 });
+    this.playNoise({ duration: 0.15, gain: 0.18, filterFreq: onInk ? 850 : 1500 });
+    this.playTone({ freqStart: onInk ? 210 : 320, freqEnd: onInk ? 560 : 620, duration: 0.14, type: "sine", gain: 0.16 });
+  }
+
+  swimDip() {
+    this.playTone({ freqStart: 420, freqEnd: 180, duration: 0.11, type: "sine", gain: 0.18 });
+    this.playNoise({ duration: 0.08, gain: 0.12, filterFreq: 900 });
   }
 
   jumpPad() {
-    this.playTone({ freqStart: 240, freqEnd: 980, duration: 0.24, type: "sine", gain: 0.16 });
-    this.playTone({ freqStart: 360, freqEnd: 1200, duration: 0.2, type: "triangle", gain: 0.1, delay: 0.05 });
+    this.playTone({ freqStart: 260, freqEnd: 1050, duration: 0.26, type: "sine", gain: 0.22 });
+    this.playTone({ freqStart: 380, freqEnd: 1280, duration: 0.22, type: "triangle", gain: 0.14, delay: 0.05 });
   }
 
   bombLaunch() {
-    this.playTone({ freqStart: 210, freqEnd: 480, duration: 0.14, type: "sine", gain: 0.14 });
+    this.playTone({ freqStart: 220, freqEnd: 520, duration: 0.15, type: "sine", gain: 0.2 });
   }
 
   bombExplode() {
-    this.playNoise({ duration: 0.3, gain: 0.26, filterFreq: 420, filterType: "lowpass" });
-    this.playTone({ freqStart: 170, freqEnd: 40, duration: 0.28, type: "sawtooth", gain: 0.18 });
-  }
-
-  pickup() {
-    this.playTone({ freqStart: 523, freqEnd: 659, duration: 0.08, type: "triangle", gain: 0.13 });
-    this.playTone({ freqStart: 659, freqEnd: 1046, duration: 0.12, type: "triangle", gain: 0.14, delay: 0.07 });
-  }
-
-  heal() {
-    this.playTone({ freqStart: 440, freqEnd: 660, duration: 0.1, type: "sine", gain: 0.1 });
-    this.playTone({ freqStart: 660, freqEnd: 880, duration: 0.12, type: "sine", gain: 0.1, delay: 0.08 });
+    this.playNoise({ duration: 0.34, gain: 0.32, filterFreq: 420, filterType: "lowpass" });
+    this.playTone({ freqStart: 180, freqEnd: 42, duration: 0.3, type: "sawtooth", gain: 0.24 });
   }
 
   ko() {
-    this.playNoise({ duration: 0.38, gain: 0.26, filterFreq: 520, filterType: "lowpass" });
-    this.playTone({ freqStart: 360, freqEnd: 65, duration: 0.4, type: "sawtooth", gain: 0.18 });
+    this.playNoise({ duration: 0.4, gain: 0.32, filterFreq: 520, filterType: "lowpass" });
+    this.playTone({ freqStart: 380, freqEnd: 65, duration: 0.42, type: "sawtooth", gain: 0.24 });
   }
 
   countdown(isGo = false) {
     if (isGo) {
-      this.playTone({ freqStart: 784, freqEnd: 1046, duration: 0.22, type: "triangle", gain: 0.18 });
+      this.playTone({ freqStart: 784, freqEnd: 1046, duration: 0.24, type: "triangle", gain: 0.24 });
     } else {
-      this.playTone({ freqStart: 523, freqEnd: 523, duration: 0.12, type: "triangle", gain: 0.14 });
+      this.playTone({ freqStart: 523, freqEnd: 523, duration: 0.13, type: "triangle", gain: 0.18 });
     }
+  }
+
+  urgentBell() {
+    this.playTone({ freqStart: 880, freqEnd: 880, duration: 0.11, type: "square", gain: 0.18 });
+    this.playTone({ freqStart: 1174, freqEnd: 1174, duration: 0.2, type: "square", gain: 0.2, delay: 0.12 });
+  }
+
+  specialBazooka() {
+    this.playTone({ freqStart: 180, freqEnd: 960, duration: 0.28, type: "sawtooth", gain: 0.24 });
+    this.playNoise({ duration: 0.48, gain: 0.32, filterFreq: 680, filterType: "lowpass", delay: 0.08 });
+    this.playTone({ freqStart: 115, freqEnd: 52, duration: 0.5, type: "sawtooth", gain: 0.25, delay: 0.08 });
   }
 
   win() {
@@ -165,31 +195,12 @@ class SoundFX {
       this.playTone({
         freqStart: n,
         freqEnd: n * 1.02,
-        duration: idx === notes.length - 1 ? 0.4 : 0.14,
+        duration: idx === notes.length - 1 ? 0.45 : 0.15,
         type: "triangle",
-        gain: 0.16,
+        gain: 0.22,
         delay: idx * 0.11,
       });
     });
-  }
-
-  specialBazooka() {
-    this.playTone({ freqStart: 180, freqEnd: 920, duration: 0.25, type: "sawtooth", gain: 0.18 });
-    this.playNoise({ duration: 0.45, gain: 0.26, filterFreq: 680, filterType: "lowpass", delay: 0.08 });
-    this.playTone({ freqStart: 110, freqEnd: 55, duration: 0.48, type: "sawtooth", gain: 0.2, delay: 0.08 });
-  }
-
-  swimDip() {
-    this.playTone({ freqStart: 380, freqEnd: 200, duration: 0.09, type: "sine", gain: 0.1 });
-  }
-
-  hitMarker() {
-    this.playTone({ freqStart: 1450, freqEnd: 1100, duration: 0.045, type: "triangle", gain: 0.12 });
-  }
-
-  urgentBell() {
-    this.playTone({ freqStart: 880, freqEnd: 880, duration: 0.1, type: "square", gain: 0.12 });
-    this.playTone({ freqStart: 1174, freqEnd: 1174, duration: 0.18, type: "square", gain: 0.14, delay: 0.12 });
   }
 }
 

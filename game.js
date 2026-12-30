@@ -9,6 +9,7 @@ const GRID_RES = 64;
 const TOWER_GOAL_X = 36;
 const AXO_LEN = 2.2; // ウーパールーパー1体分の長さ（射程基準）
 const BASE_HP = 100;
+const CURRENT_VERSION = "3d6";
 
 // ===== ステージ情報 =====
 const STAGE_META = {
@@ -168,6 +169,7 @@ const stageDesc = document.getElementById("stageDesc");
 const weaponSpec = document.getElementById("weaponSpec");
 const customStageStatus = document.getElementById("customStageStatus");
 const btnClearStage = document.getElementById("btnClearStage");
+const btnUpdateApp = document.getElementById("btnUpdateApp");
 
 // ===== ゲーム設定 =====
 const config = {
@@ -298,16 +300,6 @@ function paintInkWorld(wx, wz, radius, team, colorHexStr, painter = null, wy = 0
     inkCtx.fill();
   }
   inkTexture.needsUpdate = true;
-
-  if (wy > 0.18 && decalGroup.children.length < 200) {
-    const decal = new THREE.Mesh(
-      new THREE.CircleGeometry(radius * 0.7, 10),
-      new THREE.MeshBasicMaterial({ color: colorHexStr, transparent: true, opacity: 0.9, depthWrite: false })
-    );
-    decal.rotation.x = -Math.PI / 2;
-    decal.position.set(wx, wy + 0.05, wz);
-    decalGroup.add(decal);
-  }
 
   const gxC = Math.floor(u * GRID_RES);
   const gzC = Math.floor(v * GRID_RES);
@@ -1518,7 +1510,11 @@ class Fighter {
       aimDir = ai.aimDir;
     }
 
+    const wasSubmerged = this.isSubmerged;
     this.isSubmerged = wantSwim && onOwnInk && !wantFireHeld;
+    if (this.isSubmerged && !wasSubmerged && this.isPlayer) {
+      window.soundFX?.swimDip();
+    }
     const inkRegen = this.isSubmerged ? 46 : onOwnInk ? 12 : 6.5;
     this.ink = Math.min(100, this.ink + inkRegen * dt);
     if (this.isSubmerged && this.hp < this.maxHp) this.hp = Math.min(this.maxHp, this.hp + 28 * dt);
@@ -1542,8 +1538,11 @@ class Fighter {
         const prevFull = this.chargeRatio >= 1;
         this.isCharging = true;
         this.chargeRatio = Math.min(1, this.chargeRatio + dt / this.weapon.chargeTime);
+        if (this.isPlayer && !prevFull && Math.random() < 0.25) {
+          window.soundFX?.chargeTick(this.chargeRatio);
+        }
         if (!prevFull && this.chargeRatio >= 1 && this.isPlayer) {
-          window.soundFX?.reloadDone(); // フルチャージ完了音！
+          window.soundFX?.chargeReady(); // フルチャージ完了音！
         }
         // AIはフルチャージで即発射
         if (!this.isPlayer && this.chargeRatio >= 1) {
@@ -1594,6 +1593,7 @@ class Fighter {
     if (wantJump && this.onGround) {
       this.vel.y = config.stageId === "underwater" ? 12.0 : 11.2;
       this.onGround = false;
+      if (this.isPlayer) window.soundFX?.jump();
     }
 
     this.vel.y -= meta.gravity * dt;
@@ -2177,6 +2177,38 @@ function setupUI() {
     const muted = window.soundFX?.toggleMute();
     document.getElementById("btnMute").textContent = muted ? "🔇" : "🔊";
   });
+
+  // タイトル画面のすべてのボタンに効果音を付与
+  document.querySelectorAll("#titleOverlay button").forEach((btn) => {
+    btn.addEventListener("click", () => window.soundFX?.uiClick());
+  });
+
+  // 更新チェック（新しいバージョンが公開されたときだけ更新ボタンを表示！）
+  let latestAvailableVersion = null;
+  async function checkForAppUpdate() {
+    try {
+      const res = await fetch(`./version.json?t=${Date.now()}`, { cache: "no-store" });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data && data.version && data.version !== CURRENT_VERSION) {
+        latestAvailableVersion = data.version;
+        btnUpdateApp.textContent = `🔄 新しいバージョン (${data.version}) に更新`;
+        btnUpdateApp.classList.remove("hidden");
+      } else {
+        btnUpdateApp.classList.add("hidden");
+      }
+    } catch {
+      // オフライン・ローカル環境では静かにスキップ
+    }
+  }
+  btnUpdateApp.addEventListener("click", () => {
+    const v = encodeURIComponent(latestAvailableVersion || Date.now());
+    window.location.href = `${window.location.pathname}?v=${v}`;
+  });
+  checkForAppUpdate();
+  setInterval(() => {
+    if (state === "title") checkForAppUpdate();
+  }, 30000);
 }
 
 function togglePause() {
@@ -2327,6 +2359,7 @@ function animate(now) {
           const pt = wallHits[0].point;
           paintInkWorld(pt.x, pt.z, b.inkRadius, b.team, b.owner.skin.ink, b.owner, pt.y);
           spawn3DSplash(pt, b.owner.skin.inkHex, 4);
+          if (b.owner.isPlayer) window.soundFX?.inkSplat();
           hit = true;
         }
       }
