@@ -3,22 +3,39 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AXOLOTL GUNFIGHT — スプラトゥーン風・ゆるウーパー本格銃撃戦</title>
+  <title>AXOLOTL GUNFIGHT 3D — スプラトゥーン風 3Dゆるウーパー銃撃戦</title>
   <link rel="stylesheet" href="style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
 </head>
 <body>
   <div id="app">
-    <!-- ゲームキャンバス -->
-    <canvas id="gameCanvas" width="1200" height="700"></canvas>
+    <!-- 3D WebGL コンテナ -->
+    <div id="viewport"></div>
+
+    <!-- 中央クロスヘア（3D TPS用） -->
+    <div id="crosshair" class="hidden">
+      <div class="ch-ring"></div>
+      <div class="ch-dot"></div>
+      <div id="hitMarker" class="hit-marker hidden"></div>
+    </div>
+
+    <!-- 操作ヒント（画面左下） -->
+    <div id="lockHint" class="hidden">画面をクリックしてマウス視点操作（Escで解除）</div>
 
     <!-- 試合中HUD -->
     <div id="hud" class="hidden">
-      <!-- チーム1 ステータス -->
       <div class="hud-team hud-t1">
         <div class="team-roster" id="rosterT1"></div>
         <div class="hud-player-card">
           <div class="hud-top-row">
-            <span class="hud-name" id="hudP1Name">YOU (AR-AXO)</span>
+            <span class="hud-name" id="hudP1Name">YOU (シューターAR)</span>
             <span class="ammo-badge" id="hudP1Ammo">28 / 28</span>
           </div>
           <div class="bar-row">
@@ -45,9 +62,8 @@
         </div>
       </div>
 
-      <!-- 中央タイマー＆リアルタイム塗り率 -->
       <div class="hud-center">
-        <div class="stage-badge" id="hudStageName">BASS SKATEPARK</div>
+        <div class="stage-badge" id="hudStageName">BASS SKATEPARK 3D</div>
         <div class="timer-display" id="hudTimer">1:30</div>
         <div class="turf-bar-wrap">
           <div class="turf-bar">
@@ -56,13 +72,12 @@
           </div>
           <div class="turf-labels">
             <span id="turfP1Text">0.0%</span>
-            <span class="mode-tag" id="hudModeTag">TURF WAR 3v3</span>
+            <span class="mode-tag" id="hudModeTag">3D TURF WAR 3v3</span>
             <span id="turfP2Text">0.0%</span>
           </div>
         </div>
       </div>
 
-      <!-- チーム2 ステータス＆キルログ -->
       <div class="hud-team hud-t2">
         <div class="team-roster right" id="rosterT2"></div>
         <div class="hud-controls-inline">
@@ -72,10 +87,13 @@
       </div>
     </div>
 
-    <!-- キルフィード（右上） -->
+    <!-- キルフィード -->
     <div id="killFeed" class="hidden"></div>
 
-    <!-- 武器スロットバー（下部中央） -->
+    <!-- 被弾ビネット -->
+    <div id="damageOverlay"></div>
+
+    <!-- 武器スロットバー -->
     <div id="weaponBar" class="hidden">
       <div class="wslot active" data-w="ar"><span class="wkey">1</span> シューターAR</div>
       <div class="wslot" data-w="shotgun"><span class="wkey">2</span> スプラ散弾</div>
@@ -85,49 +103,39 @@
 
     <!-- アナウンスバナー -->
     <div id="roundBanner" class="banner hidden">
-      <div class="banner-sub" id="bannerSub">TURF WAR</div>
+      <div class="banner-sub" id="bannerSub">3D TURF WAR</div>
       <div class="banner-main" id="bannerMain">READY...</div>
     </div>
 
     <!-- タイトル画面 -->
     <div id="titleOverlay" class="overlay">
       <div class="title-card">
-        <div class="title-badge">SPLATOON-STYLE 3v3 INK GUNFIGHT</div>
+        <div class="title-badge">3D SPLATOON-STYLE INK GUNFIGHT</div>
         <h1 class="game-title">
           <span class="title-pink">AXOLOTL</span>
-          <span class="title-lime">GUNFIGHT</span>
+          <span class="title-lime">GUNFIGHT 3D</span>
         </h1>
-        <p class="subtitle">ゆるキャラ・ウーパールーパーの本格インク銃撃戦＆ナワバリバトル！</p>
+        <p class="subtitle">ゆるキャラ・ウーパールーパーの本格3Dインク銃撃戦（Blenderステージ読込対応！）</p>
 
         <div class="setup-grid">
           <div class="setup-box">
-            <h3>バトルルール</h3>
+            <h3>バトル設定</h3>
             <div class="btn-group" id="modeGroup">
               <button class="choice-btn active" data-mode="turf3v3">3v3 ナワバリ銃撃戦</button>
               <button class="choice-btn" data-mode="duel1v1">1v1 ガチ決闘</button>
-              <button class="choice-btn" data-mode="pvp">2P 対戦</button>
             </div>
 
             <div class="sub-setting">
-              <h4>ブキ（試合中も 1〜4 で切替OK）</h4>
+              <h4>メインブキ（試合中も 1〜4 で切替OK）</h4>
               <div class="btn-group" id="weaponGroup">
-                <button class="choice-btn small active" data-w="ar">シューターAR</button>
-                <button class="choice-btn small" data-w="shotgun">散弾銃</button>
-                <button class="choice-btn small" data-w="sniper">狙撃銃</button>
-                <button class="choice-btn small" data-w="smg">双SMG</button>
+                <button class="choice-btn small active" data-w="ar">AR</button>
+                <button class="choice-btn small" data-w="shotgun">散弾</button>
+                <button class="choice-btn small" data-w="sniper">狙撃</button>
+                <button class="choice-btn small" data-w="smg">SMG</button>
               </div>
             </div>
 
             <div class="sub-setting">
-              <h4>ステージ</h4>
-              <div class="btn-group" id="stageGroup">
-                <button class="choice-btn small active" data-stage="0">スケート場</button>
-                <button class="choice-btn small" data-stage="1">コンテナ埠頭</button>
-                <button class="choice-btn small" data-stage="2">インク美術館</button>
-              </div>
-            </div>
-
-            <div id="difficultySection" class="sub-setting">
               <h4>AIの強さ</h4>
               <div class="btn-group" id="diffGroup">
                 <button class="choice-btn small" data-diff="easy">ゆるめ</button>
@@ -135,31 +143,49 @@
                 <button class="choice-btn small" data-diff="hard">ウデマエX</button>
               </div>
             </div>
+
+            <div class="sub-setting">
+              <h4>チームカラー</h4>
+              <div class="color-row">
+                <span class="color-label">味方</span>
+                <div class="color-swatches" id="p1Colors"></div>
+              </div>
+              <div class="color-row">
+                <span class="color-label">相手</span>
+                <div class="color-swatches" id="p2Colors"></div>
+              </div>
+            </div>
           </div>
 
           <div class="setup-box">
-            <h3>チームカラー＆ゆるウーパー</h3>
-            <div class="color-row">
-              <span class="color-label">味方</span>
-              <div class="color-swatches" id="p1Colors"></div>
-            </div>
-            <div class="color-row">
-              <span class="color-label">相手</span>
-              <div class="color-swatches" id="p2Colors"></div>
+            <h3>ステージ選択 ＆ Blender自作ステージ読込</h3>
+            <div class="btn-group" id="stageGroup">
+              <button class="choice-btn small active" data-stage="skatepark">スケートパーク3D</button>
+              <button class="choice-btn small" data-stage="port">コンテナ埠頭3D</button>
             </div>
 
-            <div class="controls-guide" id="controlsGuide"></div>
+            <!-- Blender .glb / .gltf 読込エリア -->
+            <div id="blenderDropZone" class="drop-zone">
+              <input type="file" id="stageFileInput" accept=".glb,.gltf" hidden />
+              <div class="drop-title">📦 自作Blenderステージを読み込む (.glb / .gltf)</div>
+              <div class="drop-sub" id="customStageStatus">ここに .glb ファイルをドロップ、またはクリックして選択</div>
+              <div class="drop-actions">
+                <button type="button" id="btnPickStage" class="mini-btn">ファイルを選択</button>
+                <button type="button" id="btnClearStage" class="mini-btn secondary hidden">標準ステージに戻す</button>
+              </div>
+            </div>
+
+            <div class="controls-guide">
+              <div><b>3D操作方法（TPS視点）</b></div>
+              <div>移動: <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> ／ ジャンプ: <kbd>Space</kbd> ／ 視点: <kbd>マウス</kbd></div>
+              <div>射撃: <kbd>左クリック</kbd> ／ 精密ADS: <kbd>右クリック</kbd> ／ リロード: <kbd>R</kbd></div>
+              <div>インク潜伏泳ぎ: <kbd>Shift</kbd>長押し ／ ボム: <kbd>E</kbd> ／ スペシャル: <kbd>Q</kbd></div>
+            </div>
           </div>
         </div>
 
-        <div class="item-legend">
-          <span>🤿 <b>Shift / Space長押し</b> 自色インク潜伏（高速泳ぎ＆インク・HP急回復）</span>
-          <span>💥 <b>Eキー</b> スプラッシュボム</span>
-          <span>⚡ <b>Qキー</b> スペシャル「メガ・インクバズーカ」</span>
-          <span>🎯 <b>右クリック</b> 精密ADSエイム</span>
-        </div>
-
-        <button id="btnStart" class="primary-btn">BATTLE START!</button>
+        <button id="btnStart" class="primary-btn">3D BATTLE START!</button>
+        <div id="bootError" class="boot-error hidden"></div>
       </div>
     </div>
 
@@ -175,7 +201,7 @@
       </div>
     </div>
 
-    <!-- リザルト（ジャッジ結果画面） -->
+    <!-- リザルト画面 -->
     <div id="resultOverlay" class="overlay hidden">
       <div class="modal-card result-card">
         <div class="trophy" id="resultTrophy">🏆</div>
@@ -200,6 +226,6 @@
   </div>
 
   <script src="audio.js"></script>
-  <script src="game.js"></script>
+  <script type="module" src="game.js"></script>
 </body>
 </html>
