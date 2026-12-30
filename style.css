@@ -155,6 +155,16 @@ html, body {
   transition: opacity 0.08s;
 }
 
+#underwaterTint {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 8;
+  opacity: 0;
+  background: rgba(15, 165, 225, 0.28);
+  transition: opacity 0.15s;
+}
+
 /* ===== HUD ===== */
 #hud {
   position: absolute;

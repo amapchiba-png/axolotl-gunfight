@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>AXOLOTL GUNFIGHT 3D — 流れるプール・アマゾン川・海の中</title>
-  <link rel="stylesheet" href="style.css?v=3d6" />
+  <link rel="stylesheet" href="style.css?v=3d7" />
   <script type="importmap">
     {
       "imports": {
@@ -93,8 +93,9 @@
     <!-- キルフィード -->
     <div id="killFeed" class="hidden"></div>
 
-    <!-- 被弾ビネット -->
+    <!-- 被弾ビネット＆水中フィルター -->
     <div id="damageOverlay"></div>
+    <div id="underwaterTint"></div>
 
     <!-- 武器スロットバー -->
     <div id="weaponBar" class="hidden">
@@ -155,10 +156,13 @@
             </div>
 
             <div class="sub-setting">
-              <h4>チームカラー</h4>
+              <h4>チームカラー（色ごとにスペシャルが変わる！）</h4>
               <div class="color-row">
                 <span class="color-label">味方</span>
                 <div class="color-swatches" id="p1Colors"></div>
+              </div>
+              <div class="weapon-spec" id="specialSpec" style="margin-bottom:6px;">
+                🩷 ピンクSP：強力扇風機（3秒後に10秒間、敵を吹き飛ばす！）
               </div>
               <div class="color-row">
                 <span class="color-label">相手</span>
@@ -240,7 +244,7 @@
     </div>
   </div>
 
-  <script src="audio.js?v=3d6"></script>
-  <script type="module" src="game.js?v=3d6"></script>
+  <script src="audio.js?v=3d7"></script>
+  <script type="module" src="game.js?v=3d7"></script>
 </body>
 </html>

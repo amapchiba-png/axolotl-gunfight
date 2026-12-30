@@ -9,7 +9,7 @@ const GRID_RES = 64;
 const TOWER_GOAL_X = 36;
 const AXO_LEN = 2.2; // ウーパールーパー1体分の長さ（射程基準）
 const BASE_HP = 100;
-const CURRENT_VERSION = "3d6";
+const CURRENT_VERSION = "3d7";
 
 // ===== ステージ情報 =====
 const STAGE_META = {
@@ -45,13 +45,28 @@ const STAGE_META = {
   },
 };
 
-// ===== ゆるキャラ・ウーパールーパー スキン =====
+// ===== ゆるキャラ・ウーパールーパー スキン（色ごとの固有スペシャル！） =====
 const AXOLOTL_SKINS = [
-  { id: "pink", name: "ネオンピンク", body: 0xffd6e8, gill: 0xff4f94, ink: "#ff3385", inkHex: 0xff3385, inkLight: "#ff85b8" },
-  { id: "lime", name: "ライムグリーン", body: 0xfff0a6, gill: 0xff9933, ink: "#32eb68", inkHex: 0x32eb68, inkLight: "#85ffaa" },
-  { id: "cyan", name: "サイバーシアン", body: 0xcbf7ff, gill: 0x00b4d8, ink: "#00ccff", inkHex: 0x00ccff, inkLight: "#7ee8ff" },
-  { id: "purple", name: "バイオレット", body: 0xead9ff, gill: 0x9b5de5, ink: "#b347ff", inkHex: 0xb347ff, inkLight: "#d99bff" },
-  { id: "orange", name: "サンセットオレンジ", body: 0xffe4c4, gill: 0xff6b35, ink: "#ff7714", inkHex: 0xff7714, inkLight: "#ffb273" },
+  {
+    id: "pink", name: "ネオンピンク", body: 0xffd6e8, gill: 0xff4f94, ink: "#ff3385", inkHex: 0xff3385, inkLight: "#ff85b8",
+    spName: "強力扇風機", spDesc: "🩷 ピンクSP：強力扇風機（Qで設置→3秒後に10秒間、向いた方向へ敵を吹き飛ばす！）",
+  },
+  {
+    id: "lime", name: "ライムグリーン", body: 0xfff0a6, gill: 0xff9933, ink: "#32eb68", inkHex: 0x32eb68, inkLight: "#85ffaa",
+    spName: "半透明ステルス", spDesc: "💚 緑SP：半透明ステルス（Qを押して3秒後に10秒間、味方全員が半透明になる！）",
+  },
+  {
+    id: "cyan", name: "サイバーシアン", body: 0xcbf7ff, gill: 0x00b4d8, ink: "#00ccff", inkHex: 0x00ccff, inkLight: "#7ee8ff",
+    spName: "ロックオン移動ボム", spDesc: "🩵 空SP：ロックオン移動ボム（敵を追尾する移動ボム！30秒または命中で爆発）",
+  },
+  {
+    id: "purple", name: "バイオレット", body: 0xead9ff, gill: 0x9b5de5, ink: "#b347ff", inkHex: 0xb347ff, inkLight: "#d99bff",
+    spName: "毒リキッド", spDesc: "💜 紫SP：毒リキッド（Qで10秒間、触れると敵が毒になる紫の液体を発射！）",
+  },
+  {
+    id: "orange", name: "サンセットオレンジ", body: 0xffe4c4, gill: 0xff6b35, ink: "#ff7714", inkHex: 0xff7714, inkLight: "#ffb273",
+    spName: "巨大お寿司突進", spDesc: "🧡 オレンジSP：巨大お寿司突進（10秒間、特大お寿司を作って狙った方向へ突進！）",
+  },
 ];
 
 // ===== 4種のブキ（ユーザー指定の名称・右クリック射程・威力！） =====
@@ -94,7 +109,7 @@ const WEAPONS = {
   sniper: {
     id: "sniper",
     name: "ライフル",
-    spec: "右クリックでチャージ狙撃！射程：ウーパー20体分 ／ 1インク威力：初期HPと同じ (100・一撃！)",
+    spec: "右クリックでチャージ狙撃！射程：ウーパー20体分 ／ 威力：100（使用中は移動不可！）",
     chargeable: true,
     chargeTime: 0.85,
     fireRate: 0.55,
@@ -136,6 +151,7 @@ const chargeWrap = document.getElementById("chargeWrap");
 const chargeFill = document.getElementById("chargeFill");
 const lockHint = document.getElementById("lockHint");
 const damageOverlay = document.getElementById("damageOverlay");
+const underwaterTint = document.getElementById("underwaterTint");
 const hud = document.getElementById("hud");
 const killFeed = document.getElementById("killFeed");
 const weaponBar = document.getElementById("weaponBar");
@@ -167,6 +183,7 @@ const turfP2Text = document.getElementById("turfP2Text");
 
 const stageDesc = document.getElementById("stageDesc");
 const weaponSpec = document.getElementById("weaponSpec");
+const specialSpec = document.getElementById("specialSpec");
 const customStageStatus = document.getElementById("customStageStatus");
 const btnClearStage = document.getElementById("btnClearStage");
 const btnUpdateApp = document.getElementById("btnUpdateApp");
@@ -381,44 +398,55 @@ function createWaterTexture(bgCol, causticCol, foamCol) {
   return tex;
 }
 
-// ===== もっと可愛い3Dゆるキャラ・ウーパールーパー モデル =====
+// ===== 二足歩行の可愛い3Dゆるキャラ・ウーパールーパー モデル =====
 function createAxolotlMesh(skin, isSpectator = false) {
   const root = new THREE.Group();
-  const bodyMat = new THREE.MeshStandardMaterial({ color: skin.body, roughness: 0.42 });
-  const bellyMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5 });
-  const gillMat = new THREE.MeshStandardMaterial({ color: skin.gill, roughness: 0.45 });
-  const inkMat = new THREE.MeshStandardMaterial({ color: skin.inkHex, roughness: 0.35 });
-  const darkMat = new THREE.MeshStandardMaterial({ color: 0x1b1d28, roughness: 0.3 });
-  const whiteMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  const bodyMat = new THREE.MeshStandardMaterial({ color: skin.body, roughness: 0.42, transparent: true, opacity: 1 });
+  const bellyMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5, transparent: true, opacity: 1 });
+  const gillMat = new THREE.MeshStandardMaterial({ color: skin.gill, roughness: 0.45, transparent: true, opacity: 1 });
+  const inkMat = new THREE.MeshStandardMaterial({ color: skin.inkHex, roughness: 0.35, transparent: true, opacity: 1 });
+  const darkMat = new THREE.MeshStandardMaterial({ color: 0x1b1d28, roughness: 0.3, transparent: true, opacity: 1 });
+  const whiteMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 1 });
+  const stealthMats = [bodyMat, bellyMat, gillMat, inkMat, darkMat, whiteMat];
 
   const bodyGroup = new THREE.Group();
   root.add(bodyGroup);
 
-  // ぷっくり丸い2頭身ボディ
-  const torso = new THREE.Mesh(new THREE.SphereGeometry(0.76, 18, 16), bodyMat);
-  torso.scale.set(1.04, 0.94, 1.1);
-  torso.position.y = 0.85;
+  // 二足歩行の短いあんよ（トコトコ歩く！）
+  const leftLeg = new THREE.Mesh(new THREE.CapsuleGeometry(0.18, 0.32, 6, 8), bodyMat);
+  leftLeg.position.set(-0.3, 0.34, 0.04);
+  bodyGroup.add(leftLeg);
+  const rightLeg = new THREE.Mesh(new THREE.CapsuleGeometry(0.18, 0.32, 6, 8), bodyMat);
+  rightLeg.position.set(0.3, 0.34, 0.04);
+  bodyGroup.add(rightLeg);
+
+  // 縦長のぽてっとした2足立ちボディ
+  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.56, 0.55, 8, 16), bodyMat);
+  torso.position.y = 1.05;
   torso.castShadow = !isSpectator;
   bodyGroup.add(torso);
 
   // ふわふわ白いお腹
-  const belly = new THREE.Mesh(new THREE.SphereGeometry(0.55, 14, 12), bellyMat);
-  belly.scale.set(0.95, 0.9, 0.5);
-  belly.position.set(0, 0.8, 0.52);
+  const belly = new THREE.Mesh(new THREE.SphereGeometry(0.45, 14, 12), bellyMat);
+  belly.scale.set(0.95, 1.12, 0.55);
+  belly.position.set(0, 1.02, 0.38);
   bodyGroup.add(belly);
 
-  // ちょこんと可愛い4本の手足
-  [[-0.55, 0.3, 0.38], [0.55, 0.3, 0.38], [-0.55, 0.3, -0.38], [0.55, 0.3, -0.38]].forEach(([lx, ly, lz]) => {
-    const paw = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 10), bodyMat);
-    paw.scale.set(1.0, 0.78, 1.25);
-    paw.position.set(lx, ly, lz);
-    bodyGroup.add(paw);
-  });
+  // 二足歩行の可愛い両腕（武器に合わせてポーズが変わる！）
+  const leftArm = new THREE.Mesh(new THREE.CapsuleGeometry(0.15, 0.38, 6, 8), bodyMat);
+  leftArm.position.set(-0.58, 1.12, 0.35);
+  leftArm.rotation.x = Math.PI / 2.3;
+  bodyGroup.add(leftArm);
+
+  const rightArm = new THREE.Mesh(new THREE.CapsuleGeometry(0.15, 0.38, 6, 8), bodyMat);
+  rightArm.position.set(0.58, 1.12, 0.35);
+  rightArm.rotation.x = Math.PI / 2.3;
+  bodyGroup.add(rightArm);
 
   // ぽてっと大きな頭
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.74, 18, 16), bodyMat);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.72, 18, 16), bodyMat);
   head.scale.set(1.14, 0.94, 1.0);
-  head.position.set(0, 1.54, 0.14);
+  head.position.set(0, 1.92, 0.08);
   head.castShadow = !isSpectator;
   bodyGroup.add(head);
 
@@ -426,44 +454,44 @@ function createAxolotlMesh(skin, isSpectator = false) {
   [-1, 1].forEach((side) => {
     [-0.32, 0, 0.32].forEach((angY, idx) => {
       const gill = new THREE.Mesh(new THREE.CapsuleGeometry(0.11, 0.44, 6, 8), gillMat);
-      gill.position.set(side * 0.88, 1.54 + (idx - 1) * 0.24, 0.06);
+      gill.position.set(side * 0.86, 1.92 + (idx - 1) * 0.24, 0.04);
       gill.rotation.z = side * (-1.15 - (idx - 1) * 0.28);
       gill.rotation.y = angY;
       bodyGroup.add(gill);
       const tip = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 8), gillMat);
-      tip.position.set(side * 1.15, 1.54 + (idx - 1) * 0.34, 0.06);
+      tip.position.set(side * 1.14, 1.92 + (idx - 1) * 0.34, 0.04);
       bodyGroup.add(tip);
     });
   });
 
   // キラキラ2重ハイライト黒目＆ぷっくりほっぺ
-  [-0.3, 0.3].forEach((ex) => {
+  [-0.29, 0.29].forEach((ex) => {
     const eye = new THREE.Mesh(new THREE.SphereGeometry(0.135, 12, 12), darkMat);
-    eye.position.set(ex, 1.6, 0.79);
+    eye.position.set(ex, 1.98, 0.72);
     bodyGroup.add(eye);
     const hl1 = new THREE.Mesh(new THREE.SphereGeometry(0.052, 8, 8), whiteMat);
-    hl1.position.set(ex + 0.04, 1.65, 0.89);
+    hl1.position.set(ex + 0.04, 2.03, 0.82);
     bodyGroup.add(hl1);
     const hl2 = new THREE.Mesh(new THREE.SphereGeometry(0.025, 6, 6), whiteMat);
-    hl2.position.set(ex - 0.03, 1.56, 0.9);
+    hl2.position.set(ex - 0.03, 1.94, 0.83);
     bodyGroup.add(hl2);
 
     const cheek = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 8), gillMat);
     cheek.scale.set(1.35, 0.72, 0.5);
-    cheek.position.set(ex * 1.48, 1.42, 0.74);
+    cheek.position.set(ex * 1.48, 1.8, 0.67);
     bodyGroup.add(cheek);
   });
 
   // にっこりスマイル口
   const smile = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.028, 6, 12, Math.PI), darkMat);
   smile.rotation.z = Math.PI;
-  smile.position.set(0, 1.43, 0.84);
+  smile.position.set(0, 1.81, 0.77);
   bodyGroup.add(smile);
 
-  // ぷりぷり尻尾
-  const tail = new THREE.Mesh(new THREE.ConeGeometry(0.34, 1.15, 10), bodyMat);
-  tail.rotation.x = -Math.PI / 2;
-  tail.position.set(0, 0.72, -1.0);
+  // 後ろからちょこんと出る尻尾
+  const tail = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.95, 10), bodyMat);
+  tail.rotation.x = -Math.PI / 2.4;
+  tail.position.set(0, 0.72, -0.78);
   bodyGroup.add(tail);
 
   if (isSpectator) {
@@ -471,65 +499,64 @@ function createAxolotlMesh(skin, isSpectator = false) {
   }
 
   // 背中のインクタンク
-  const tankFrame = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 0.88, 12), darkMat);
-  tankFrame.position.set(0, 1.02, -0.72);
+  const tankFrame = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.88, 12), darkMat);
+  tankFrame.position.set(0, 1.15, -0.62);
   bodyGroup.add(tankFrame);
 
-  const tankInk = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.21, 0.74, 12), inkMat);
-  tankInk.position.set(0, 1.02, -0.72);
+  const tankInk = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.74, 12), inkMat);
+  tankInk.position.set(0, 1.15, -0.62);
   bodyGroup.add(tankInk);
 
   // 頭上の分かりやすいチームマーカー（逆三角形）
-  const marker = new THREE.Mesh(
-    new THREE.ConeGeometry(0.32, 0.52, 4),
-    new THREE.MeshBasicMaterial({ color: skin.inkHex })
-  );
+  const markerMat = new THREE.MeshBasicMaterial({ color: skin.inkHex, transparent: true, opacity: 1 });
+  stealthMats.push(markerMat);
+  const marker = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.52, 4), markerMat);
   marker.rotation.x = Math.PI;
-  marker.position.y = 2.75;
+  marker.position.y = 3.1;
   root.add(marker);
 
-  // 武器グループ（4種の見た目を切り替え可能！）
+  // 武器グループ（銃・散乱銃・ライフルは体の前で両手持ち！二丁拳銃は左右の片手に1丁ずつ！）
   const gunGroup = new THREE.Group();
   bodyGroup.add(gunGroup);
 
   const gunModels = {};
-  // 1. 銃（AR）
+  // 1. 銃（両手持ち）
   const arG = new THREE.Group();
-  const arB = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.26, 1.2), darkMat);
-  arB.position.set(0.74, 1.05, 0.65);
+  const arB = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.28, 1.3), darkMat);
+  arB.position.set(0, 1.1, 0.85);
   arG.add(arB);
-  const arT = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 10), inkMat);
-  arT.position.set(0.74, 1.26, 0.45);
+  const arT = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 10), inkMat);
+  arT.position.set(0, 1.34, 0.65);
   arG.add(arT);
   gunGroup.add(arG);
   gunModels.ar = arG;
 
-  // 2. 散乱銃（太いラッパ銃口）
+  // 2. 散乱銃（両手持ち・太いラッパ銃口）
   const sgG = new THREE.Group();
-  const sgB = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.14, 1.05, 10), inkMat);
+  const sgB = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.16, 1.25, 10), inkMat);
   sgB.rotation.x = Math.PI / 2;
-  sgB.position.set(0.74, 1.05, 0.68);
+  sgB.position.set(0, 1.1, 0.9);
   sgG.add(sgB);
   gunGroup.add(sgG);
   gunModels.shotgun = sgG;
 
-  // 3. ライフル（超ロングバレル＋スコープ）
+  // 3. ライフル（両手持ち・超ロングバレル＋スコープ）
   const snG = new THREE.Group();
-  const snB = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.2, 2.05), darkMat);
-  snB.position.set(0.72, 1.08, 1.02);
+  const snB = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.22, 2.25), darkMat);
+  snB.position.set(0, 1.12, 1.25);
   snG.add(snB);
-  const snSc = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.55, 8), inkMat);
+  const snSc = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.6, 8), inkMat);
   snSc.rotation.x = Math.PI / 2;
-  snSc.position.set(0.72, 1.28, 0.65);
+  snSc.position.set(0, 1.34, 0.85);
   snG.add(snSc);
   gunGroup.add(snG);
   gunModels.sniper = snG;
 
-  // 4. 二丁拳銃（両手に2丁！）
+  // 4. 二丁拳銃（左右の片手に1つずつ！）
   const smgG = new THREE.Group();
-  [-0.72, 0.72].forEach((gx) => {
-    const p = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.22, 0.85), inkMat);
-    p.position.set(gx, 1.02, 0.62);
+  [-0.66, 0.66].forEach((gx) => {
+    const p = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.24, 0.85), inkMat);
+    p.position.set(gx, 1.1, 0.82);
     smgG.add(p);
   });
   gunGroup.add(smgG);
@@ -541,7 +568,84 @@ function createAxolotlMesh(skin, isSpectator = false) {
   swimBlob.visible = false;
   root.add(swimBlob);
 
-  return { root, bodyGroup, tankInk, tail, gunModels, swimBlob, marker };
+  return { root, bodyGroup, tankInk, tail, leftLeg, rightLeg, leftArm, rightArm, gunModels, swimBlob, marker, stealthMats };
+}
+
+// ===== プール・川の水深判定（水の中に入れる！） =====
+function getWaterInfoAt(wx, wz) {
+  if (customGLTFScene) return { inWater: false, bottomY: 0, surfaceY: 0 };
+  if (config.stageId === "lazy_pool") {
+    const r = Math.hypot(wx, wz);
+    if (r > 15.5 && r < 38.0) return { inWater: true, bottomY: -1.35, surfaceY: 0.28 };
+  } else if (config.stageId === "amazon_river") {
+    if (Math.abs(wx) < 14.5) return { inWater: true, bottomY: -1.25, surfaceY: 0.24 };
+  }
+  return { inWater: false, bottomY: 0, surfaceY: 0 };
+}
+
+// ===== 5種のカラー別スペシャルエンティティ =====
+let fans3D = [];        // ピンク：強力扇風機
+let homingBombs3D = []; // 空：ロックオン移動ボム
+let poisonPools3D = []; // 紫：毒沼
+let sushis3D = [];      // オレンジ：巨大お寿司突進
+
+function createFanMesh(colorHex) {
+  const g = new THREE.Group();
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.1, 0.3, 12), new THREE.MeshStandardMaterial({ color: 0xffffff }));
+  base.position.y = 0.15;
+  g.add(base);
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 1.7, 10), new THREE.MeshStandardMaterial({ color: 0xdbe4f0 }));
+  pole.position.y = 1.0;
+  g.add(pole);
+  const cage = new THREE.Mesh(new THREE.TorusGeometry(1.35, 0.12, 8, 22), new THREE.MeshStandardMaterial({ color: colorHex, emissive: colorHex, emissiveIntensity: 0.3 }));
+  cage.position.set(0, 2.0, 0);
+  g.add(cage);
+  const blades = new THREE.Group();
+  blades.position.set(0, 2.0, 0);
+  const bladeMat = new THREE.MeshStandardMaterial({ color: colorHex, side: THREE.DoubleSide });
+  for (let i = 0; i < 4; i++) {
+    const b = new THREE.Mesh(new THREE.BoxGeometry(0.38, 1.15, 0.08), bladeMat);
+    const a = (i / 4) * Math.PI * 2;
+    b.position.set(Math.cos(a) * 0.55, Math.sin(a) * 0.55, 0);
+    b.rotation.z = a + Math.PI / 2;
+    blades.add(b);
+  }
+  g.add(blades);
+  return { root: g, blades };
+}
+
+function createHomingBombMesh(colorHex) {
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.65, 14, 12), new THREE.MeshStandardMaterial({ color: colorHex, emissive: colorHex, emissiveIntensity: 0.35 }));
+  body.position.y = 0.72;
+  g.add(body);
+  const eye = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 8), new THREE.MeshBasicMaterial({ color: 0xffe866 }));
+  eye.position.set(0, 0.85, 0.55);
+  g.add(eye);
+  [-0.55, 0.55].forEach((wx) => {
+    const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.18, 10), new THREE.MeshStandardMaterial({ color: 0x1e222e }));
+    wheel.rotation.z = Math.PI / 2;
+    wheel.position.set(wx, 0.35, 0);
+    g.add(wheel);
+  });
+  return g;
+}
+
+function createGiantSushiMesh() {
+  const g = new THREE.Group();
+  // 白いシャリ
+  const rice = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.15, 3.6), new THREE.MeshStandardMaterial({ color: 0xfffdf5, roughness: 0.7 }));
+  rice.position.y = 0.6;
+  g.add(rice);
+  // サーモン/オレンジのネタ！
+  const neta = new THREE.Mesh(new THREE.BoxGeometry(2.65, 0.58, 4.1), new THREE.MeshStandardMaterial({ color: 0xff7714, roughness: 0.3 }));
+  neta.position.y = 1.35;
+  g.add(neta);
+  // 黒い海苔バンド
+  const nori = new THREE.Mesh(new THREE.BoxGeometry(2.72, 1.45, 0.85), new THREE.MeshStandardMaterial({ color: 0x151820, roughness: 0.8 }));
+  nori.position.y = 0.9;
+  g.add(nori);
+  return g;
 }
 
 // ===== 観戦スタンド＆応援ウーパールーパーたち！ =====
@@ -1235,6 +1339,15 @@ class Fighter {
     this.isSubmerged = false;
     this.chargeRatio = 0;
     this.isCharging = false;
+    this.sniperLockTimer = 0; // ライフル使用時の移動不可タイマー
+    this.stealthDelay = 0;    // 緑SP：3秒後に半透明
+    this.stealthTimer = 0;    // 緑SP：10秒間半透明
+    this.poisonModeTimer = 0; // 紫SP：10秒間毒液体発射
+    this.poisonedTimer = 0;   // 敵に毒を受けた残り時間
+    this.poisonAttacker = null;
+    this.sushiModeTimer = 0;  // オレンジSP：10秒間お寿司発射
+    this.sushiCooldown = 0;
+    this.wasInWater = false;
     this.dualToggle = 1;
     this.jumpPadCd = 0;
     this.timeSinceHit = 0;
@@ -1254,6 +1367,18 @@ class Fighter {
   updateWeaponVisibility() {
     for (const [wid, m] of Object.entries(this.meshObj.gunModels)) {
       m.visible = wid === this.weapon.id;
+    }
+    // 武器ごとの腕ポーズ（銃・散乱銃・ライフル＝両手で前で支える / 二丁拳銃＝片手ずつ左右）
+    if (this.weapon.id === "smg") {
+      this.meshObj.leftArm.position.set(-0.62, 1.1, 0.45);
+      this.meshObj.leftArm.rotation.set(Math.PI / 2, 0, 0);
+      this.meshObj.rightArm.position.set(0.62, 1.1, 0.45);
+      this.meshObj.rightArm.rotation.set(Math.PI / 2, 0, 0);
+    } else {
+      this.meshObj.leftArm.position.set(-0.34, 1.1, 0.56);
+      this.meshObj.leftArm.rotation.set(Math.PI / 2, 0.42, 0);
+      this.meshObj.rightArm.position.set(0.34, 1.1, 0.56);
+      this.meshObj.rightArm.rotation.set(Math.PI / 2, -0.42, 0);
     }
   }
 
@@ -1405,9 +1530,39 @@ class Fighter {
       });
     }
 
+    if (w.id === "sniper") {
+      this.sniperLockTimer = 0.38; // ライフルは撃った直後も一瞬動けない
+    }
     paintInkWorld(this.pos.x, this.pos.z, 1.2, this.team, this.skin.ink, this, this.pos.y);
     if (this.isPlayer) window.soundFX?.shoot(w.id);
     if (this.ammo <= 0) this.startReload();
+  }
+
+  launchSushi(aimDir) {
+    if (this.sushiCooldown > 0) return;
+    this.sushiCooldown = 0.7;
+    const origin = this.pos.clone().add(new THREE.Vector3(0, 0.3, 0)).addScaledVector(aimDir, 2.5);
+    const dir = new THREE.Vector3(aimDir.x, 0, aimDir.z).normalize();
+    const mesh = createGiantSushiMesh();
+    mesh.position.copy(origin);
+    mesh.rotation.y = Math.atan2(dir.x, dir.z);
+    scene.add(mesh);
+    sushis3D.push({ owner: this, team: this.team, pos: origin, dir, speed: 24, life: 3.2, mesh });
+    window.soundFX?.specialBazooka();
+  }
+
+  launchPoisonLiquid(aimDir) {
+    const origin = this.pos.clone().add(new THREE.Vector3(0, 1.4, 0));
+    const mesh = new THREE.Mesh(
+      new THREE.SphereGeometry(0.45, 10, 10),
+      new THREE.MeshBasicMaterial({ color: 0x9b2cff })
+    );
+    mesh.position.copy(origin);
+    scene.add(mesh);
+    const vel = aimDir.clone().multiplyScalar(24);
+    vel.y += 5.5;
+    bombs3D.push({ owner: this, team: this.team, pos: origin, vel, life: 0.75, mesh, isPoison: true });
+    if (this.isPlayer) window.soundFX?.bombLaunch();
   }
 
   throwBomb(aimDir) {
@@ -1434,30 +1589,60 @@ class Fighter {
     this.ammo = this.weapon.magSize;
     this.reloading = false;
 
-    const origin = this.pos.clone().add(new THREE.Vector3(0, 1.35, 0));
-    const len = 46;
-    const beamMesh = new THREE.Mesh(
-      new THREE.CylinderGeometry(1.0, 1.0, len, 12),
-      new THREE.MeshBasicMaterial({ color: this.skin.inkHex, transparent: true, opacity: 0.88 })
-    );
-    beamMesh.position.copy(origin.clone().addScaledVector(aimDir, len / 2));
-    beamMesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), aimDir.clone().normalize());
-    scene.add(beamMesh);
-    beams3D.push({ mesh: beamMesh, life: 0.48, maxLife: 0.48 });
+    const spId = this.skin.id;
+    const flatDir = new THREE.Vector3(aimDir.x, 0, aimDir.z).normalize();
 
-    for (let i = 1; i <= 12; i++) {
-      const p = origin.clone().addScaledVector(aimDir, (i / 12) * len);
-      paintInkWorld(p.x, p.z, 4.2, this.team, this.skin.ink, null, 0.03);
-    }
-    for (const f of fighters) {
-      if (!f.alive || f.team === this.team) continue;
-      const toF = f.pos.clone().add(new THREE.Vector3(0, 1, 0)).sub(origin);
-      const proj = toF.dot(aimDir);
-      if (proj > 0 && proj < len) {
-        if (toF.sub(aimDir.clone().multiplyScalar(proj)).length() < 3.0) f.takeDamage(100, this, true);
+    if (spId === "pink") {
+      // 🩷 ピンク：強力扇風機（3秒後に起動して10秒間、敵を吹き飛ばす！）
+      const fanPos = this.pos.clone().addScaledVector(flatDir, 2.2);
+      const fanObj = createFanMesh(this.skin.inkHex);
+      fanObj.root.position.set(fanPos.x, Math.max(0, this.pos.y), fanPos.z);
+      fanObj.root.rotation.y = Math.atan2(flatDir.x, flatDir.z);
+      scene.add(fanObj.root);
+      fans3D.push({
+        owner: this, team: this.team, pos: fanPos, dir: flatDir,
+        warmup: 3.0, activeTime: 10.0, root: fanObj.root, blades: fanObj.blades,
+      });
+      if (this.isPlayer) showTempBanner("🩷 強力扇風機 設置！", "3秒後に10秒間フル稼働！");
+      window.soundFX?.countdown(false);
+    } else if (spId === "lime") {
+      // 💚 緑：3秒後に10秒間、味方全員が半透明になる！
+      for (const f of fighters) {
+        if (f.team === this.team) f.stealthDelay = 3.0;
       }
+      if (this.isPlayer) showTempBanner("💚 ステルス準備中...", "3秒後に10秒間 半透明！");
+      window.soundFX?.countdown(false);
+    } else if (spId === "cyan") {
+      // 🩵 空：敵をロックオンして遅い移動ボムが追尾（30秒または命中で爆発）
+      let target = null, bestScore = -Infinity;
+      for (const f of fighters) {
+        if (!f.alive || f.team === this.team) continue;
+        const toF = f.pos.clone().sub(this.pos);
+        const d = toF.length();
+        const dot = toF.normalize().dot(flatDir);
+        const score = dot * 30 - d * 0.4;
+        if (score > bestScore) { bestScore = score; target = f; }
+      }
+      const bPos = this.pos.clone().addScaledVector(flatDir, 2.0);
+      const mesh = createHomingBombMesh(this.skin.inkHex);
+      mesh.position.copy(bPos);
+      scene.add(mesh);
+      homingBombs3D.push({ owner: this, team: this.team, target, pos: bPos, life: 30.0, mesh });
+      if (this.isPlayer) showTempBanner("🩵 ロックオン移動ボム発進！", target ? `${target.name} を追尾中！` : "敵を探索中！");
+      window.soundFX?.bombLaunch();
+    } else if (spId === "purple") {
+      // 💜 紫：10秒間、触れると敵が毒になる紫の液体を発射！
+      this.poisonModeTimer = 10.0;
+      this.launchPoisonLiquid(aimDir);
+      if (this.isPlayer) showTempBanner("💜 毒リキッド起動！", "10秒間 触れたら毒の液体を発射！");
+      window.soundFX?.specialBazooka();
+    } else {
+      // 🧡 オレンジ：10秒間、特大お寿司を作って狙った方向へ突進！
+      this.sushiModeTimer = 10.0;
+      this.sushiCooldown = 0;
+      this.launchSushi(aimDir);
+      if (this.isPlayer) showTempBanner("🧡 巨大お寿司モード！", "10秒間 狙った方向に特大寿司が突進！");
     }
-    window.soundFX?.specialBazooka();
   }
 
   update(dt) {
@@ -1471,7 +1656,35 @@ class Fighter {
     this.bombCooldown = Math.max(0, this.bombCooldown - dt);
     this.invulnTimer = Math.max(0, this.invulnTimer - dt);
     this.jumpPadCd = Math.max(0, this.jumpPadCd - dt);
+    this.sniperLockTimer = Math.max(0, this.sniperLockTimer - dt);
+    this.sushiCooldown = Math.max(0, this.sushiCooldown - dt);
     this.timeSinceHit += dt;
+
+    // 緑SP：3秒後に10秒間半透明
+    if (this.stealthDelay > 0) {
+      this.stealthDelay -= dt;
+      if (this.stealthDelay <= 0) {
+        this.stealthTimer = 10.0;
+        if (this.isPlayer) {
+          showTempBanner("💚 ステルス発動！", "10秒間 半透明！");
+          window.soundFX?.chargeReady();
+        }
+      }
+    }
+    if (this.stealthTimer > 0) this.stealthTimer = Math.max(0, this.stealthTimer - dt);
+
+    // 紫SP・オレンジSP残り時間
+    if (this.poisonModeTimer > 0) this.poisonModeTimer = Math.max(0, this.poisonModeTimer - dt);
+    if (this.sushiModeTimer > 0) this.sushiModeTimer = Math.max(0, this.sushiModeTimer - dt);
+
+    // 毒状態（継続ダメージ＋紫の泡）
+    if (this.poisonedTimer > 0) {
+      this.poisonedTimer -= dt;
+      this.takeDamage(12 * dt, this.poisonAttacker, false);
+      if (Math.random() < 0.25) {
+        spawn3DSplash(this.pos.clone().add(new THREE.Vector3(0, 1.5, 0)), 0x9b2cff, 1);
+      }
+    }
 
     const inkHere = getInkAtWorld(this.pos.x, this.pos.z);
     const onOwnInk = inkHere === this.team + 1;
@@ -1532,19 +1745,21 @@ class Fighter {
     if (wantSpecial) this.fireSpecial(aimDir);
     if (wantBomb) this.throwBomb(aimDir);
 
-    // 射撃＆チャージ処理（散乱銃・ライフルは右クリックでチャージ→離して発射！）
-    if (this.weapon.chargeable) {
+    // オレンジSP（お寿司モード中）は右クリック/左クリックで特大お寿司を発射！
+    if (this.sushiModeTimer > 0 && wantFireHeld) {
+      this.launchSushi(aimDir);
+    } else if (this.poisonModeTimer > 0 && wantFireHeld && this.fireCooldown <= 0) {
+      // 紫SP（毒リキッド中）は毒の液体を連続発射！
+      this.fireCooldown = 0.42;
+      this.launchPoisonLiquid(aimDir);
+    } else if (this.weapon.chargeable) {
+      // 射撃＆チャージ処理（散乱銃・ライフルは右クリックでチャージ→離して発射！）
       if (wantFireHeld && !this.isSubmerged && !this.reloading && this.ammo > 0) {
         const prevFull = this.chargeRatio >= 1;
         this.isCharging = true;
         this.chargeRatio = Math.min(1, this.chargeRatio + dt / this.weapon.chargeTime);
-        if (this.isPlayer && !prevFull && Math.random() < 0.25) {
-          window.soundFX?.chargeTick(this.chargeRatio);
-        }
-        if (!prevFull && this.chargeRatio >= 1 && this.isPlayer) {
-          window.soundFX?.chargeReady(); // フルチャージ完了音！
-        }
-        // AIはフルチャージで即発射
+        if (this.isPlayer && !prevFull && Math.random() < 0.25) window.soundFX?.chargeTick(this.chargeRatio);
+        if (!prevFull && this.chargeRatio >= 1 && this.isPlayer) window.soundFX?.chargeReady();
         if (!this.isPlayer && this.chargeRatio >= 1) {
           this.shoot(aimDir, 1.0);
           this.isCharging = false;
@@ -1561,42 +1776,58 @@ class Fighter {
       if (wantFireHeld) this.shoot(aimDir, 1.0);
     }
 
+    // ライフルは使うと（チャージ中・射撃直後）動けなくなる！
+    const sniperImmobilized = this.weapon.id === "sniper" && (this.isCharging || this.sniperLockTimer > 0);
+    const waterInfo = getWaterInfoAt(this.pos.x, this.pos.z);
+    const inPoolWater = waterInfo.inWater && this.pos.y < waterInfo.surfaceY;
+    if (inPoolWater && !this.wasInWater) {
+      spawn3DSplash(new THREE.Vector3(this.pos.x, waterInfo.surfaceY + 0.1, this.pos.z), 0x8ef0ff, 10);
+      if (this.isPlayer) window.soundFX?.swimDip();
+    }
+    this.wasInWater = inPoolWater;
+
     let speed = 13.5;
     if (this.isSubmerged) speed = 20.5;
+    else if (inPoolWater) speed = wantSwim ? 16.5 : 10.2;
     else if (onOwnInk) speed = 15.2;
     else if (onEnemyInk) speed = 8.2;
     if (this.isCharging) speed *= 0.78;
+    if (sniperImmobilized) speed = 0;
 
     const len = Math.hypot(moveX, moveZ);
-    if (len > 0.01) {
+    if (len > 0.01 && !sniperImmobilized) {
       this.vel.x = (moveX / len) * speed;
       this.vel.z = (moveZ / len) * speed;
     } else {
-      this.vel.x *= Math.pow(0.001, dt);
-      this.vel.z *= Math.pow(0.001, dt);
+      this.vel.x *= Math.pow(0.0005, dt);
+      this.vel.z *= Math.pow(0.0005, dt);
     }
 
-    // 流れるプール＆アマゾン川の水流
-    if (!customGLTFScene && this.pos.y < 0.38) {
+    // 流れるプール＆アマゾン川の水流（水の中に入っているときに押し流される！）
+    if (inPoolWater) {
       if (config.stageId === "lazy_pool") {
         const r = Math.hypot(this.pos.x, this.pos.z);
-        if (r > 15.5 && r < 38.0) {
-          this.vel.x += (-this.pos.z / r) * 4.2;
-          this.vel.z += (this.pos.x / r) * 4.2;
-        }
+        this.vel.x += (-this.pos.z / Math.max(r, 1)) * 4.5;
+        this.vel.z += (this.pos.x / Math.max(r, 1)) * 4.5;
       } else if (config.stageId === "amazon_river") {
-        if (Math.abs(this.pos.x) < 14.5) this.vel.z += 3.0;
+        this.vel.z += 3.4;
       }
     }
 
     const meta = STAGE_META[config.stageId] || STAGE_META.lazy_pool;
-    if (wantJump && this.onGround) {
-      this.vel.y = config.stageId === "underwater" ? 12.0 : 11.2;
-      this.onGround = false;
-      if (this.isPlayer) window.soundFX?.jump();
+    if (wantJump && !sniperImmobilized) {
+      if (inPoolWater) {
+        // 水中ではSpaceでグッと浮上してプールサイドへ上がれる！
+        this.vel.y = 9.8;
+        this.onGround = false;
+      } else if (this.onGround) {
+        this.vel.y = config.stageId === "underwater" ? 12.0 : 11.2;
+        this.onGround = false;
+        if (this.isPlayer) window.soundFX?.jump();
+      }
     }
 
-    this.vel.y -= meta.gravity * dt;
+    this.vel.y -= (inPoolWater ? 11.0 : meta.gravity) * dt;
 
     const prevX = this.pos.x;
     const prevZ = this.pos.z;
@@ -1617,19 +1848,20 @@ class Fighter {
       }
     }
 
-    // 盛り上がり丘・階段段差・Blenderステージをスムーズに登れるレイキャスト！
+    // 盛り上がり丘・階段段差・水底（プール/川の中に入れる！）を判定
     raycaster.set(new THREE.Vector3(this.pos.x, this.pos.y + 1.8, this.pos.z), DOWN_VEC);
     raycaster.far = 3.8;
     const hits = raycaster.intersectObjects(stageColliders, false);
-    if (hits.length > 0 && this.vel.y <= 0) {
+    const waterBaseY = waterInfo.inWater ? waterInfo.bottomY : 0;
+    if (hits.length > 0 && hits[0].object !== floorMesh && this.vel.y <= 0) {
       const groundY = hits[0].point.y;
       if (this.pos.y <= groundY + 0.35) {
         this.pos.y = groundY;
         this.vel.y = 0;
         this.onGround = true;
       }
-    } else if (this.pos.y <= 0) {
-      this.pos.y = 0;
+    } else if (this.pos.y <= waterBaseY) {
+      this.pos.y = waterBaseY;
       this.vel.y = 0;
       this.onGround = true;
     }
@@ -1656,15 +1888,25 @@ class Fighter {
     this.meshObj.bodyGroup.visible = !this.isSubmerged;
     this.meshObj.swimBlob.visible = this.isSubmerged;
 
+    // 緑SP：半透明ステルス反映
+    const targetOp = this.stealthTimer > 0 ? 0.22 : 1.0;
+    for (const mat of this.meshObj.stealthMats) {
+      if (mat.opacity !== targetOp) mat.opacity = targetOp;
+    }
+
+    // 二足歩行のトコトコ足振りアニメーション！
     const spd = Math.hypot(this.vel.x, this.vel.z);
-    const bob = Math.sin(elapsed * (6 + spd * 0.4)) * (spd > 0.5 ? 0.1 : 0.03);
+    const walkSwing = spd > 0.6 ? Math.sin(elapsed * 13) * 0.55 : 0;
+    this.meshObj.leftLeg.rotation.x = walkSwing;
+    this.meshObj.rightLeg.rotation.x = -walkSwing;
+    const bob = Math.sin(elapsed * (6 + spd * 0.4)) * (spd > 0.5 ? 0.08 : 0.025);
     this.meshObj.bodyGroup.position.y = Math.abs(bob);
     this.meshObj.tail.rotation.y = Math.sin(elapsed * 9) * 0.38;
-    this.meshObj.marker.position.y = 2.75 + Math.sin(elapsed * 5) * 0.14;
+    this.meshObj.marker.position.y = 3.1 + Math.sin(elapsed * 5) * 0.14;
 
     const inkScale = Math.max(0.05, this.ink / 100);
     this.meshObj.tankInk.scale.y = inkScale;
-    this.meshObj.tankInk.position.y = 0.65 + inkScale * 0.35;
+    this.meshObj.tankInk.position.y = 0.78 + inkScale * 0.35;
   }
 }
 
@@ -1681,7 +1923,9 @@ function computeAI3D(me, dt) {
   let bestD = Infinity;
   for (const f of fighters) {
     if (!f.alive || f.team === me.team) continue;
+    // 緑SPの半透明ステルス中は近くでないとAIに見つかりにくい！
     const d = me.pos.distanceTo(f.pos);
+    if (f.stealthTimer > 0 && d > 10) continue;
     if (d < bestD) { bestD = d; nearest = f; }
   }
 
@@ -1798,9 +2042,19 @@ function clearDynamicEntities() {
   for (const bm of bombs3D) scene.remove(bm.mesh);
   for (const l of beams3D) scene.remove(l.mesh);
   for (const s of splashes3D) scene.remove(s.mesh);
+  for (const fn of fans3D) scene.remove(fn.root);
+  for (const hb of homingBombs3D) scene.remove(hb.mesh);
+  for (const pp of poisonPools3D) scene.remove(pp.mesh);
+  for (const su of sushis3D) scene.remove(su.mesh);
   fighters = []; bullets3D = []; bombs3D = []; beams3D = []; splashes3D = [];
+  fans3D = []; homingBombs3D = []; poisonPools3D = []; sushis3D = [];
   killFeedItems = [];
   killFeed.innerHTML = "";
+}
+
+function showTempBanner(sub, main) {
+  showBanner(sub, main);
+  setTimeout(() => { if (state === "playing") hideBanner(); }, 1350);
 }
 
 function startMatch() {
@@ -1943,7 +2197,7 @@ function updateHud() {
   hudP1InkText.textContent = `${Math.floor(p1.ink)}%`;
   hudP1Sp.style.width = `${p1.special}%`;
   hudP1Sp.classList.toggle("ready", p1.special >= 100);
-  hudP1SpText.textContent = p1.special >= 100 ? "READY! [Q]" : `${Math.floor(p1.special)}%`;
+  hudP1SpText.textContent = p1.special >= 100 ? `${p1.skin.spName} [Q]` : `${Math.floor(p1.special)}%`;
 
   // チャージゲージ表示
   if (p1.weapon.chargeable && p1.isCharging) {
@@ -2061,7 +2315,11 @@ function setupUI() {
     b1.className = "swatch" + (idx === config.p1Skin ? " selected" : "");
     b1.style.background = skin.ink;
     b1.title = skin.name;
-    b1.addEventListener("click", () => { config.p1Skin = idx; refreshSw(); });
+    b1.addEventListener("click", () => {
+      config.p1Skin = idx;
+      specialSpec.textContent = AXOLOTL_SKINS[idx].spDesc;
+      refreshSw();
+    });
     p1Sw.appendChild(b1);
 
     const b2 = document.createElement("button");
@@ -2403,16 +2661,142 @@ function animate(now) {
       }
 
       if (bm.life <= 0) {
-        paintInkWorld(bm.pos.x, bm.pos.z, 6.2, bm.team, bm.owner.skin.ink, bm.owner, bm.pos.y);
-        spawn3DSplash(bm.pos, bm.owner.skin.inkHex, 16);
-        if (bm.owner.isPlayer) window.soundFX?.bombExplode();
-        for (const f of fighters) {
-          if (!f.alive || f.team === bm.team) continue;
-          if (f.pos.distanceTo(bm.pos) < 6.2) f.takeDamage(55, bm.owner, false);
+        if (bm.isPoison) {
+          // 💜 紫SP：触れたら敵が毒になる毒沼を10秒間生成！
+          const pool = new THREE.Mesh(
+            new THREE.CircleGeometry(4.8, 18),
+            new THREE.MeshBasicMaterial({ color: 0x9b2cff, transparent: true, opacity: 0.72, side: THREE.DoubleSide })
+          );
+          pool.rotation.x = -Math.PI / 2;
+          pool.position.set(bm.pos.x, 0.12, bm.pos.z);
+          scene.add(pool);
+          poisonPools3D.push({ owner: bm.owner, team: bm.team, x: bm.pos.x, z: bm.pos.z, radius: 4.8, life: 10.0, mesh: pool });
+          paintInkWorld(bm.pos.x, bm.pos.z, 4.8, bm.team, bm.owner.skin.ink, bm.owner, 0.03);
+          spawn3DSplash(bm.pos, 0x9b2cff, 12);
+          for (const f of fighters) {
+            if (!f.alive || f.team === bm.team) continue;
+            if (Math.hypot(f.pos.x - bm.pos.x, f.pos.z - bm.pos.z) < 5.0) {
+              f.poisonedTimer = 5.0;
+              f.poisonAttacker = bm.owner;
+            }
+          }
+        } else {
+          paintInkWorld(bm.pos.x, bm.pos.z, 6.2, bm.team, bm.owner.skin.ink, bm.owner, bm.pos.y);
+          spawn3DSplash(bm.pos, bm.owner.skin.inkHex, 16);
+          if (bm.owner.isPlayer) window.soundFX?.bombExplode();
+          for (const f of fighters) {
+            if (!f.alive || f.team === bm.team) continue;
+            if (f.pos.distanceTo(bm.pos) < 6.2) f.takeDamage(55, bm.owner, false);
+          }
         }
         scene.remove(bm.mesh);
         bombs3D.splice(i, 1);
       }
+    }
+
+    // 🩷 ピンクSP：強力扇風機（3秒後に起動→10秒間、敵を向いている方向へ吹き飛ばす！）
+    for (let i = fans3D.length - 1; i >= 0; i--) {
+      const fn = fans3D[i];
+      if (fn.warmup > 0) {
+        fn.warmup -= dt;
+        fn.blades.rotation.z += dt * 3.0;
+      } else {
+        fn.activeTime -= dt;
+        fn.blades.rotation.z += dt * 26.0;
+        if (Math.random() < 0.35) {
+          spawn3DSplash(fn.pos.clone().add(new THREE.Vector3(0, 1.8, 0)).addScaledVector(fn.dir, 2 + Math.random() * 14), 0xffffff, 1);
+        }
+        for (const f of fighters) {
+          if (!f.alive || f.team === fn.team) continue;
+          const toF = f.pos.clone().sub(fn.pos);
+          const proj = toF.x * fn.dir.x + toF.z * fn.dir.z;
+          if (proj > 0 && proj < 26) {
+            const perp = Math.hypot(toF.x - fn.dir.x * proj, toF.z - fn.dir.z * proj);
+            if (perp < 5.2) {
+              f.pos.x += fn.dir.x * 22 * dt;
+              f.pos.z += fn.dir.z * 22 * dt;
+              f.vel.y = Math.max(f.vel.y, 2.5);
+            }
+          }
+        }
+        if (fn.activeTime <= 0) { scene.remove(fn.root); fans3D.splice(i, 1); }
+      }
+    }
+
+    // 🩵 空SP：ロックオン移動ボム（遅いが追尾、30秒または敵命中で爆発消滅！）
+    for (let i = homingBombs3D.length - 1; i >= 0; i--) {
+      const hb = homingBombs3D[i];
+      hb.life -= dt;
+      if (!hb.target || !hb.target.alive) {
+        hb.target = fighters.find((f) => f.alive && f.team !== hb.team) || null;
+      }
+      if (hb.target) {
+        const toT = hb.target.pos.clone().sub(hb.pos);
+        toT.y = 0;
+        const d = toT.length();
+        if (d > 0.1) {
+          toT.normalize();
+          hb.pos.addScaledVector(toT, 8.2 * dt); // ゆっくり追尾！
+          hb.mesh.rotation.y = Math.atan2(toT.x, toT.z);
+        }
+        hb.mesh.position.set(hb.pos.x, Math.max(0, hb.pos.y), hb.pos.z);
+        if (d < 2.2) hb.life = 0;
+      }
+      if (hb.life <= 0) {
+        paintInkWorld(hb.pos.x, hb.pos.z, 6.8, hb.team, hb.owner.skin.ink, hb.owner, 0.03);
+        spawn3DSplash(hb.pos.clone().add(new THREE.Vector3(0, 1, 0)), hb.owner.skin.inkHex, 20);
+        window.soundFX?.bombExplode();
+        for (const f of fighters) {
+          if (!f.alive || f.team === hb.team) continue;
+          if (f.pos.distanceTo(hb.pos) < 6.5) f.takeDamage(75, hb.owner, true);
+        }
+        scene.remove(hb.mesh);
+        homingBombs3D.splice(i, 1);
+      }
+    }
+
+    // 💜 紫SP：毒沼（触れた敵を毒状態にする！）
+    for (let i = poisonPools3D.length - 1; i >= 0; i--) {
+      const pp = poisonPools3D[i];
+      pp.life -= dt;
+      for (const f of fighters) {
+        if (!f.alive || f.team === pp.team) continue;
+        if (Math.hypot(f.pos.x - pp.x, f.pos.z - pp.z) < pp.radius && f.pos.y < 1.2) {
+          f.poisonedTimer = Math.max(f.poisonedTimer, 3.5);
+          f.poisonAttacker = pp.owner;
+        }
+      }
+      if (pp.life <= 0) { scene.remove(pp.mesh); poisonPools3D.splice(i, 1); }
+    }
+
+    // 🧡 オレンジSP：巨大お寿司突進！
+    for (let i = sushis3D.length - 1; i >= 0; i--) {
+      const su = sushis3D[i];
+      su.life -= dt;
+      su.pos.addScaledVector(su.dir, su.speed * dt);
+      su.mesh.position.copy(su.pos);
+      paintInkWorld(su.pos.x, su.pos.z, 3.6, su.team, su.owner.skin.ink, su.owner, 0.03);
+      for (const f of fighters) {
+        if (!f.alive || f.team === su.team) continue;
+        if (Math.hypot(f.pos.x - su.pos.x, f.pos.z - su.pos.z) < 2.8) {
+          f.takeDamage(68, su.owner, true);
+          f.pos.addScaledVector(su.dir, 3.5);
+        }
+      }
+      if (su.life <= 0 || Math.abs(su.pos.x) > HALF_ARENA || Math.abs(su.pos.z) > HALF_ARENA) {
+        spawn3DSplash(su.pos, 0xff7714, 14);
+        scene.remove(su.mesh);
+        sushis3D.splice(i, 1);
+      }
+    }
+
+    // プレイヤー水中フィルター
+    const p1 = fighters[0];
+    if (p1 && p1.alive) {
+      const wi = getWaterInfoAt(p1.pos.x, p1.pos.z);
+      underwaterTint.style.opacity = wi.inWater && p1.pos.y < wi.surfaceY - 0.15 ? "1" : "0";
+    } else {
+      underwaterTint.style.opacity = "0";
     }
 
     for (let i = beams3D.length - 1; i >= 0; i--) {
