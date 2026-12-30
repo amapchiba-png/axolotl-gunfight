@@ -1046,6 +1046,13 @@ function clearDynamicEntities() {
   killFeed.innerHTML = "";
 }
 
+function safePointerLock() {
+  try {
+    const res = renderer.domElement.requestPointerLock?.();
+    if (res && typeof res.catch === "function") res.catch(() => {});
+  } catch {}
+}
+
 function startMatch() {
   clearDynamicEntities();
   resetInkFloor();
@@ -1100,7 +1107,7 @@ function startMatch() {
   window.soundFX?.countdown(false);
 
   // ポインターロック要求
-  renderer.domElement.requestPointerLock?.();
+  safePointerLock();
 }
 
 function showBanner(sub, main) {
@@ -1210,7 +1217,9 @@ function updateCamera() {
     Math.cos(p1.yaw) * camDist
   );
   const desiredPos = p1.pos.clone().add(offset);
-  desiredPos.y = Math.max(1.1, desiredPos.y);
+  desiredPos.x = Math.max(-HALF_ARENA + 1.2, Math.min(HALF_ARENA - 1.2, desiredPos.x));
+  desiredPos.z = Math.max(-HALF_ARENA + 1.2, Math.min(HALF_ARENA - 1.2, desiredPos.z));
+  desiredPos.y = Math.max(1.4, desiredPos.y);
   camera.position.lerp(desiredPos, 0.28);
 
   const lookTarget = p1.pos.clone().add(
@@ -1244,7 +1253,7 @@ window.addEventListener("keyup", (e) => keys.delete(e.code));
 renderer.domElement.addEventListener("mousedown", (e) => {
   window.soundFX?.ensureContext();
   if (state === "playing" && document.pointerLockElement !== renderer.domElement) {
-    renderer.domElement.requestPointerLock?.();
+    safePointerLock();
   }
   if (e.button === 0) mouseDown = true;
   if (e.button === 2) rightMouseDown = true;
