@@ -9,7 +9,7 @@ const GRID_RES = 64;
 const TOWER_GOAL_X = 52;
 const AXO_LEN = 2.2; // ウーパールーパー1体分の長さ（射程基準）
 const BASE_HP = 100;
-const CURRENT_VERSION = "3d12";
+const CURRENT_VERSION = "3d13";
 
 // ===== ショップ強化データ（localStorage保存） =====
 const UPGRADE_CATALOG = [
@@ -148,14 +148,14 @@ const WEAPONS = {
     fireRate: 0.55,
     damage: BASE_HP, // 100（初期ライフと同じ威力！）
     maxDist: AXO_LEN * 20, // 20体分 = 44.0
-    speed: 92,
-    spread: 0.003,
+    speed: 240,
+    spread: 0.002,
     count: 1,
     magSize: 6,
     reloadTime: 1.55,
     inkCost: 13,
     inkRadius: 3.0,
-    gravity: 0.6,
+    gravity: 0.05,
   },
   smg: {
     id: "smg",
@@ -1128,9 +1128,11 @@ function buildStage() {
       stageGroup.add(rim);
     });
 
-    // プール中央の陸地（半径22以内）：段差高台
-    addSteppedPlatform(0, -13, 12, 2.0, 6.5, 0xf7d794, 0xff85a2);
-    addSteppedPlatform(0, 13, 12, 2.0, 6.5, 0xf7d794, 0x70d6ff);
+    // プール中央の陸地（半径22以内）：段差高台＆ステップを増設！
+    addSteppedPlatform(0, -12, 12, 2.2, 6.5, 0xf7d794, 0xff85a2);
+    addSteppedPlatform(0, 12, 12, 2.2, 6.5, 0xf7d794, 0x70d6ff);
+    addStageBox(-11, 0.6, 0, 5, 1.2, 7, 0xffd166, true);
+    addStageBox(11, 0.6, 0, 5, 1.2, 7, 0xffd166, true);
     // 流れるプールの上（半径22〜54）には動かせる浮き輪だけを配置！
     addDuckFloat(-28, -24, 0xffe047, true);
     addDuckFloat(28, 24, 0xff85b8, true);
@@ -1138,7 +1140,11 @@ function buildStage() {
     addDuckFloat(36, -20, 0x4cc9f0, false);
     addDuckFloat(0, 38, 0xff9f1c, false);
     addDuckFloat(0, -38, 0xb565f2, false);
-    // 丘・ビーチボール・ジャンプパッドはプールの外側（プールサイドコーナー）へ配置
+    // プールの外側（プールサイド）に段差テラス・丘・ビーチボール・ジャンプパッドをたっぷり配置！
+    addSteppedPlatform(-58, -28, 10, 2.4, 8, 0xffe5b4, 0x4cc9f0);
+    addSteppedPlatform(58, 28, 10, 2.4, 8, 0xffe5b4, 0xff85b8);
+    addSteppedPlatform(-26, 60, 12, 2.0, 7, 0xe8f4ff, 0x4ff27c);
+    addSteppedPlatform(26, -60, 12, 2.0, 7, 0xe8f4ff, 0xffd166);
     addHillMound(-58, -58, 8.5, 2.8, 0xffe5b4);
     addHillMound(58, 58, 8.5, 2.8, 0xffe5b4);
     addBeachBall(-60, 54, 2.5);
@@ -1161,11 +1167,15 @@ function buildStage() {
     stageGroup.add(riverMesh);
     animatedWaters.push({ type: "plane", mesh: riverMesh, geo: riverGeo, tex: riverTex, vx: 0, vy: 0.42 });
 
-    // 盛り上がった苔の丘＆段差ブリッジ
+    // 盛り上がった苔の丘＆段差ブリッジをたっぷり配置！
     addHillMound(-40, 0, 11, 3.4, 0x52b788);
     addHillMound(40, 0, 11, 3.4, 0x52b788);
-    addSteppedPlatform(0, -28, 16, 2.2, 8, 0x9c6644, 0x74c69d);
-    addSteppedPlatform(0, 28, 16, 2.2, 8, 0x9c6644, 0x74c69d);
+    addSteppedPlatform(0, -28, 16, 2.4, 8, 0x9c6644, 0x74c69d);
+    addSteppedPlatform(0, 28, 16, 2.4, 8, 0x9c6644, 0x74c69d);
+    addSteppedPlatform(-44, -30, 11, 2.2, 8, 0x6f4518, 0x95d5b2);
+    addSteppedPlatform(44, 30, 11, 2.2, 8, 0x6f4518, 0x95d5b2);
+    addSteppedPlatform(-44, 30, 11, 2.0, 8, 0x6f4518, 0xffd166);
+    addSteppedPlatform(44, -30, 11, 2.0, 8, 0x6f4518, 0xffd166);
     // 可愛いキノコ付き丸太
     addCuteMushroomLog(-28, -22, 0.4);
     addCuteMushroomLog(28, 22, 0.4);
@@ -1182,11 +1192,15 @@ function buildStage() {
     buildArenaPerimeter(0x0b3a54, 0x48cae4);
     buildUnderwaterSurroundings();
 
-    // 盛り上がったサンゴの丘＆沈没船の段差デッキ
+    // 盛り上がったサンゴの丘＆沈没船の段差デッキをたっぷり配置！
     addHillMound(-36, -28, 10.5, 3.6, 0x2ec4b6);
     addHillMound(36, 28, 10.5, 3.6, 0xb565f2);
     addSteppedPlatform(0, -28, 18, 2.4, 8, 0x8d5b4c, 0xffe866);
     addSteppedPlatform(0, 28, 18, 2.4, 8, 0x8d5b4c, 0xffe866);
+    addSteppedPlatform(-42, 26, 12, 2.4, 8, 0x3a86ff, 0x9ef0ff);
+    addSteppedPlatform(42, -26, 12, 2.4, 8, 0xff6b8b, 0xffe866);
+    addSteppedPlatform(-26, -44, 12, 2.0, 7, 0x2ec4b6, 0xffffff);
+    addSteppedPlatform(26, 44, 12, 2.0, 7, 0xb565f2, 0xffffff);
     // 可愛い真珠貝！
     addCutePearlShell(-28, 24);
     addCutePearlShell(28, -24);
@@ -1205,19 +1219,27 @@ function buildStage() {
   }
 }
 
-// ===== 🗼 ガチヤグラ =====
+// ===== 🗼 ガチヤグラ（うねうねS字カーブレール！） =====
 const towerGroup = new THREE.Group();
 scene.add(towerGroup);
 
 const towerState = {
-  active: false, x: 0, bestTeam0: 0, bestTeam1: 0, riderTeam: -1, idleTimer: 0,
+  active: false, progress: 0, x: 0, z: 0, bestTeam0: 0, bestTeam1: 0, riderTeam: -1, idleTimer: 0,
   mover: null, platformMesh: null, beaconMesh: null,
 };
+
+function getTowerCurvePos(prog) {
+  const x = prog * TOWER_GOAL_X;
+  const z = Math.sin(prog * Math.PI * 2.0) * 14.5; // うねうねS字コース！
+  return { x, z };
+}
 
 function setupTowerForMatch() {
   while (towerGroup.children.length > 0) towerGroup.remove(towerGroup.children[0]);
   towerState.active = config.rule === "tower";
+  towerState.progress = 0;
   towerState.x = 0;
+  towerState.z = 0;
   towerState.bestTeam0 = 0;
   towerState.bestTeam1 = 0;
   towerState.riderTeam = -1;
@@ -1227,22 +1249,33 @@ function setupTowerForMatch() {
   const s1 = AXOLOTL_SKINS[config.p1Skin];
   const s2 = AXOLOTL_SKINS[config.p2Skin];
 
-  const rail = new THREE.Mesh(new THREE.BoxGeometry(TOWER_GOAL_X * 2, 0.16, 0.7), new THREE.MeshBasicMaterial({ color: 0xffe866 }));
-  rail.position.set(0, 0.08, 0);
+  // うねうね光る3Dカーブレール！
+  const railPts = [];
+  for (let i = 0; i <= 48; i++) {
+    const p = -1 + (i / 48) * 2;
+    const pt = getTowerCurvePos(p);
+    railPts.push(new THREE.Vector3(pt.x, 0.25, pt.z));
+  }
+  const railCurve = new THREE.CatmullRomCurve3(railPts);
+  const rail = new THREE.Mesh(
+    new THREE.TubeGeometry(railCurve, 64, 0.34, 8, false),
+    new THREE.MeshBasicMaterial({ color: 0xffe866 })
+  );
   towerGroup.add(rail);
 
-  [[-TOWER_GOAL_X, s1.inkHex], [TOWER_GOAL_X, s2.inkHex]].forEach(([gx, col]) => {
+  [[-1, s1.inkHex], [1, s2.inkHex]].forEach(([gp, col]) => {
+    const gpt = getTowerCurvePos(gp);
     const goal = new THREE.Mesh(
-      new THREE.TorusGeometry(3.0, 0.35, 10, 24),
-      new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 0.45 })
+      new THREE.TorusGeometry(3.2, 0.38, 10, 24),
+      new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 0.48 })
     );
     goal.rotation.x = Math.PI / 2;
-    goal.position.set(gx, 0.3, 0);
+    goal.position.set(gpt.x, 0.35, gpt.z);
     towerGroup.add(goal);
   });
 
   const mover = new THREE.Group();
-  const base = new THREE.Mesh(new THREE.BoxGeometry(4.4, 1.0, 4.4), new THREE.MeshStandardMaterial({ color: 0x2a3347, roughness: 0.4 }));
+  const base = new THREE.Mesh(new THREE.BoxGeometry(4.6, 1.0, 4.6), new THREE.MeshStandardMaterial({ color: 0x2a3347, roughness: 0.4 }));
   base.position.y = 0.5;
   base.castShadow = true;
   base.receiveShadow = true;
@@ -1253,7 +1286,7 @@ function setupTowerForMatch() {
   mover.add(pillar);
 
   const beacon = new THREE.Mesh(
-    new THREE.OctahedronGeometry(0.72),
+    new THREE.OctahedronGeometry(0.76),
     new THREE.MeshStandardMaterial({ color: 0xffe866, emissive: 0xffe866, emissiveIntensity: 0.65 })
   );
   beacon.position.y = 4.0;
@@ -1273,15 +1306,16 @@ function updateTower(dt) {
   const riders = [];
   for (const f of fighters) {
     if (!f.alive) continue;
-    if (Math.abs(f.pos.x - towerState.x) < 2.6 && Math.abs(f.pos.z) < 2.6 && f.pos.y >= 0.7) {
+    if (Math.abs(f.pos.x - towerState.x) < 2.75 && Math.abs(f.pos.z - towerState.z) < 2.75 && f.pos.y >= 0.7) {
       if (f.team === 0) count0++; else count1++;
       riders.push(f);
     }
   }
 
-  let dx = 0;
+  let dProg = 0;
   const s1 = AXOLOTL_SKINS[config.p1Skin];
   const s2 = AXOLOTL_SKINS[config.p2Skin];
+  const baseSpeed = 0.11; // 毎秒 progress 進行速度
 
   if (count0 > 0 && count1 > 0) {
     towerState.riderTeam = 2;
@@ -1291,13 +1325,13 @@ function updateTower(dt) {
   } else if (count0 > 0) {
     towerState.riderTeam = 0;
     towerState.idleTimer = 0;
-    dx = (4.8 + Math.min(count0 - 1, 2) * 0.8) * dt;
+    dProg = (baseSpeed + Math.min(count0 - 1, 2) * 0.025) * dt;
     towerState.beaconMesh.material.color.setHex(s1.inkHex);
     towerState.beaconMesh.material.emissive.setHex(s1.inkHex);
   } else if (count1 > 0) {
     towerState.riderTeam = 1;
     towerState.idleTimer = 0;
-    dx = -(4.8 + Math.min(count1 - 1, 2) * 0.8) * dt;
+    dProg = -(baseSpeed + Math.min(count1 - 1, 2) * 0.025) * dt;
     towerState.beaconMesh.material.color.setHex(s2.inkHex);
     towerState.beaconMesh.material.emissive.setHex(s2.inkHex);
   } else {
@@ -1305,19 +1339,30 @@ function updateTower(dt) {
     towerState.idleTimer += dt;
     towerState.beaconMesh.material.color.setHex(0xffffff);
     towerState.beaconMesh.material.emissive.setHex(0x555555);
-    if (towerState.idleTimer > 2.5 && Math.abs(towerState.x) > 0.1) dx = -Math.sign(towerState.x) * 2.8 * dt;
+    if (towerState.idleTimer > 2.5 && Math.abs(towerState.progress) > 0.005) {
+      dProg = -Math.sign(towerState.progress) * 0.055 * dt;
+    }
   }
 
   const prevX = towerState.x;
-  towerState.x = Math.max(-TOWER_GOAL_X, Math.min(TOWER_GOAL_X, towerState.x + dx));
+  const prevZ = towerState.z;
+  towerState.progress = Math.max(-1, Math.min(1, towerState.progress + dProg));
+  const nextPt = getTowerCurvePos(towerState.progress);
+  towerState.x = nextPt.x;
+  towerState.z = nextPt.z;
   const actualDx = towerState.x - prevX;
-  towerState.mover.position.x = towerState.x;
+  const actualDz = towerState.z - prevZ;
+
+  towerState.mover.position.set(towerState.x, 0, towerState.z);
   towerState.beaconMesh.rotation.y += dt * 3.5;
 
-  for (const r of riders) r.pos.x += actualDx;
+  for (const r of riders) {
+    r.pos.x += actualDx;
+    r.pos.z += actualDz;
+  }
 
-  if (towerState.x > 0) towerState.bestTeam0 = Math.max(towerState.bestTeam0, (towerState.x / TOWER_GOAL_X) * 100);
-  else if (towerState.x < 0) towerState.bestTeam1 = Math.max(towerState.bestTeam1, (-towerState.x / TOWER_GOAL_X) * 100);
+  if (towerState.progress > 0) towerState.bestTeam0 = Math.max(towerState.bestTeam0, towerState.progress * 100);
+  else if (towerState.progress < 0) towerState.bestTeam1 = Math.max(towerState.bestTeam1, -towerState.progress * 100);
 
   if (towerState.bestTeam0 >= 99.5 || towerState.bestTeam1 >= 99.5) {
     state = "finish";
@@ -1650,6 +1695,16 @@ class Fighter {
 
     if (w.id === "sniper") {
       this.sniperLockTimer = 0.38; // ライフルは撃った直後も一瞬動けない
+      // 超高速ライフルのレーザー弾道フラッシュ！
+      const traceLen = shotDist;
+      const traceMesh = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.08, 0.08, traceLen, 6),
+        new THREE.MeshBasicMaterial({ color: this.skin.inkHex, transparent: true, opacity: 0.9 })
+      );
+      traceMesh.position.copy(origin.clone().addScaledVector(aimDir, traceLen / 2));
+      traceMesh.quaternion.setFromUnitVectors(UP_VEC, aimDir);
+      scene.add(traceMesh);
+      beams3D.push({ mesh: traceMesh, life: 0.14, maxLife: 0.14 });
     }
     paintInkWorld(this.pos.x, this.pos.z, 1.2, this.team, this.skin.ink, this, this.pos.y);
     if (this.isPlayer) window.soundFX?.shoot(w.id);
@@ -2071,9 +2126,9 @@ function computeAI3D(me, dt) {
   const engageRange = Math.max(18, me.weapon.maxDist + 3);
 
   if (towerState.active) {
-    const towerPos = new THREE.Vector3(towerState.x, 1.0, 0);
-    const dTower = Math.hypot(me.pos.x - towerState.x, me.pos.z);
-    if (towerState.riderTeam !== me.team && dTower < 48) {
+    const towerPos = new THREE.Vector3(towerState.x, 1.0, towerState.z);
+    const dTower = Math.hypot(me.pos.x - towerState.x, me.pos.z - towerState.z);
+    if (towerState.riderTeam !== me.team && dTower < 65) {
       const toT = towerPos.clone().sub(me.pos);
       const dirT = new THREE.Vector3(toT.x, 0, toT.z).normalize();
       const jump = me.onGround && dTower < 3.6 && dTower > 1.7 && me.pos.y < 0.6;
@@ -2432,6 +2487,37 @@ function updateCamera() {
   );
   camera.lookAt(lookTarget);
   crosshair.classList.toggle("ads", p1.isCharging);
+
+  // 倒せる位置（射程内＆照準一致）になったら中央のアイコンを変化！
+  let inRange = false;
+  let canKill = false;
+  if (state === "playing" && p1.alive) {
+    const aimDir = new THREE.Vector3();
+    camera.getWorldDirection(aimDir);
+    aimDir.normalize();
+    const origin = p1.pos.clone().add(new THREE.Vector3(0, 1.3, 0));
+    const powerScale = p1.weapon.chargeable ? (0.45 + 0.55 * (p1.isCharging ? p1.chargeRatio : 1.0)) : 1.0;
+    const maxR = p1.weapon.maxDist * powerScale;
+    const estDmg = p1.weapon.damage * powerScale * (p1.weapon.id === "shotgun" ? p1.weapon.count * 0.65 : 1) * p1.buffs.atk;
+
+    for (const f of fighters) {
+      if (!f.alive || f.team === p1.team) continue;
+      const toF = f.pos.clone().add(new THREE.Vector3(0, 1.25, 0)).sub(origin);
+      const d = toF.length();
+      if (d <= maxR + 1.5) {
+        const dot = toF.normalize().dot(aimDir);
+        if (dot > 0.978) {
+          inRange = true;
+          if (estDmg >= f.hp || (p1.weapon.id === "sniper" && p1.chargeRatio >= 0.85)) {
+            canKill = true;
+            break;
+          }
+        }
+      }
+    }
+  }
+  crosshair.classList.toggle("in-range", inRange && !canKill);
+  crosshair.classList.toggle("can-kill", canKill);
 }
 
 // ===== 入力管理 =====
@@ -2970,17 +3056,23 @@ function animate(now) {
       }
 
       if (!hit) {
+        const prevPos = b.pos.clone();
         b.pos.add(step);
         b.mesh.position.copy(b.pos);
         if (stepLen > 0.001) {
           b.mesh.quaternion.setFromUnitVectors(UP_VEC, step.clone().normalize());
         }
+        // 高速弾（ライフル等）でもすり抜けない線分距離ヒット判定！
+        const segDir = stepLen > 0.001 ? step.clone().divideScalar(stepLen) : UP_VEC;
         for (const f of fighters) {
           if (!f.alive || f.team === b.team) continue;
-          const center = f.pos.clone().add(new THREE.Vector3(0, 1.1, 0));
-          if (b.pos.distanceTo(center) < 1.25) {
+          const center = f.pos.clone().add(new THREE.Vector3(0, 1.2, 0));
+          const toC = center.clone().sub(prevPos);
+          const proj = Math.max(0, Math.min(stepLen, toC.dot(segDir)));
+          const closest = prevPos.clone().addScaledVector(segDir, proj);
+          if (closest.distanceTo(center) < 1.35) {
             f.takeDamage(b.damage, b.owner, b.isCrit);
-            spawn3DSplash(b.pos, b.owner.skin.inkHex, 6);
+            spawn3DSplash(closest, b.owner.skin.inkHex, 6);
             hit = true;
             break;
           }

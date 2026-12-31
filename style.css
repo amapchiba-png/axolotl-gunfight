@@ -63,6 +63,46 @@ html, body {
   border-color: #ffe866;
 }
 
+.ch-kill-icon {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%) scale(0.5);
+  font-size: 22px;
+  font-weight: 900;
+  color: #ff2e63;
+  text-shadow: 0 0 8px #ffe866, 0 0 3px #000;
+  opacity: 0;
+  transition: opacity 0.08s, transform 0.08s;
+  pointer-events: none;
+}
+
+/* 射程内で敵を捉えたとき（当たる位置！） */
+#crosshair.in-range .ch-ring {
+  border-color: #ff7714;
+  box-shadow: 0 0 12px rgba(255, 119, 20, 0.9);
+  transform: scale(1.16);
+}
+
+/* 倒せる位置（キル可能！）になったとき中央アイコンが赤く変化！ */
+#crosshair.can-kill .ch-ring {
+  border-color: #ff2e63;
+  border-width: 3.5px;
+  box-shadow: 0 0 16px rgba(255, 46, 99, 1);
+  transform: scale(1.24) rotate(45deg);
+  border-radius: 6px;
+}
+
+#crosshair.can-kill .ch-dot {
+  background: #ff2e63;
+  transform: translate(-50%, -50%) scale(1.4);
+}
+
+#crosshair.can-kill .ch-kill-icon {
+  opacity: 1;
+  transform: translate(-50%, -50%) scale(1);
+}
+
 .ch-dot {
   position: absolute;
   top: 50%;
