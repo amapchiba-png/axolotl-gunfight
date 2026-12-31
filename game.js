@@ -1,13 +1,31 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 
-// ===== オープンワールド定数（インク完全廃止・APEXスタイル！） =====
-const WORLD_SIZE = 320;
+// ===== 超広大オープンワールド定数（520x520・インク廃止・APEXスタイル！） =====
+const WORLD_SIZE = 520;
 const HALF_WORLD = WORLD_SIZE / 2;
-const TOWER_GOAL_X = 64;
+const TOWER_GOAL_X = 95;
 const AXO_LEN = 2.2;
 const BASE_HP = 100;
-const CURRENT_VERSION = "4.0";
+const CURRENT_VERSION = "4.1";
+
+const MAP_META = {
+  resort_pool: {
+    name: "🌊 大型リゾートプール",
+    desc: "流れるプール・大きいプール・飛び込み台付き深いプール・屋台通りが揃う大型リゾート！",
+    sky: 0x74cbff, fog: 0x74cbff,
+  },
+  amazon_brazil: {
+    name: "🌿 アマゾン川（ブラジル）",
+    desc: "雄大なアマゾン川・ジャングル・段々畑・カラフルなブラジルの村が広がる世界！",
+    sky: 0x7bc492, fog: 0x67a87d,
+  },
+  pacific_tropics: {
+    name: "🌺 南国・太平洋",
+    desc: "南国の島々・地殻プレート段差・噴き出す海底火山・超深いマリアナ海溝が広がる太平洋！",
+    sky: 0x4cc9f0, fog: 0x3aa6d6,
+  },
+};
 
 // ===== ショップ強化データ（localStorage保存） =====
 const UPGRADE_CATALOG = [
@@ -139,13 +157,15 @@ const turfP2Text = document.getElementById("turfP2Text");
 
 const weaponSpec = document.getElementById("weaponSpec");
 const specialSpec = document.getElementById("specialSpec");
+const stageDesc = document.getElementById("stageDesc");
 const customStageStatus = document.getElementById("customStageStatus");
 const btnClearStage = document.getElementById("btnClearStage");
 const btnUpdateApp = document.getElementById("btnUpdateApp");
 
 // ===== 設定 =====
 const config = {
-  rule: "br", // 'br' (バトロワ・リング収縮) | 'tdm' (4v4チーム戦) | 'tower' (ガチヤグラ)
+  rule: "br", // 'br' | 'tdm' | 'tower'
+  stageId: "resort_pool", // 'resort_pool' | 'amazon_brazil' | 'pacific_tropics'
   difficulty: "normal",
   p1Skin: 0,
   p2Skin: 1,
@@ -156,9 +176,9 @@ const config = {
 // ===== Three.js シーン =====
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x74cbff);
-scene.fog = new THREE.Fog(0x74cbff, 110, 340);
+scene.fog = new THREE.Fog(0x74cbff, 180, 540);
 
-const camera = new THREE.PerspectiveCamera(64, window.innerWidth / window.innerHeight, 0.2, 560);
+const camera = new THREE.PerspectiveCamera(64, window.innerWidth / window.innerHeight, 0.2, 920);
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -182,45 +202,73 @@ dirLight.shadow.camera.top = dCam;
 dirLight.shadow.camera.bottom = -dCam;
 scene.add(dirLight);
 
-// ===== オープンワールド地面（インクなし・バイオーム自然地形テクスチャ！） =====
-function createOpenWorldGroundTexture() {
+// ===== マップ別の地面テクスチャ生成（ミックスせず各世界観に特化！） =====
+function createGroundTextureForMap(stageId) {
   const c = document.createElement("canvas");
   c.width = 1024;
   c.height = 1024;
   const g = c.getContext("2d");
 
-  // ベース：爽やかな草原＆リゾート大地
-  g.fillStyle = "#529e66";
-  g.fillRect(0, 0, 1024, 1024);
+  if (stageId === "amazon_brazil") {
+    // 🌿 アマゾン川・ブラジル（ジャングル・川・畑・村）
+    g.fillStyle = "#2b6342";
+    g.fillRect(0, 0, 1024, 1024);
+    // 中央のアマゾン大河
+    g.fillStyle = "#196f6b";
+    g.fillRect(435, 0, 154, 1024);
+    // 北東：ブラジル畑エリア（茶色い土＋作物の畝）
+    g.fillStyle = "#7a5330";
+    g.fillRect(630, 120, 290, 310);
+    g.fillStyle = "#48a856";
+    for (let y = 135; y < 420; y += 20) g.fillRect(645, y, 260, 9);
+    // 南東：村の土広場
+    g.fillStyle = "#b58b5a";
+    g.fillRect(630, 560, 300, 320);
+  } else if (stageId === "pacific_tropics") {
+    // 🌺 南国・太平洋（太平洋ブルー・南国砂浜島・プレート境界・マリアナ海溝）
+    g.fillStyle = "#147aa8";
+    g.fillRect(0, 0, 1024, 1024);
+    // 南国の白い砂浜島（中央＆北東＆南西）
+    g.fillStyle = "#f4dc9e";
+    [[512, 512, 175], [760, 260, 140], [260, 760, 145]].forEach(([cx, cy, r]) => {
+      g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.fill();
+    });
+    // マリアナ海溝（南東の超深い濃紺エリア）
+    g.fillStyle = "#04162b";
+    g.fillRect(600, 610, 240, 280);
+    g.strokeStyle = "#00ccff";
+    g.lineWidth = 5;
+    g.strokeRect(600, 610, 240, 280);
+    // プレート境界ライン
+    g.strokeStyle = "rgba(255, 190, 90, 0.55)";
+    g.lineWidth = 10;
+    g.beginPath(); g.moveTo(100, 180); g.lineTo(920, 820); g.stroke();
+  } else {
+    // 🌊 大型リゾートプール（白いタイル広場・流れるプール・大きいプール・深いプール・屋台通り）
+    g.fillStyle = "#efeae0";
+    g.fillRect(0, 0, 1024, 1024);
+    // 北：屋台ストリート舗装
+    g.fillStyle = "#d9cfc1";
+    g.fillRect(100, 170, 824, 110);
+    // 西：流れるプール底
+    g.fillStyle = "#1582ba";
+    g.beginPath(); g.arc(325, 472, 120, 0, Math.PI * 2); g.fill();
+    g.fillStyle = "#efeae0";
+    g.beginPath(); g.arc(325, 472, 46, 0, Math.PI * 2); g.fill();
+    // 東：大きいプール底
+    g.fillStyle = "#1492cc";
+    g.fillRect(580, 360, 240, 260);
+    // 南：深いプール（ダイビングプール）底
+    g.fillStyle = "#093c66";
+    g.fillRect(420, 680, 184, 160);
+  }
 
-  // 北西：リゾート・流れるプール地区（白いタイル広場）
-  g.fillStyle = "#ebe6dc";
-  g.fillRect(40, 40, 430, 430);
-  // 北東：アマゾン川ジャングル地区（深い森の土と苔）
-  g.fillStyle = "#2d6a4f";
-  g.fillRect(540, 40, 444, 430);
-  g.fillStyle = "#1b7a78";
-  g.fillRect(670, 40, 145, 430);
-  // 南：サンゴビーチ地区（明るい砂浜＆浅瀬）
-  g.fillStyle = "#f2d694";
-  g.fillRect(40, 560, 944, 424);
-  g.fillStyle = "#2a9db8";
-  g.fillRect(180, 680, 664, 280);
-  // 中央：APEX風スタジアムコンクリート拠点
-  g.fillStyle = "#3a4358";
-  g.fillRect(390, 390, 244, 244);
-  g.strokeStyle = "rgba(255,232,102,0.5)";
-  g.lineWidth = 6;
-  g.strokeRect(394, 394, 236, 236);
-
-  // 薄い戦術グリッド
   g.strokeStyle = "rgba(255,255,255,0.06)";
   g.lineWidth = 1.5;
   for (let i = 0; i <= 1024; i += 64) {
     g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 1024); g.stroke();
     g.beginPath(); g.moveTo(0, i); g.lineTo(1024, i); g.stroke();
   }
-
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
@@ -228,7 +276,7 @@ function createOpenWorldGroundTexture() {
 
 const floorMesh = new THREE.Mesh(
   new THREE.PlaneGeometry(WORLD_SIZE, WORLD_SIZE),
-  new THREE.MeshStandardMaterial({ map: createOpenWorldGroundTexture(), roughness: 0.85 })
+  new THREE.MeshStandardMaterial({ map: createGroundTextureForMap("resort_pool"), roughness: 0.85 })
 );
 floorMesh.rotation.x = -Math.PI / 2;
 floorMesh.receiveShadow = true;
@@ -442,15 +490,31 @@ function createAxolotlMesh(skin, isSpectator = false) {
   return { root, bodyGroup, tail: tailGroup, gillPivots, leftLeg, rightLeg, leftArm, rightArm, gunModels, marker, stealthMats };
 }
 
-// ===== プール・川の水深判定（オープンワールド内の北西プール＆北東アマゾン川） =====
-const POOL_CENTER = { x: -80, z: -80 };
+// ===== 各マップの水深判定（流れるプール・大きいプール・深いプール・アマゾン川・マリアナ海溝！） =====
+const POOL_CENTER = { x: -95, z: -20 };
 function getWaterInfoAt(wx, wz) {
   if (customGLTFScene) return { inWater: false, bottomY: 0, surfaceY: 0, biome: "custom" };
-  // 北西：流れるプール（ドーナツ水流 半径16〜42）
-  const pr = Math.hypot(wx - POOL_CENTER.x, wz - POOL_CENTER.z);
-  if (pr > 16.0 && pr < 42.0) return { inWater: true, bottomY: -1.35, surfaceY: 0.28, biome: "pool" };
-  // 北東：アマゾン川（X: +46〜+92, Z: -145〜-15）
-  if (wx > 46 && wx < 92 && wz < -15 && wz > -145) return { inWater: true, bottomY: -1.25, surfaceY: 0.24, biome: "river" };
+  if (config.stageId === "resort_pool") {
+    // 1. 流れるプール（ドーナツ半径 24〜60）
+    const pr = Math.hypot(wx - POOL_CENTER.x, wz - POOL_CENTER.z);
+    if (pr > 24.0 && pr < 60.0) return { inWater: true, bottomY: -1.5, surfaceY: 0.28, biome: "pool" };
+    // 2. 大きいプール（X: +35〜+155, Z: -75〜+55）
+    if (wx > 35 && wx < 155 && wz > -75 && wz < 55) return { inWater: true, bottomY: -1.8, surfaceY: 0.28, biome: "bigpool" };
+    // 3. 深いプール（ダイビングプール X: -45〜+45, Z: +85〜+165 水深 -4.5m!）
+    if (wx > -45 && wx < 45 && wz > 85 && wz < 165) return { inWater: true, bottomY: -4.5, surfaceY: 0.28, biome: "deeppool" };
+  } else if (config.stageId === "amazon_brazil") {
+    // アマゾン大河（X: -38〜+38）
+    if (Math.abs(wx) < 38) return { inWater: true, bottomY: -1.8, surfaceY: 0.25, biome: "river" };
+  } else if (config.stageId === "pacific_tropics") {
+    // マリアナ海溝（南東 X: +45〜+165, Z: +50〜+190 超深海 -8.5m!!）
+    if (wx > 45 && wx < 165 && wz > 50 && wz < 190) return { inWater: true, bottomY: -8.5, surfaceY: 0.2, biome: "mariana" };
+    // 太平洋の浅瀬（南国島の周囲）
+    const onIsland =
+      Math.hypot(wx, wz) < 86 ||
+      Math.hypot(wx - 125, wz + 125) < 70 ||
+      Math.hypot(wx + 125, wz - 125) < 72;
+    if (!onIsland) return { inWater: true, bottomY: -1.6, surfaceY: 0.22, biome: "ocean" };
+  }
   return { inWater: false, bottomY: 0, surfaceY: 0, biome: "land" };
 }
 
@@ -587,20 +651,82 @@ function addPalmTree(x, z, scale = 1.1) {
   stageGroup.add(g);
 }
 
+// 🏮 屋台（大型リゾートプール用）
+function addFoodStall(x, z, roofColor) {
+  const g = new THREE.Group();
+  g.position.set(x, 0, z);
+  const counter = new THREE.Mesh(new THREE.BoxGeometry(8, 2.2, 4.5), new THREE.MeshStandardMaterial({ color: 0xf4e3c1, roughness: 0.6 }));
+  counter.position.y = 1.1; g.add(counter);
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(9.2, 0.9, 5.8), new THREE.MeshStandardMaterial({ color: roofColor, roughness: 0.4 }));
+  roof.position.y = 4.6; g.add(roof);
+  [[-3.6, -1.8], [3.6, -1.8], [-3.6, 1.8], [3.6, 1.8]].forEach(([px, pz]) => {
+    const p = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 4.5, 8), new THREE.MeshStandardMaterial({ color: 0x8b5a2b }));
+    p.position.set(px, 2.25, pz); g.add(p);
+  });
+  // 可愛い提灯
+  [-2.4, 0, 2.4].forEach((lx) => {
+    const lan = new THREE.Mesh(new THREE.SphereGeometry(0.45, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffe866 }));
+    lan.position.set(lx, 3.85, 2.5); g.add(lan);
+  });
+  stageGroup.add(g);
+  stageColliders.push(counter, roof);
+  stageBoxes.push({ box: new THREE.Box3().setFromObject(counter), topY: 2.3 });
+}
+
+// 🏠 ブラジル風のカラフルな村の家
+function addVillageHouse(x, z, wallCol, roofCol, rotY = 0) {
+  const g = new THREE.Group();
+  g.position.set(x, 0, z);
+  g.rotation.y = rotY;
+  const body = new THREE.Mesh(new THREE.BoxGeometry(11, 6.5, 9), new THREE.MeshStandardMaterial({ color: wallCol, roughness: 0.65 }));
+  body.position.y = 3.25; g.add(body);
+  const roof = new THREE.Mesh(new THREE.ConeGeometry(8.5, 3.8, 4), new THREE.MeshStandardMaterial({ color: roofCol, roughness: 0.5 }));
+  roof.rotation.y = Math.PI / 4;
+  roof.position.y = 8.4; g.add(roof);
+  stageGroup.add(g);
+  stageColliders.push(body, roof);
+  stageBoxes.push({ box: new THREE.Box3().setFromObject(body), topY: 6.6 });
+}
+
+// 🌋 海底火山（噴火口＆マグマ発光！）
+const volcanoPos = { x: -115, z: -115 };
+function addUnderwaterVolcano(x, z) {
+  const cone = new THREE.Mesh(
+    new THREE.CylinderGeometry(11, 34, 24, 16),
+    new THREE.MeshStandardMaterial({ color: 0x3b3336, roughness: 0.85 })
+  );
+  cone.position.set(x, 12, z);
+  stageGroup.add(cone);
+  stageColliders.push(cone);
+
+  const magma = new THREE.Mesh(
+    new THREE.CircleGeometry(10.5, 16),
+    new THREE.MeshBasicMaterial({ color: 0xff3d00 })
+  );
+  magma.rotation.x = -Math.PI / 2;
+  magma.position.set(x, 24.1, z);
+  stageGroup.add(magma);
+}
+
 function buildOpenWorld() {
   clearStageObjects();
+  const meta = MAP_META[config.stageId] || MAP_META.resort_pool;
+  scene.background = new THREE.Color(meta.sky);
+  scene.fog = new THREE.Fog(meta.fog, 180, 540);
+  floorMesh.material.map = createGroundTextureForMap(config.stageId);
+  floorMesh.material.needsUpdate = true;
 
-  // 周囲の海＆空＆太陽＆雲
+  // 周囲の海＆太陽
   const oceanTex = createWaterTexture("#008ec2", "rgba(180,245,255,0.4)", "rgba(255,255,255,0.3)");
-  oceanTex.repeat.set(28, 28);
-  const ocean = new THREE.Mesh(new THREE.PlaneGeometry(900, 900), new THREE.MeshStandardMaterial({ map: oceanTex, roughness: 0.15 }));
+  oceanTex.repeat.set(36, 36);
+  const ocean = new THREE.Mesh(new THREE.PlaneGeometry(1400, 1400), new THREE.MeshStandardMaterial({ map: oceanTex, roughness: 0.15 }));
   ocean.rotation.x = -Math.PI / 2;
-  ocean.position.y = -1.2;
+  ocean.position.y = -1.5;
   stageGroup.add(ocean);
   animatedWaters.push({ type: "scroll", tex: oceanTex, vx: 0.06, vy: 0.04 });
 
-  const sun = new THREE.Mesh(new THREE.SphereGeometry(10, 16, 16), new THREE.MeshBasicMaterial({ color: 0xfff5b8 }));
-  sun.position.set(130, 110, -140);
+  const sun = new THREE.Mesh(new THREE.SphereGeometry(14, 16, 16), new THREE.MeshBasicMaterial({ color: 0xfff5b8 }));
+  sun.position.set(190, 150, -210);
   stageGroup.add(sun);
 
   if (customGLTFScene) {
@@ -611,93 +737,178 @@ function buildOpenWorld() {
     return;
   }
 
-  hudStageName.textContent = "AXOLOTL OPEN WORLD";
+  hudStageName.textContent = meta.name;
 
-  // 1. 🏙️ 中央エリア：APEX風高台スタジアム＆段差テラス＆観戦ウーパー！
-  addSteppedPlatform(0, -24, 18, 2.8, 9, 0x3b4761, 0xffe866);
-  addSteppedPlatform(0, 24, 18, 2.8, 9, 0x3b4761, 0x00ccff);
-  addSteppedPlatform(-26, 0, 10, 2.4, 14, 0x455270, 0xff597b);
-  addSteppedPlatform(26, 0, 10, 2.4, 14, 0x455270, 0x4ff27c);
-  // 観戦ウーパー（中央スタジアムの北と南に応援席！）
-  [-36, 36].forEach((sz, idx) => {
-    for (let i = 0; i < 6; i++) {
-      const sp = createAxolotlMesh(AXOLOTL_SKINS[(i + idx * 2) % AXOLOTL_SKINS.length], true);
-      sp.root.position.set(-15 + i * 6, 0.2, sz);
-      sp.root.rotation.y = idx === 0 ? 0 : Math.PI;
-      stageGroup.add(sp.root);
-      spectators.push({ mesh: sp.root, baseY: 0.2, phase: i + idx * 2 });
+  if (config.stageId === "resort_pool") {
+    // ===== ① 🌊 大型リゾートプール（流れるプール・大きいプール・深いプール・屋台通り） =====
+    // 1. 流れるプール（ドーナツ水流・浮き輪のみ！）
+    const poolTex = createWaterTexture("rgba(12, 168, 224, 0.55)", "rgba(215, 252, 255, 0.78)", "rgba(255, 255, 255, 0.6)");
+    poolTex.repeat.set(12, 12);
+    const poolGeo = new THREE.RingGeometry(24.0, 60.0, 72, 12);
+    poolGeo.rotateX(-Math.PI / 2);
+    const poolWater = new THREE.Mesh(poolGeo, new THREE.MeshStandardMaterial({ map: poolTex, color: 0x3ad6ff, transparent: true, opacity: 0.62, roughness: 0.06, depthWrite: false }));
+    poolWater.position.set(POOL_CENTER.x, 0.28, POOL_CENTER.z);
+    stageGroup.add(poolWater);
+    animatedWaters.push({ type: "ring", mesh: poolWater, geo: poolGeo, speed: -0.2 });
+    // 動かせる浮き輪（流れるプール上は浮き輪のみ！）
+    addDuckFloat(POOL_CENTER.x - 34, POOL_CENTER.z - 22, 0xffe047, true);
+    addDuckFloat(POOL_CENTER.x + 34, POOL_CENTER.z + 22, 0xff85b8, true);
+    addDuckFloat(POOL_CENTER.x - 38, POOL_CENTER.z + 20, 0x4ff27c, false);
+    addDuckFloat(POOL_CENTER.x + 38, POOL_CENTER.z - 20, 0x4cc9f0, false);
+    addDuckFloat(POOL_CENTER.x, POOL_CENTER.z + 42, 0xff9f1c, false);
+    addDuckFloat(POOL_CENTER.x, POOL_CENTER.z - 42, 0xb565f2, false);
+    // 中央リゾート島
+    addSteppedPlatform(POOL_CENTER.x, POOL_CENTER.z, 16, 2.4, 14, 0xf7d794, 0xff85a2);
+
+    // 2. 大きいプール（東側 120x130 の巨大プール＋コースロープ！）
+    const bigTex = createWaterTexture("rgba(18, 178, 232, 0.55)", "rgba(215, 252, 255, 0.7)", "rgba(255, 255, 255, 0.5)");
+    bigTex.repeat.set(8, 8);
+    const bigPool = new THREE.Mesh(new THREE.PlaneGeometry(120, 130), new THREE.MeshStandardMaterial({ map: bigTex, transparent: true, opacity: 0.6, roughness: 0.08, depthWrite: false }));
+    bigPool.rotation.x = -Math.PI / 2; bigPool.position.set(95, 0.28, -10); stageGroup.add(bigPool);
+    animatedWaters.push({ type: "scroll", tex: bigTex, vx: 0.04, vy: 0.06 });
+    for (let lx = 55; lx <= 135; lx += 20) {
+      const rope = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 128, 6), new THREE.MeshBasicMaterial({ color: lx % 40 === 15 ? 0xff4f94 : 0xffe866 }));
+      rope.rotation.x = Math.PI / 2; rope.position.set(lx, 0.35, -10); stageGroup.add(rope);
     }
-  });
 
-  // 2. 🌊 北西バイオーム：流れるプール・リゾート地区（プール上は浮き輪のみ！）
-  const poolTex = createWaterTexture("rgba(12, 168, 224, 0.55)", "rgba(215, 252, 255, 0.78)", "rgba(255, 255, 255, 0.6)");
-  poolTex.repeat.set(10, 10);
-  const poolGeo = new THREE.RingGeometry(16.0, 42.0, 64, 10);
-  poolGeo.rotateX(-Math.PI / 2);
-  const poolWater = new THREE.Mesh(poolGeo, new THREE.MeshStandardMaterial({ map: poolTex, color: 0x3ad6ff, transparent: true, opacity: 0.62, roughness: 0.06, depthWrite: false }));
-  poolWater.position.set(POOL_CENTER.x, 0.28, POOL_CENTER.z);
-  stageGroup.add(poolWater);
-  animatedWaters.push({ type: "ring", mesh: poolWater, geo: poolGeo, speed: -0.22 });
-  // 動かせる浮き輪（プール上は浮き輪のみ！）
-  addDuckFloat(POOL_CENTER.x - 24, POOL_CENTER.z - 16, 0xffe047, true);
-  addDuckFloat(POOL_CENTER.x + 24, POOL_CENTER.z + 16, 0xff85b8, true);
-  addDuckFloat(POOL_CENTER.x - 26, POOL_CENTER.z + 14, 0x4ff27c, false);
-  addDuckFloat(POOL_CENTER.x + 26, POOL_CENTER.z - 14, 0x4cc9f0, false);
-  addDuckFloat(POOL_CENTER.x, POOL_CENTER.z + 28, 0xff9f1c, false);
-  // 中央島＆プールサイドのヤシの木＆螺旋スライダー
-  addSteppedPlatform(POOL_CENTER.x, POOL_CENTER.z, 11, 2.0, 9, 0xf7d794, 0xff85a2);
-  addPalmTree(POOL_CENTER.x - 48, POOL_CENTER.z - 42, 1.3);
-  addPalmTree(POOL_CENTER.x + 48, POOL_CENTER.z - 42, 1.2);
-  addPalmTree(POOL_CENTER.x - 48, POOL_CENTER.z + 42, 1.2);
+    // 3. 深いプール（南側 水深 -4.5m ＋ 3段飛び込み台タワー！）
+    const deepPool = new THREE.Mesh(new THREE.PlaneGeometry(90, 80), new THREE.MeshStandardMaterial({ color: 0x074b7a, transparent: true, opacity: 0.68, roughness: 0.08, depthWrite: false }));
+    deepPool.rotation.x = -Math.PI / 2; deepPool.position.set(0, 0.28, 125); stageGroup.add(deepPool);
+    // 飛び込み台タワー（3段）
+    addSteppedPlatform(0, 74, 10, 3.2, 8, 0xffffff, 0x00b4d8);
+    addStageBox(0, 3.4, 83, 3.2, 0.4, 11, 0xffe866, true); // 飛び込み板！
+    addSteppedPlatform(-14, 74, 7, 5.2, 7, 0xffffff, 0xff597b);
+    addStageBox(-14, 5.4, 82, 2.8, 0.4, 10, 0xff597b, true); // 高い飛び込み板！
 
-  // 3. 🌿 北東バイオーム：アマゾン川ジャングル地区
-  const riverTex = createWaterTexture("rgba(18, 128, 122, 0.56)", "rgba(170, 245, 225, 0.5)", "rgba(255, 255, 255, 0.35)");
-  riverTex.repeat.set(4, 10);
-  const riverGeo = new THREE.PlaneGeometry(46, 130, 14, 30);
-  riverGeo.rotateX(-Math.PI / 2);
-  const riverMesh = new THREE.Mesh(riverGeo, new THREE.MeshStandardMaterial({ map: riverTex, color: 0x26b5a9, transparent: true, opacity: 0.58, roughness: 0.1, depthWrite: false }));
-  riverMesh.position.set(69, 0.24, -80);
-  stageGroup.add(riverMesh);
-  animatedWaters.push({ type: "plane", mesh: riverMesh, geo: riverGeo, tex: riverTex, vx: 0, vy: 0.42 });
-  addHillMound(118, -60, 14, 5.5, 0x3f8f5c);
-  addHillMound(118, -110, 14, 6.0, 0x2d6a4f);
-  addSteppedPlatform(69, -75, 14, 2.4, 8, 0x8d5524, 0x74c69d);
+    // 4. 屋台通り（北側 Z=-155 に6軒のカラフルな屋台！）
+    const stallColors = [0xff4f94, 0x00ccff, 0xffbe0b, 0x4ff27c, 0xff7714, 0xb565f2];
+    for (let i = 0; i < 6; i++) addFoodStall(-110 + i * 44, -155, stallColors[i]);
 
-  // 4. 🐠 南バイオーム：サンゴの海岸＆ビーチ地区
-  addHillMound(-45, 88, 14, 4.8, 0x2ec4b6);
-  addHillMound(45, 88, 14, 4.8, 0xb565f2);
-  addSteppedPlatform(0, 92, 22, 2.8, 10, 0x8d5b4c, 0xffe866);
-  addSteppedPlatform(-75, 78, 14, 2.4, 9, 0xff8fab, 0xffffff);
-  addSteppedPlatform(75, 78, 14, 2.4, 9, 0x4cc9f0, 0xffffff);
+    // 5. 巨大螺旋ウォータースライダー＆リゾートホテル＆ヤシの木＆観戦ウーパー
+    const slidePts = [];
+    for (let i = 0; i <= 32; i++) {
+      const t = i / 32, a = t * Math.PI * 3.5;
+      slidePts.push(new THREE.Vector3(-185 + Math.cos(a) * 14, 38 - t * 36, -155 + Math.sin(a) * 14));
+    }
+    stageGroup.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(slidePts), 48, 2.2, 10, false), new THREE.MeshStandardMaterial({ color: 0xff597b, roughness: 0.25 })));
+    [[-180, -60], [-180, 60], [190, -80], [190, 80], [-140, 175], [140, 175], [0, -210]].forEach(([px, pz]) => addPalmTree(px, pz, 1.5));
+    [[-210, 0, 26, 36, 70, 0xfff8ec], [210, 0, 26, 32, 70, 0xffe8d6]].forEach(([hx, hz, w, h, d, col]) => {
+      const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ color: col }));
+      b.position.set(hx, h / 2, hz); stageGroup.add(b);
+    });
+    for (let i = 0; i < 8; i++) {
+      const sp = createAxolotlMesh(AXOLOTL_SKINS[i % AXOLOTL_SKINS.length], true);
+      sp.root.position.set(-28 + i * 8, 0.2, -98); stageGroup.add(sp.root);
+      spectators.push({ mesh: sp.root, baseY: 0.2, phase: i });
+    }
+  } else if (config.stageId === "amazon_brazil") {
+    // ===== ② 🌿 アマゾン川・ブラジル（大河・ジャングル・畑・ブラジルの村） =====
+    // 1. 雄大なアマゾン川（中央を南北に貫く！）
+    const riverTex = createWaterTexture("rgba(18, 128, 122, 0.56)", "rgba(170, 245, 225, 0.5)", "rgba(255, 255, 255, 0.35)");
+    riverTex.repeat.set(5, 16);
+    const riverGeo = new THREE.PlaneGeometry(76, WORLD_SIZE - 20, 14, 36);
+    riverGeo.rotateX(-Math.PI / 2);
+    const riverMesh = new THREE.Mesh(riverGeo, new THREE.MeshStandardMaterial({ map: riverTex, color: 0x26b5a9, transparent: true, opacity: 0.58, roughness: 0.1, depthWrite: false }));
+    riverMesh.position.set(0, 0.25, 0); stageGroup.add(riverMesh);
+    animatedWaters.push({ type: "plane", mesh: riverMesh, geo: riverGeo, tex: riverTex, vx: 0, vy: 0.45 });
+    // 北の崖の大滝
+    const fallTex = createWaterTexture("#36c2d6", "rgba(255,255,255,0.75)", "rgba(255,255,255,0.85)");
+    fallTex.repeat.set(3, 3);
+    const wf = new THREE.Mesh(new THREE.PlaneGeometry(58, 48), new THREE.MeshStandardMaterial({ map: fallTex, transparent: true, opacity: 0.88 }));
+    wf.position.set(0, 22, -252); stageGroup.add(wf);
+    animatedWaters.push({ type: "scroll", tex: fallTex, vx: 0, vy: 0.95 });
+    // 川をまたぐ丸太橋＆ハスの葉
+    addSteppedPlatform(0, -65, 24, 2.2, 10, 0x8d5524, 0x74c69d);
+    addSteppedPlatform(0, 65, 24, 2.2, 10, 0x8d5524, 0x74c69d);
 
-  // 外周の山＆岩壁
-  const mountainMat = new THREE.MeshStandardMaterial({ color: 0x4a5d6e, roughness: 0.85 });
-  for (let i = 0; i < 24; i++) {
-    const a = (i / 24) * Math.PI * 2;
-    const r = HALF_WORLD + 24 + (i % 3) * 14;
-    const h = 28 + (i % 4) * 14;
-    const m = new THREE.Mesh(new THREE.ConeGeometry(24, h, 7), mountainMat);
-    m.position.set(Math.cos(a) * r, h / 2 - 2, Math.sin(a) * r);
-    stageGroup.add(m);
+    // 2. 西側：深いジャングル（熱帯樹・苔の丘・ジャングル遺跡段差）
+    addHillMound(-115, -90, 24, 8.5, 0x2d6a4f);
+    addHillMound(-125, 85, 26, 9.0, 0x40916c);
+    addSteppedPlatform(-145, 0, 26, 4.2, 22, 0x7f8c7d, 0x95d5b2); // 遺跡ピラミッド！
+    for (let i = 0; i < 20; i++) {
+      const tx = -65 - (i % 5) * 38, tz = -180 + Math.floor(i / 5) * 115 + (i % 2) * 25;
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.5, 16, 8), new THREE.MeshStandardMaterial({ color: 0x6f4518 }));
+      trunk.position.set(tx, 8, tz); stageGroup.add(trunk);
+      const canopy = new THREE.Mesh(new THREE.DodecahedronGeometry(8.5), new THREE.MeshStandardMaterial({ color: 0x1f6e43 }));
+      canopy.position.set(tx, 18, tz); stageGroup.add(canopy);
+    }
+
+    // 3. 北東側：ブラジルの広大な畑（作物の畝＆納屋＆見張り台）
+    for (let row = 0; row < 8; row++) {
+      const crop = new THREE.Mesh(new THREE.BoxGeometry(110, 1.6, 4.2), new THREE.MeshStandardMaterial({ color: row % 2 === 0 ? 0x52b788 : 0x74c69d }));
+      crop.position.set(130, 0.8, -175 + row * 17); stageGroup.add(crop);
+    }
+    addVillageHouse(195, -135, 0xd4a373, 0x9b2226, -Math.PI / 2); // 農家の納屋
+
+    // 4. 南東側：カラフルなブラジルの村（家々＋村の広場＋応援ウーパー！）
+    const hCols = [[0xffd166, 0xe63946], [0x8ecae6, 0xfb8500], [0xffafcc, 0x219ebc], [0xcaffbf, 0xff595e], [0xfde4cf, 0x8338ec], [0xfff1d0, 0xe76f51]];
+    [
+      [95, 75], [145, 75], [190, 95], [95, 145], [145, 155], [190, 160],
+    ].forEach(([hx, hz], idx) => addVillageHouse(hx, hz, hCols[idx][0], hCols[idx][1], (idx % 3) * 0.4));
+    addSteppedPlatform(135, 115, 16, 2.2, 14, 0xd4a373, 0xffe866);
+    for (let i = 0; i < 6; i++) {
+      const sp = createAxolotlMesh(AXOLOTL_SKINS[i % AXOLOTL_SKINS.length], true);
+      sp.root.position.set(120 + i * 6, 2.3, 115); stageGroup.add(sp.root);
+      spectators.push({ mesh: sp.root, baseY: 2.3, phase: i });
+    }
+  } else {
+    // ===== ③ 🌺 南国・太平洋（南国の島・地殻プレート段差・海底火山・マリアナ海溝） =====
+    // 1. 太平洋の海面
+    const pacTex = createWaterTexture("rgba(10, 132, 195, 0.52)", "rgba(180, 245, 255, 0.6)", "rgba(255, 255, 255, 0.45)");
+    pacTex.repeat.set(16, 16);
+    const pacWater = new THREE.Mesh(new THREE.PlaneGeometry(WORLD_SIZE, WORLD_SIZE), new THREE.MeshStandardMaterial({ map: pacTex, transparent: true, opacity: 0.55, roughness: 0.08, depthWrite: false }));
+    pacWater.rotation.x = -Math.PI / 2; pacWater.position.y = 0.22; stageGroup.add(pacWater);
+    animatedWaters.push({ type: "scroll", tex: pacTex, vx: 0.07, vy: 0.05 });
+
+    // 2. 地殻プレートの巨大段差（太平洋プレートの境界テラス！）
+    addSteppedPlatform(-30, -30, 56, 3.6, 22, 0x5c6b73, 0xffb703);
+    addSteppedPlatform(35, 15, 48, 2.8, 20, 0x6d7d87, 0x4cc9f0);
+    addSteppedPlatform(-95, 55, 34, 3.2, 24, 0x5c6b73, 0x4ff27c);
+
+    // 3. 海底火山（北西にそびえるマグマ火口！）
+    addUnderwaterVolcano(volcanoPos.x, volcanoPos.z);
+
+    // 4. マリアナ海溝（南東に口を開ける超深海 -8.5m ＆ 観測ブリッジ！）
+    const trenchRimMat = new THREE.MeshStandardMaterial({ color: 0x16263b, roughness: 0.85 });
+    const trenchWallN = new THREE.Mesh(new THREE.BoxGeometry(120, 10, 6), trenchRimMat);
+    trenchWallN.position.set(105, -4.5, 48); stageGroup.add(trenchWallN);
+    const trenchWallS = new THREE.Mesh(new THREE.BoxGeometry(120, 10, 6), trenchRimMat);
+    trenchWallS.position.set(105, -4.5, 192); stageGroup.add(trenchWallS);
+    // 海溝の上を跨ぐ観測ブリッジ
+    addSteppedPlatform(105, 120, 18, 2.6, 130, 0x2b3b52, 0x00ccff);
+
+    // 5. 南国の島々（ヤシの木・わらぶき南国コテージ・応援ウーパー）
+    [[0, 0], [125, -125], [-125, 125]].forEach(([ix, iz], idx) => {
+      addHillMound(ix, iz, 28, 3.2, 0xf4dc9e);
+      addPalmTree(ix - 18, iz - 14, 1.5);
+      addPalmTree(ix + 18, iz + 14, 1.4);
+      addVillageHouse(ix + 14, iz - 14, 0xf7e1b5, 0xd4a373, idx);
+    });
+    for (let i = 0; i < 6; i++) {
+      const sp = createAxolotlMesh(AXOLOTL_SKINS[i % AXOLOTL_SKINS.length], true);
+      sp.root.position.set(-15 + i * 6, 3.8, -30); stageGroup.add(sp.root);
+      spectators.push({ mesh: sp.root, baseY: 3.8, phase: i });
+    }
   }
 
-  // 📦 APEX風 サプライビン（12個）
+  // 📦 各マップ共通：APEX風 サプライビン（16個）
   [
-    [-16, -16], [16, 16], [-16, 16], [16, -16],
-    [-80, -30], [-126, -80], [40, -75], [105, -80],
-    [-32, 82], [32, 82], [-88, 60], [88, 60],
+    [-40, -40], [40, 40], [-40, 40], [40, -40],
+    [-120, -40], [120, -40], [-120, 40], [120, 40],
+    [-160, -140], [160, -140], [-160, 140], [160, 140],
+    [0, -140], [0, 140], [-180, 0], [180, 0],
   ].forEach(([bx, bz]) => addSupplyBin(bx, bz));
 
-  // 🛫 APEX風 ジャンプタワー（4基：マップの四方から大滑空！）
-  [[-118, -118], [118, -118], [-118, 118], [118, 118]].forEach(([jx, jz]) => addJumpTower(jx, jz));
+  // 🛫 各マップ共通：APEX風 ジャンプタワー（6基：超広大520x520を爽快に滑空移動！）
+  [[-190, -180], [190, -180], [-190, 180], [190, 180], [0, -195], [0, 195]].forEach(([jx, jz]) => addJumpTower(jx, jz));
 }
 
 // ===== 🔴 APEX風 収縮リング =====
-const ringState = { active: false, radius: 155, minRadius: 14, shrinkSpeed: 1.05, mesh: null };
+const ringState = { active: false, radius: 248, minRadius: 18, shrinkSpeed: 1.55, mesh: null };
 function setupRing() {
   if (ringState.mesh) scene.remove(ringState.mesh);
   ringState.active = config.rule === "br";
-  ringState.radius = 152;
+  ringState.radius = 248;
   if (!ringState.active) return;
   const geo = new THREE.CylinderGeometry(1, 1, 55, 64, 1, true);
   const mat = new THREE.MeshBasicMaterial({ color: 0xff2e55, transparent: true, opacity: 0.28, side: THREE.DoubleSide, depthWrite: false });
@@ -1298,7 +1509,7 @@ class Fighter {
       if (this.isPlayer) window.soundFX?.dash(false);
     }
 
-    let speed = 15.5 * this.buffs.spd * (this.awakeTimer > 0 ? 1.18 : 1.0);
+    let speed = 18.0 * this.buffs.spd * (this.awakeTimer > 0 ? 1.18 : 1.0);
     if (this.slideTimer > 0) speed *= 1.55;
     else if (inPoolWater) speed *= 0.78;
     if (this.isCharging) speed *= 0.78;
@@ -1359,6 +1570,12 @@ class Fighter {
       if (this.pos.y <= validHit.point.y + 0.35) { this.pos.y = validHit.point.y; this.vel.y = 0; this.onGround = true; }
     } else if (this.pos.y <= waterBaseY) {
       this.pos.y = waterBaseY; this.vel.y = 0; this.onGround = true;
+    }
+
+    // 🌋 南国・太平洋の海底火山の熱上昇気流！
+    if (config.stageId === "pacific_tropics" && Math.hypot(this.pos.x - volcanoPos.x, this.pos.z - volcanoPos.z) < 16) {
+      this.vel.y = Math.max(this.vel.y, 16.0);
+      this.onGround = false;
     }
 
     // 🛫 ジャンプタワー（乗ると上空へ大ジャンプ＆滑空！）
@@ -1626,13 +1843,23 @@ function drawMiniMap() {
   miniMapCtx.fillRect(0, 0, w, h);
 
   const toM = (val) => ((val + HALF_WORLD) / WORLD_SIZE) * w;
-  // バイオーム色分け
-  miniMapCtx.fillStyle = "rgba(58, 214, 255, 0.35)";
-  miniMapCtx.beginPath(); miniMapCtx.arc(toM(POOL_CENTER.x), toM(POOL_CENTER.z), (42 / WORLD_SIZE) * w, 0, Math.PI * 2); miniMapCtx.fill();
-  miniMapCtx.fillStyle = "rgba(38, 181, 169, 0.35)";
-  miniMapCtx.fillRect(toM(46), toM(-145), (46 / WORLD_SIZE) * w, (130 / WORLD_SIZE) * h);
-  miniMapCtx.fillStyle = "rgba(242, 214, 148, 0.25)";
-  miniMapCtx.fillRect(0, toM(50), w, (110 / WORLD_SIZE) * h);
+  if (config.stageId === "resort_pool") {
+    miniMapCtx.fillStyle = "rgba(58, 214, 255, 0.4)";
+    miniMapCtx.beginPath(); miniMapCtx.arc(toM(POOL_CENTER.x), toM(POOL_CENTER.z), (60 / WORLD_SIZE) * w, 0, Math.PI * 2); miniMapCtx.fill();
+    miniMapCtx.fillRect(toM(35), toM(-75), (120 / WORLD_SIZE) * w, (130 / WORLD_SIZE) * h);
+    miniMapCtx.fillStyle = "rgba(10, 75, 130, 0.65)";
+    miniMapCtx.fillRect(toM(-45), toM(85), (90 / WORLD_SIZE) * w, (80 / WORLD_SIZE) * h);
+  } else if (config.stageId === "amazon_brazil") {
+    miniMapCtx.fillStyle = "rgba(38, 181, 169, 0.45)";
+    miniMapCtx.fillRect(toM(-38), 0, (76 / WORLD_SIZE) * w, h);
+    miniMapCtx.fillStyle = "rgba(140, 100, 50, 0.45)";
+    miniMapCtx.fillRect(toM(65), toM(-180), (130 / WORLD_SIZE) * w, (140 / WORLD_SIZE) * h);
+  } else {
+    miniMapCtx.fillStyle = "rgba(255, 65, 20, 0.6)";
+    miniMapCtx.beginPath(); miniMapCtx.arc(toM(volcanoPos.x), toM(volcanoPos.z), (24 / WORLD_SIZE) * w, 0, Math.PI * 2); miniMapCtx.fill();
+    miniMapCtx.fillStyle = "rgba(4, 22, 43, 0.85)";
+    miniMapCtx.fillRect(toM(45), toM(50), (120 / WORLD_SIZE) * w, (140 / WORLD_SIZE) * h);
+  }
 
   // 🔴 セーフゾーンリング
   if (ringState.active) {
@@ -1704,9 +1931,9 @@ function updateHud() {
 // ===== TPSカメラ＆倒せる位置アイコン変化 =====
 function updateCamera() {
   if (state === "title") {
-    const a = elapsed * 0.16;
-    camera.position.set(Math.cos(a) * 110, 48, Math.sin(a) * 110);
-    camera.lookAt(0, 2, 0);
+    const a = elapsed * 0.14;
+    camera.position.set(Math.cos(a) * 185, 78, Math.sin(a) * 185);
+    camera.lookAt(0, 4, 0);
     return;
   }
   const p1 = fighters[0];
@@ -1841,6 +2068,17 @@ function setupUI() {
     [...p2Sw.children].forEach((el, i) => el.classList.toggle("selected", i === config.p2Skin));
   }
 
+  document.querySelectorAll("#stageGroup .choice-btn").forEach((b) => b.addEventListener("click", () => {
+    config.stageId = b.dataset.stage;
+    customGLTFScene = null;
+    config.customStageName = null;
+    stageDesc.textContent = MAP_META[config.stageId].desc;
+    customStageStatus.textContent = "ここに .glb ファイルをドロップ、またはクリックして選択";
+    btnClearStage.classList.add("hidden");
+    document.querySelectorAll("#stageGroup .choice-btn").forEach((x) => x.classList.toggle("active", x === b));
+    buildOpenWorld();
+  }));
+
   document.querySelectorAll("#ruleGroup .choice-btn").forEach((b) => b.addEventListener("click", () => {
     config.rule = b.dataset.rule;
     document.querySelectorAll("#ruleGroup .choice-btn").forEach((x) => x.classList.toggle("active", x === b));
@@ -1960,11 +2198,11 @@ function animate(now) {
     }
   }
 
-  // 動かせる浮き輪
+  // 動かせる浮き輪（流れるプール上）
   for (const fl of movableFloats) {
     const dx = fl.pos.x - POOL_CENTER.x, dz = fl.pos.z - POOL_CENTER.z;
     const r = Math.hypot(dx, dz);
-    if (r > 16 && r < 42) { fl.vel.x += (-dz / r) * 3.6 * dt; fl.vel.z += (dx / r) * 3.6 * dt; }
+    if (r > 24 && r < 60) { fl.vel.x += (-dz / r) * 3.8 * dt; fl.vel.z += (dx / r) * 3.8 * dt; }
     for (const f of fighters) {
       if (!f.alive || f.pos.y > 1.8) continue;
       const fx = fl.pos.x - f.pos.x, fz = fl.pos.z - f.pos.z, d = Math.hypot(fx, fz);

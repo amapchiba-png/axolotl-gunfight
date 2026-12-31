@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>AXOLOTL LEGENDS 3D — オープンワールド・ウーパールーパー銃撃戦</title>
-  <link rel="stylesheet" href="style.css?v=4.0" />
+  <link rel="stylesheet" href="style.css?v=4.1" />
   <script type="importmap">
     {
       "imports": {
@@ -125,7 +125,7 @@
           <span class="title-pink">AXOLOTL</span>
           <span class="title-lime">LEGENDS 3D</span>
         </h1>
-        <p class="subtitle">流れるプール・アマゾン川・サンゴビーチが繋がる広大なオープンワールド銃撃戦！</p>
+        <p class="subtitle">520×520の超広大オープンワールド！大型リゾートプール・ブラジルアマゾン川・南国太平洋で銃撃戦！</p>
 
         <div class="setup-grid">
           <div class="setup-box">
@@ -175,9 +175,14 @@
           </div>
 
           <div class="setup-box">
-            <h3>オープンワールド ＆ Blenderステージ</h3>
+            <h3>オープンワールド選択（520×520 超広大！）</h3>
+            <div class="btn-group" id="stageGroup">
+              <button class="choice-btn small active" data-stage="resort_pool">🌊 リゾートプール</button>
+              <button class="choice-btn small" data-stage="amazon_brazil">🌿 アマゾン川</button>
+              <button class="choice-btn small" data-stage="pacific_tropics">🌺 南国・太平洋</button>
+            </div>
             <div class="stage-desc" id="stageDesc">
-              🌊 流れるプール・🌿 アマゾン川・🐠 サンゴの海・🏙️ 中央スタジアムが1つの広大な世界に集結！物資ボックス＆ジャンプタワーを活用しよう！
+              流れるプール・大きいプール・飛び込み台付き深いプール・屋台通りが揃う大型リゾート！
             </div>
 
             <!-- Blender .glb / .gltf 読込エリア -->
@@ -259,7 +264,7 @@
     </div>
   </div>
 
-  <script src="audio.js?v=4.0"></script>
-  <script type="module" src="game.js?v=4.0"></script>
+  <script src="audio.js?v=4.1"></script>
+  <script type="module" src="game.js?v=4.1"></script>
 </body>
 </html>
