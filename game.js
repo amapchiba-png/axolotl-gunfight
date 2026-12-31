@@ -7,23 +7,23 @@ const HALF_WORLD = WORLD_SIZE / 2;
 const TOWER_GOAL_X = 95;
 const AXO_LEN = 2.2;
 const BASE_HP = 100;
-const CURRENT_VERSION = "4.3";
+const CURRENT_VERSION = "4.4";
 
 const MAP_META = {
   resort_pool: {
-    name: "🌊 大型リゾートプール",
-    desc: "流れるプール・大きいプール・飛び込み台付き深いプール・屋台通りが揃う大型リゾート！",
-    sky: 0x74cbff, fog: 0x74cbff,
+    name: "🌊 ゆるかわリゾートプール",
+    desc: "パステル色の流れるプール・大きいプール・深いプール・屋台通りが揃う夢のリゾート！",
+    sky: 0x9ce3ff, fog: 0xaee9ff,
   },
   amazon_brazil: {
-    name: "🌿 アマゾン川（ブラジル）",
-    desc: "雄大なアマゾン川・ジャングル・段々畑・カラフルなブラジルの村が広がる世界！",
-    sky: 0x7bc492, fog: 0x67a87d,
+    name: "🌿 ゆるかわアマゾン川",
+    desc: "パステルグリーンの森・アマゾン川・お花の畑・おもちゃ箱みたいなブラジルの村！",
+    sky: 0xa8f0c6, fog: 0xb8f5d2,
   },
   pacific_tropics: {
-    name: "🌺 南国・太平洋",
-    desc: "南国の島々・地殻プレート段差・噴き出す海底火山・超深いマリアナ海溝が広がる太平洋！",
-    sky: 0x4cc9f0, fog: 0x3aa6d6,
+    name: "🌺 ゆるかわ南国・太平洋",
+    desc: "マシュマロ雲と虹の下、南国の島・プレート段差・海底火山・マリアナ海溝を探検！",
+    sky: 0x8be4ff, fog: 0x9eebff,
   },
 };
 
@@ -310,79 +310,81 @@ function createWaterTexture(bgCol, causticCol, foamCol) {
   return tex;
 }
 
-// ===== ヒレ（外鰓・尾びれ）を綺麗に修正した二足歩行ウーパールーパー！ =====
+// ===== もちもち大福フォルムのゆるキャラ・ウーパールーパー モデル =====
 function createAxolotlMesh(skin, isSpectator = false) {
   const root = new THREE.Group();
-  const bodyMat = new THREE.MeshStandardMaterial({ color: skin.body, roughness: 0.42, transparent: true, opacity: 1 });
-  const bellyMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5, transparent: true, opacity: 1 });
-  const gillMat = new THREE.MeshStandardMaterial({ color: skin.gill, roughness: 0.45, transparent: true, opacity: 1 });
-  const finMat = new THREE.MeshStandardMaterial({ color: skin.gill, roughness: 0.4, transparent: true, opacity: 0.65, side: THREE.DoubleSide });
-  const accentMat = new THREE.MeshStandardMaterial({ color: skin.accentHex, roughness: 0.35, transparent: true, opacity: 1 });
-  const darkMat = new THREE.MeshStandardMaterial({ color: 0x1b1d28, roughness: 0.3, transparent: true, opacity: 1 });
+  // つるんと柔らかいおもち質感（ほんのりパステル発光で可愛さ倍増！）
+  const bodyMat = new THREE.MeshStandardMaterial({ color: skin.body, roughness: 0.28, metalness: 0.02, emissive: skin.body, emissiveIntensity: 0.08, transparent: true, opacity: 1 });
+  const bellyMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3, emissive: 0xffffff, emissiveIntensity: 0.05, transparent: true, opacity: 1 });
+  const gillMat = new THREE.MeshStandardMaterial({ color: skin.gill, roughness: 0.32, emissive: skin.gill, emissiveIntensity: 0.08, transparent: true, opacity: 1 });
+  const finMat = new THREE.MeshStandardMaterial({ color: skin.gill, roughness: 0.35, transparent: true, opacity: 0.62, side: THREE.DoubleSide });
+  const accentMat = new THREE.MeshStandardMaterial({ color: skin.accentHex, roughness: 0.3, transparent: true, opacity: 1 });
+  const darkMat = new THREE.MeshStandardMaterial({ color: 0x261f30, roughness: 0.25, transparent: true, opacity: 1 });
   const whiteMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 1 });
   const stealthMats = [bodyMat, bellyMat, gillMat, finMat, accentMat, darkMat, whiteMat];
 
   const bodyGroup = new THREE.Group();
   root.add(bodyGroup);
 
-  // 二足歩行の可愛いあんよ
-  const leftLeg = new THREE.Mesh(new THREE.CapsuleGeometry(0.18, 0.32, 6, 8), bodyMat);
-  leftLeg.position.set(-0.3, 0.34, 0.04);
+  // ちょこんと短いおもちあんよ
+  const leftLeg = new THREE.Mesh(new THREE.SphereGeometry(0.24, 14, 12), bodyMat);
+  leftLeg.scale.set(1.0, 0.85, 1.25);
+  leftLeg.position.set(-0.34, 0.22, 0.06);
   bodyGroup.add(leftLeg);
-  const rightLeg = new THREE.Mesh(new THREE.CapsuleGeometry(0.18, 0.32, 6, 8), bodyMat);
-  rightLeg.position.set(0.3, 0.34, 0.04);
+  const rightLeg = new THREE.Mesh(new THREE.SphereGeometry(0.24, 14, 12), bodyMat);
+  rightLeg.scale.set(1.0, 0.85, 1.25);
+  rightLeg.position.set(0.34, 0.22, 0.06);
   bodyGroup.add(rightLeg);
 
-  // 2足立ちボディ＋白いお腹
-  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.56, 0.55, 8, 16), bodyMat);
-  torso.position.y = 1.05;
+  // ぽてっと丸く広がる大福もちボディ！
+  const torso = new THREE.Mesh(new THREE.SphereGeometry(0.82, 22, 18), bodyMat);
+  torso.scale.set(1.06, 0.92, 1.02);
+  torso.position.y = 0.95;
   torso.castShadow = !isSpectator;
   bodyGroup.add(torso);
 
-  const belly = new THREE.Mesh(new THREE.SphereGeometry(0.44, 14, 12), bellyMat);
-  belly.scale.set(0.95, 1.1, 0.55);
-  belly.position.set(0, 1.02, 0.38);
+  // ぷっくり白いおもちお腹
+  const belly = new THREE.Mesh(new THREE.SphereGeometry(0.6, 16, 14), bellyMat);
+  belly.scale.set(0.96, 0.95, 0.55);
+  belly.position.set(0, 0.92, 0.48);
   bodyGroup.add(belly);
 
-  // 可愛い両腕
-  const leftArm = new THREE.Mesh(new THREE.CapsuleGeometry(0.15, 0.38, 6, 8), bodyMat);
-  leftArm.position.set(-0.58, 1.12, 0.35);
-  leftArm.rotation.x = Math.PI / 2.3;
+  // もちもち両腕
+  const leftArm = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 10), bodyMat);
+  leftArm.scale.set(0.9, 0.9, 1.5);
+  leftArm.position.set(-0.68, 1.06, 0.36);
   bodyGroup.add(leftArm);
-  const rightArm = new THREE.Mesh(new THREE.CapsuleGeometry(0.15, 0.38, 6, 8), bodyMat);
-  rightArm.position.set(0.58, 1.12, 0.35);
-  rightArm.rotation.x = Math.PI / 2.3;
+  const rightArm = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 10), bodyMat);
+  rightArm.scale.set(0.9, 0.9, 1.5);
+  rightArm.position.set(0.68, 1.06, 0.36);
   bodyGroup.add(rightArm);
 
-  // ぽてっと大きな頭
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.72, 18, 16), bodyMat);
-  head.scale.set(1.12, 0.94, 1.0);
-  head.position.set(0, 1.92, 0.08);
+  // 頭と体がなめらかにつながる大きなぷにぷに頭！
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.84, 22, 18), bodyMat);
+  head.scale.set(1.16, 0.9, 1.02);
+  head.position.set(0, 1.78, 0.08);
   head.castShadow = !isSpectator;
   bodyGroup.add(head);
 
-  // ★修正済み：頭の両脇から綺麗に扇状に広がる6本の外鰓（ヒレ）！
-  // ピボットグループで付け根を頭に密着させ、茎＋ふさふさ羽が絶対に浮かない構造に！
+  // 頭の両脇から綺麗に広がるもちもち6本外鰓（ヒレ）
   const gillPivots = [];
   [-1, 1].forEach((side) => {
-    const fanAngles = [0.55, 0.0, -0.52]; // 上・中・下の3本が綺麗に扇状に広がる
+    const fanAngles = [0.5, 0.0, -0.48];
     fanAngles.forEach((angZ, idx) => {
       const pivot = new THREE.Group();
-      pivot.position.set(side * 0.68, 1.92 + (1 - idx) * 0.14, 0.02);
+      pivot.position.set(side * 0.82, 1.78 + (1 - idx) * 0.16, 0.02);
       pivot.rotation.z = side * angZ;
-      pivot.rotation.y = side * -0.18;
+      pivot.rotation.y = side * -0.15;
 
-      // 茎（付け根から外側へ水平に伸びる）
-      const stem = new THREE.Mesh(new THREE.CapsuleGeometry(0.065, 0.42, 6, 8), gillMat);
+      const stem = new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.42, 8, 10), gillMat);
       stem.rotation.z = Math.PI / 2;
-      stem.position.x = side * 0.24;
+      stem.position.x = side * 0.25;
       pivot.add(stem);
 
-      // ふさふさのエラ羽（3対が茎にピタッと付く）
       for (let f = 0; f < 3; f++) {
-        const fx = side * (0.16 + f * 0.12);
-        const fluff = new THREE.Mesh(new THREE.SphereGeometry(0.095 - f * 0.01, 8, 8), gillMat);
-        fluff.scale.set(0.7, 1.45, 0.5);
+        const fx = side * (0.16 + f * 0.13);
+        const fluff = new THREE.Mesh(new THREE.SphereGeometry(0.115 - f * 0.01, 10, 10), gillMat);
+        fluff.scale.set(0.85, 1.35, 0.7);
         fluff.position.set(fx, 0.06, 0);
         pivot.add(fluff);
       }
@@ -392,33 +394,40 @@ function createAxolotlMesh(skin, isSpectator = false) {
     });
   });
 
-  // キラキラ黒目＆ぷっくりほっぺ＆にっこり口
-  [-0.29, 0.29].forEach((ex) => {
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.135, 12, 12), darkMat);
-    eye.position.set(ex, 1.98, 0.72);
+  // 大きくてうるうるキラキラ黒目＆ぷっくりピンクほっぺ
+  [-0.34, 0.34].forEach((ex) => {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.165, 14, 14), darkMat);
+    eye.position.set(ex, 1.84, 0.8);
     bodyGroup.add(eye);
-    const hl1 = new THREE.Mesh(new THREE.SphereGeometry(0.052, 8, 8), whiteMat);
-    hl1.position.set(ex + 0.04, 2.03, 0.82);
+    const hl1 = new THREE.Mesh(new THREE.SphereGeometry(0.068, 10, 10), whiteMat);
+    hl1.position.set(ex + 0.05, 1.9, 0.92);
     bodyGroup.add(hl1);
-    const cheek = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 8), gillMat);
-    cheek.scale.set(1.35, 0.72, 0.5);
-    cheek.position.set(ex * 1.48, 1.8, 0.67);
+    const hl2 = new THREE.Mesh(new THREE.SphereGeometry(0.032, 8, 8), whiteMat);
+    hl2.position.set(ex - 0.04, 1.79, 0.93);
+    bodyGroup.add(hl2);
+
+    const cheek = new THREE.Mesh(new THREE.SphereGeometry(0.145, 10, 10), gillMat);
+    cheek.scale.set(1.35, 0.68, 0.5);
+    cheek.position.set(ex * 1.48, 1.66, 0.75);
     bodyGroup.add(cheek);
   });
-  const smile = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.028, 6, 12, Math.PI), darkMat);
-  smile.rotation.z = Math.PI;
-  smile.position.set(0, 1.81, 0.77);
-  bodyGroup.add(smile);
 
-  // ★修正済み：尻尾＋可愛い背びれ・尾びれを一体化！
+  // ゆるかわ「ω」スマイル口
+  [-0.085, 0.085].forEach((mx) => {
+    const mArc = new THREE.Mesh(new THREE.TorusGeometry(0.09, 0.026, 6, 10, Math.PI), darkMat);
+    mArc.rotation.z = Math.PI;
+    mArc.position.set(mx, 1.68, 0.87);
+    bodyGroup.add(mArc);
+  });
+
+  // ぷりぷりもちもち尻尾＋可愛い半透明尾びれ
   const tailGroup = new THREE.Group();
-  tailGroup.position.set(0, 0.75, -0.5);
-  const tailCore = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.95, 10), bodyMat);
+  tailGroup.position.set(0, 0.7, -0.6);
+  const tailCore = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.95, 12), bodyMat);
   tailCore.rotation.x = -Math.PI / 2.2;
   tailCore.position.set(0, -0.05, -0.45);
   tailGroup.add(tailCore);
-  // 半透明の可愛い尾びれ
-  const tailFin = new THREE.Mesh(new THREE.PlaneGeometry(0.88, 0.46), finMat);
+  const tailFin = new THREE.Mesh(new THREE.PlaneGeometry(0.92, 0.5), finMat);
   tailFin.rotation.y = Math.PI / 2;
   tailFin.position.set(0, 0.05, -0.48);
   tailGroup.add(tailFin);
@@ -426,66 +435,52 @@ function createAxolotlMesh(skin, isSpectator = false) {
 
   if (isSpectator) return { root, bodyGroup, tail: tailGroup, gillPivots };
 
-  // APEX風ジャンプパック（背中のカッコいいスラスター！）
+  // パステル可愛いジャンプパック
   const pack = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.62, 0.28), darkMat);
-  pack.position.set(0, 1.15, -0.56);
+  pack.position.set(0, 1.1, -0.68);
   bodyGroup.add(pack);
   [-0.18, 0.18].forEach((px) => {
-    const thruster = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.13, 0.28, 8), accentMat);
-    thruster.position.set(px, 0.82, -0.58);
+    const thruster = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 0.28, 8), accentMat);
+    thruster.position.set(px, 0.78, -0.7);
     bodyGroup.add(thruster);
   });
 
-  // 頭上チームマーカー
   const markerMat = new THREE.MeshBasicMaterial({ color: skin.accentHex, transparent: true, opacity: 1 });
   stealthMats.push(markerMat);
   const marker = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.52, 4), markerMat);
   marker.rotation.x = Math.PI;
-  marker.position.y = 3.1;
+  marker.position.y = 3.05;
   root.add(marker);
 
-  // 武器モデル（銃・散乱銃・ライフルは両手持ち／二丁拳銃は左右片手ずつ）
   const gunGroup = new THREE.Group();
   bodyGroup.add(gunGroup);
   const gunModels = {};
 
   const arG = new THREE.Group();
   const arB = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.28, 1.3), darkMat);
-  arB.position.set(0, 1.1, 0.85);
-  arG.add(arB);
+  arB.position.set(0, 1.05, 0.92); arG.add(arB);
   const arAccent = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.1, 0.55), accentMat);
-  arAccent.position.set(0, 1.24, 0.72);
-  arG.add(arAccent);
-  gunGroup.add(arG);
-  gunModels.ar = arG;
+  arAccent.position.set(0, 1.2, 0.8); arG.add(arAccent);
+  gunGroup.add(arG); gunModels.ar = arG;
 
   const sgG = new THREE.Group();
   const sgB = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.16, 1.25, 10), accentMat);
-  sgB.rotation.x = Math.PI / 2;
-  sgB.position.set(0, 1.1, 0.9);
-  sgG.add(sgB);
-  gunGroup.add(sgG);
-  gunModels.shotgun = sgG;
+  sgB.rotation.x = Math.PI / 2; sgB.position.set(0, 1.05, 0.95); sgG.add(sgB);
+  gunGroup.add(sgG); gunModels.shotgun = sgG;
 
   const snG = new THREE.Group();
   const snB = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.22, 2.25), darkMat);
-  snB.position.set(0, 1.12, 1.25);
-  snG.add(snB);
+  snB.position.set(0, 1.08, 1.3); snG.add(snB);
   const snSc = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.6, 8), accentMat);
-  snSc.rotation.x = Math.PI / 2;
-  snSc.position.set(0, 1.34, 0.85);
-  snG.add(snSc);
-  gunGroup.add(snG);
-  gunModels.sniper = snG;
+  snSc.rotation.x = Math.PI / 2; snSc.position.set(0, 1.3, 0.9); snG.add(snSc);
+  gunGroup.add(snG); gunModels.sniper = snG;
 
   const smgG = new THREE.Group();
-  [-0.66, 0.66].forEach((gx) => {
+  [-0.72, 0.72].forEach((gx) => {
     const p = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.24, 0.85), accentMat);
-    p.position.set(gx, 1.1, 0.82);
-    smgG.add(p);
+    p.position.set(gx, 1.05, 0.88); smgG.add(p);
   });
-  gunGroup.add(smgG);
-  gunModels.smg = smgG;
+  gunGroup.add(smgG); gunModels.smg = smgG;
 
   return { root, bodyGroup, tail: tailGroup, gillPivots, leftLeg, rightLeg, leftArm, rightArm, gunModels, marker, stealthMats };
 }
@@ -729,6 +724,29 @@ function buildOpenWorld() {
   sun.position.set(190, 150, -210);
   stageGroup.add(sun);
 
+  // 🌈 ゆるかわいいパステル虹 ＆ マシュマロ雲！
+  const rainbowCols = [0xff8fab, 0xffc875, 0xfff085, 0x8ef5a8, 0x8ae3ff, 0xc79bff];
+  rainbowCols.forEach((col, i) => {
+    const arc = new THREE.Mesh(
+      new THREE.TorusGeometry(195 - i * 4.5, 2.2, 8, 48, Math.PI),
+      new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.55 })
+    );
+    arc.position.set(0, 0, -230);
+    stageGroup.add(arc);
+  });
+  const cloudMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9 });
+  for (let i = 0; i < 14; i++) {
+    const cg = new THREE.Group();
+    const ang = (i / 14) * Math.PI * 2;
+    cg.position.set(Math.cos(ang) * 210, 58 + (i % 4) * 14, Math.sin(ang) * 210);
+    for (let j = 0; j < 3; j++) {
+      const m = new THREE.Mesh(new THREE.SphereGeometry(9 + j * 2.5, 12, 10), cloudMat);
+      m.position.set((j - 1) * 9, (j % 2) * 3, 0);
+      cg.add(m);
+    }
+    stageGroup.add(cg);
+  }
+
   if (customGLTFScene) {
     hudStageName.textContent = config.customStageName || "BLENDER OPEN WORLD";
     const clone = customGLTFScene.clone(true);
@@ -942,14 +960,24 @@ function setupTowerForMatch() {
   towerGroup.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(railPts), 64, 0.35, 8, false), new THREE.MeshBasicMaterial({ color: 0xffe866 })));
 
   const mover = new THREE.Group();
-  const base = new THREE.Mesh(new THREE.BoxGeometry(4.8, 1.0, 4.8), new THREE.MeshStandardMaterial({ color: 0x2a3347 }));
-  base.position.y = 0.5;
+  // 歩いてスッと乗れるパステル可愛いヤグラ台座（高さ0.8m＋四方ステップ！）
+  const base = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.8, 5.2), new THREE.MeshStandardMaterial({ color: 0xfff2cc, roughness: 0.4 }));
+  base.position.y = 0.4;
   mover.add(base);
-  const pillar = new THREE.Mesh(new THREE.BoxGeometry(1.0, 2.4, 1.0), new THREE.MeshStandardMaterial({ color: 0xe2e8f5 }));
-  pillar.position.y = 2.2;
+  const rim = new THREE.Mesh(new THREE.BoxGeometry(5.5, 0.22, 5.5), new THREE.MeshStandardMaterial({ color: 0xff8fab }));
+  rim.position.y = 0.78;
+  mover.add(rim);
+  // 四方の登りやすいステップ階段
+  [[0, 3.0], [0, -3.0], [3.0, 0], [-3.0, 0]].forEach(([sx, sz]) => {
+    const stp = new THREE.Mesh(new THREE.BoxGeometry(sx === 0 ? 3.2 : 1.0, 0.38, sz === 0 ? 3.2 : 1.0), new THREE.MeshStandardMaterial({ color: 0x8ae3ff }));
+    stp.position.set(sx, 0.19, sz);
+    mover.add(stp);
+  });
+  const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.52, 2.5, 12), new THREE.MeshStandardMaterial({ color: 0xffffff }));
+  pillar.position.y = 2.05;
   mover.add(pillar);
-  const beacon = new THREE.Mesh(new THREE.OctahedronGeometry(0.76), new THREE.MeshStandardMaterial({ color: 0xffe866, emissive: 0xffe866, emissiveIntensity: 0.65 }));
-  beacon.position.y = 4.0;
+  const beacon = new THREE.Mesh(new THREE.OctahedronGeometry(0.82), new THREE.MeshStandardMaterial({ color: 0xffe866, emissive: 0xffe866, emissiveIntensity: 0.65 }));
+  beacon.position.y = 3.85;
   mover.add(beacon);
   towerGroup.add(mover);
   towerState.mover = mover;
@@ -963,7 +991,7 @@ function updateTower(dt) {
   const riders = [];
   for (const f of fighters) {
     if (!f.alive) continue;
-    if (Math.abs(f.pos.x - towerState.x) < 2.8 && Math.abs(f.pos.z - towerState.z) < 2.8 && f.pos.y >= 0.7) {
+    if (Math.abs(f.pos.x - towerState.x) < 3.1 && Math.abs(f.pos.z - towerState.z) < 3.1 && f.pos.y >= 0.45) {
       if (f.team === 0) c0++; else c1++;
       riders.push(f);
     }
@@ -1567,15 +1595,23 @@ class Fighter {
       }
     }
 
-    raycaster.set(new THREE.Vector3(this.pos.x, this.pos.y + 1.15, this.pos.z), DOWN_VEC);
-    raycaster.far = 3.2;
-    const hits = raycaster.intersectObjects(stageColliders, false);
-    const waterBaseY = waterInfo.inWater ? waterInfo.bottomY : 0;
-    const validHit = hits.find((h) => h.object !== floorMesh && h.point.y <= this.pos.y + 1.1);
-    if (validHit && this.vel.y <= 0) {
-      if (this.pos.y <= validHit.point.y + 0.35) { this.pos.y = validHit.point.y; this.vel.y = 0; this.onGround = true; }
-    } else if (this.pos.y <= waterBaseY) {
-      this.pos.y = waterBaseY; this.vel.y = 0; this.onGround = true;
+    // 🗼 ガチヤグラの台座の上には歩いてそのままスッと乗れる専用判定！（乗れないバグを完全修正！）
+    const onTowerDeck = towerState.active && Math.abs(this.pos.x - towerState.x) < 2.95 && Math.abs(this.pos.z - towerState.z) < 2.95;
+    if (onTowerDeck && this.pos.y <= 1.35 && this.vel.y <= 0) {
+      this.pos.y = 0.85;
+      this.vel.y = 0;
+      this.onGround = true;
+    } else {
+      raycaster.set(new THREE.Vector3(this.pos.x, this.pos.y + 1.15, this.pos.z), DOWN_VEC);
+      raycaster.far = 3.2;
+      const hits = raycaster.intersectObjects(stageColliders, false);
+      const waterBaseY = waterInfo.inWater ? waterInfo.bottomY : 0;
+      const validHit = hits.find((h) => h.object !== floorMesh && h.point.y <= this.pos.y + 1.1);
+      if (validHit && this.vel.y <= 0) {
+        if (this.pos.y <= validHit.point.y + 0.35) { this.pos.y = validHit.point.y; this.vel.y = 0; this.onGround = true; }
+      } else if (this.pos.y <= waterBaseY) {
+        this.pos.y = waterBaseY; this.vel.y = 0; this.onGround = true;
+      }
     }
 
     // 🌋 南国・太平洋の海底火山の熱上昇気流！
@@ -1606,11 +1642,14 @@ class Fighter {
     const targetOp = this.stealthTimer > 0 ? 0.22 : 1.0;
     for (const mat of this.meshObj.stealthMats) if (mat.opacity !== targetOp) mat.opacity = targetOp;
 
-    // スライディング中は体を傾けて低姿勢！
-    this.meshObj.bodyGroup.rotation.x = this.slideTimer > 0 ? -0.45 : 0;
-    this.meshObj.bodyGroup.position.y = this.slideTimer > 0 ? -0.35 : Math.abs(Math.sin(elapsed * 8) * (Math.hypot(this.vel.x, this.vel.z) > 0.5 ? 0.08 : 0.02));
-
+    // もちもち弾むスクワッシュ＆ストレッチ（おもちがぽよんぽよんする感じ！）
     const spd = Math.hypot(this.vel.x, this.vel.z);
+    const squish = this.onGround
+      ? Math.sin(elapsed * (spd > 0.6 ? 12 : 4.2)) * (spd > 0.6 ? 0.095 : 0.04)
+      : -0.1; // ジャンプ中は縦にびよんと伸びる！
+    this.meshObj.bodyGroup.scale.set(1 + squish, 1 - squish, 1 + squish);
+    this.meshObj.bodyGroup.rotation.x = this.slideTimer > 0 ? -0.45 : 0;
+    this.meshObj.bodyGroup.position.y = this.slideTimer > 0 ? -0.35 : Math.abs(Math.sin(elapsed * 8) * (spd > 0.5 ? 0.08 : 0.02));
     const walkSwing = spd > 0.6 && this.slideTimer <= 0 ? Math.sin(elapsed * 13) * 0.55 : 0;
     this.meshObj.leftLeg.rotation.x = walkSwing;
     this.meshObj.rightLeg.rotation.x = -walkSwing;
