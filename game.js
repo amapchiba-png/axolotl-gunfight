@@ -7,7 +7,7 @@ const HALF_WORLD = WORLD_SIZE / 2;
 const TOWER_GOAL_X = 95;
 const AXO_LEN = 2.2;
 const BASE_HP = 100;
-const CURRENT_VERSION = "4.2";
+const CURRENT_VERSION = "4.3";
 
 const MAP_META = {
   resort_pool: {
@@ -749,7 +749,7 @@ function buildOpenWorld() {
     const poolWater = new THREE.Mesh(poolGeo, new THREE.MeshStandardMaterial({ map: poolTex, color: 0x3ad6ff, transparent: true, opacity: 0.62, roughness: 0.06, depthWrite: false }));
     poolWater.position.set(POOL_CENTER.x, 0.28, POOL_CENTER.z);
     stageGroup.add(poolWater);
-    animatedWaters.push({ type: "ring", mesh: poolWater, geo: poolGeo, speed: -0.2 });
+    animatedWaters.push({ type: "ring", mesh: poolWater, geo: poolGeo, speed: -0.1 });
     // 動かせる浮き輪（流れるプール上は浮き輪のみ！）
     addDuckFloat(POOL_CENTER.x - 34, POOL_CENTER.z - 22, 0xffe047, true);
     addDuckFloat(POOL_CENTER.x + 34, POOL_CENTER.z + 22, 0xff85b8, true);
@@ -810,7 +810,7 @@ function buildOpenWorld() {
     riverGeo.rotateX(-Math.PI / 2);
     const riverMesh = new THREE.Mesh(riverGeo, new THREE.MeshStandardMaterial({ map: riverTex, color: 0x26b5a9, transparent: true, opacity: 0.58, roughness: 0.1, depthWrite: false }));
     riverMesh.position.set(0, 0.25, 0); stageGroup.add(riverMesh);
-    animatedWaters.push({ type: "plane", mesh: riverMesh, geo: riverGeo, tex: riverTex, vx: 0, vy: 0.45 });
+    animatedWaters.push({ type: "plane", mesh: riverMesh, geo: riverGeo, tex: riverTex, vx: 0, vy: 0.18 });
     // 北の崖の大滝
     const fallTex = createWaterTexture("#36c2d6", "rgba(255,255,255,0.75)", "rgba(255,255,255,0.85)");
     fallTex.repeat.set(3, 3);
@@ -1534,10 +1534,10 @@ class Fighter {
       if (waterInfo.biome === "pool") {
         const dx = this.pos.x - POOL_CENTER.x, dz = this.pos.z - POOL_CENTER.z;
         const r = Math.max(1, Math.hypot(dx, dz));
-        this.vel.x += (-dz / r) * 4.5;
-        this.vel.z += (dx / r) * 4.5;
+        this.vel.x += (-dz / r) * 1.6;
+        this.vel.z += (dx / r) * 1.6;
       } else if (waterInfo.biome === "river") {
-        this.vel.z += 3.5;
+        this.vel.z += 1.2;
       }
     }
 
@@ -2216,7 +2216,7 @@ function animate(now) {
   for (const fl of movableFloats) {
     const dx = fl.pos.x - POOL_CENTER.x, dz = fl.pos.z - POOL_CENTER.z;
     const r = Math.hypot(dx, dz);
-    if (r > 24 && r < 60) { fl.vel.x += (-dz / r) * 3.8 * dt; fl.vel.z += (dx / r) * 3.8 * dt; }
+    if (r > 24 && r < 60) { fl.vel.x += (-dz / r) * 1.5 * dt; fl.vel.z += (dx / r) * 1.5 * dt; }
     for (const f of fighters) {
       if (!f.alive || f.pos.y > 1.8) continue;
       const fx = fl.pos.x - f.pos.x, fz = fl.pos.z - f.pos.z, d = Math.hypot(fx, fz);
