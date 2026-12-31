@@ -7,7 +7,7 @@ const HALF_WORLD = WORLD_SIZE / 2;
 const TOWER_GOAL_X = 95;
 const AXO_LEN = 2.2;
 const BASE_HP = 100;
-const CURRENT_VERSION = "4.5";
+const CURRENT_VERSION = "4.6";
 
 const MAP_META = {
   resort_pool: {
@@ -936,41 +936,56 @@ function setupRing() {
   scene.add(ringState.mesh);
 }
 
-// ===== 🗼 ガチヤグラ（うねうねS字カーブレール） =====
+// ===== 🗼 ガチヤグラ（うねうねS字カーブレール・地形＆水面自動追従！） =====
 const towerGroup = new THREE.Group();
 scene.add(towerGroup);
-const towerState = { active: false, progress: 0, x: 0, z: 0, bestTeam0: 0, bestTeam1: 0, riderTeam: -1, idleTimer: 0, mover: null, beaconMesh: null };
+const towerState = { active: false, progress: 0, x: 0, y: 0, z: 0, bestTeam0: 0, bestTeam1: 0, riderTeam: -1, idleTimer: 0, mover: null, beaconMesh: null };
 
 function getTowerCurvePos(prog) {
   return { x: prog * TOWER_GOAL_X, z: Math.sin(prog * Math.PI * 2.0) * 16 };
 }
 
+function getTowerSurfaceY(x, z) {
+  let surfY = 0;
+  raycaster.set(new THREE.Vector3(x, 50, z), DOWN_VEC);
+  raycaster.far = 80;
+  const hits = raycaster.intersectObjects(stageColliders, false);
+  for (const h of hits) {
+    if (h.point.y > surfY) surfY = h.point.y;
+  }
+  const w = getWaterInfoAt(x, z);
+  if (w.inWater) surfY = Math.max(surfY, w.surfaceY + 0.15);
+  return surfY;
+}
+
 function setupTowerForMatch() {
   while (towerGroup.children.length > 0) towerGroup.remove(towerGroup.children[0]);
   towerState.active = config.rule === "tower";
-  towerState.progress = 0; towerState.x = 0; towerState.z = 0;
+  towerState.progress = 0; towerState.x = 0; towerState.y = 0; towerState.z = 0;
   towerState.bestTeam0 = 0; towerState.bestTeam1 = 0; towerState.riderTeam = -1; towerState.idleTimer = 0;
   if (!towerState.active) return;
+
+  scene.updateMatrixWorld(true);
 
   const railPts = [];
   for (let i = 0; i <= 48; i++) {
     const pt = getTowerCurvePos(-1 + (i / 48) * 2);
-    railPts.push(new THREE.Vector3(pt.x, 0.25, pt.z));
+    railPts.push(new THREE.Vector3(pt.x, getTowerSurfaceY(pt.x, pt.z) + 0.28, pt.z));
   }
   towerGroup.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(railPts), 64, 0.35, 8, false), new THREE.MeshBasicMaterial({ color: 0xffe866 })));
 
   const mover = new THREE.Group();
-  // 歩いてスッと乗れるパステル可愛いヤグラ台座（高さ0.8m＋四方ステップ！）
-  const base = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.8, 5.2), new THREE.MeshStandardMaterial({ color: 0xfff2cc, roughness: 0.4 }));
-  base.position.y = 0.4;
+  // 歩いてスッと乗れるパステル可愛いヤグラ台座（水面や丘の上でも浮かんで見える土台＋四方ステップ！）
+  const base = new THREE.Mesh(new THREE.BoxGeometry(5.2, 1.0, 5.2), new THREE.MeshStandardMaterial({ color: 0xfff2cc, roughness: 0.4 }));
+  base.position.y = 0.3;
   mover.add(base);
   const rim = new THREE.Mesh(new THREE.BoxGeometry(5.5, 0.22, 5.5), new THREE.MeshStandardMaterial({ color: 0xff8fab }));
-  rim.position.y = 0.78;
+  rim.position.y = 0.8;
   mover.add(rim);
   // 四方の登りやすいステップ階段
   [[0, 3.0], [0, -3.0], [3.0, 0], [-3.0, 0]].forEach(([sx, sz]) => {
-    const stp = new THREE.Mesh(new THREE.BoxGeometry(sx === 0 ? 3.2 : 1.0, 0.38, sz === 0 ? 3.2 : 1.0), new THREE.MeshStandardMaterial({ color: 0x8ae3ff }));
-    stp.position.set(sx, 0.19, sz);
+    const stp = new THREE.Mesh(new THREE.BoxGeometry(sx === 0 ? 3.2 : 1.0, 0.42, sz === 0 ? 3.2 : 1.0), new THREE.MeshStandardMaterial({ color: 0x8ae3ff }));
+    stp.position.set(sx, 0.21, sz);
     mover.add(stp);
   });
   const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.52, 2.5, 12), new THREE.MeshStandardMaterial({ color: 0xffffff }));
@@ -979,19 +994,22 @@ function setupTowerForMatch() {
   const beacon = new THREE.Mesh(new THREE.OctahedronGeometry(0.82), new THREE.MeshStandardMaterial({ color: 0xffe866, emissive: 0xffe866, emissiveIntensity: 0.65 }));
   beacon.position.y = 3.85;
   mover.add(beacon);
+
+  towerState.y = getTowerSurfaceY(0, 0);
+  mover.position.set(0, towerState.y, 0);
   towerGroup.add(mover);
   towerState.mover = mover;
   towerState.beaconMesh = beacon;
-  stageColliders.push(base, pillar);
 }
 
 function updateTower(dt) {
   if (!towerState.active || state !== "playing") return;
   let c0 = 0, c1 = 0;
   const riders = [];
+  const deckY = towerState.y + 0.82;
   for (const f of fighters) {
     if (!f.alive) continue;
-    if (Math.abs(f.pos.x - towerState.x) < 3.35 && Math.abs(f.pos.z - towerState.z) < 3.35 && f.pos.y >= 0.4) {
+    if (Math.abs(f.pos.x - towerState.x) < 3.6 && Math.abs(f.pos.z - towerState.z) < 3.6 && f.pos.y >= deckY - 0.55 && f.pos.y <= deckY + 2.6) {
       if (f.team === 0) c0++; else c1++;
       riders.push(f);
     }
@@ -1004,13 +1022,18 @@ function updateTower(dt) {
     towerState.riderTeam = -1; towerState.idleTimer += dt;
     if (towerState.idleTimer > 2.5 && Math.abs(towerState.progress) > 0.005) dp = -Math.sign(towerState.progress) * 0.05 * dt;
   }
-  const px = towerState.x, pz = towerState.z;
+  const px = towerState.x, py = towerState.y, pz = towerState.z;
   towerState.progress = Math.max(-1, Math.min(1, towerState.progress + dp));
   const pt = getTowerCurvePos(towerState.progress);
-  towerState.x = pt.x; towerState.z = pt.z;
-  towerState.mover.position.set(pt.x, 0, pt.z);
+  const nextY = getTowerSurfaceY(pt.x, pt.z);
+  towerState.x = pt.x; towerState.y = nextY; towerState.z = pt.z;
+  towerState.mover.position.set(pt.x, nextY, pt.z);
   towerState.beaconMesh.rotation.y += dt * 3.5;
-  for (const r of riders) { r.pos.x += pt.x - px; r.pos.z += pt.z - pz; }
+  for (const r of riders) {
+    r.pos.x += pt.x - px;
+    r.pos.z += pt.z - pz;
+    r.pos.y += nextY - py;
+  }
   if (towerState.progress > 0) towerState.bestTeam0 = Math.max(towerState.bestTeam0, towerState.progress * 100);
   else towerState.bestTeam1 = Math.max(towerState.bestTeam1, -towerState.progress * 100);
   if (towerState.bestTeam0 >= 99.5 || towerState.bestTeam1 >= 99.5) {
@@ -1528,7 +1551,7 @@ class Fighter {
     }
 
     const sniperImmobilized = this.weapon.id === "sniper" && (this.isCharging || this.sniperLockTimer > 0);
-    const onTowerArea = towerState.active && Math.abs(this.pos.x - towerState.x) < 3.3 && Math.abs(this.pos.z - towerState.z) < 3.3;
+    const onTowerArea = towerState.active && Math.abs(this.pos.x - towerState.x) < 3.6 && Math.abs(this.pos.z - towerState.z) < 3.6;
     const waterInfo = getWaterInfoAt(this.pos.x, this.pos.z);
     // ヤグラの台座の上なら川やプールの中でも水中扱いしない（流されず確実に立てる！）
     const inPoolWater = !onTowerArea && waterInfo.inWater && this.pos.y < waterInfo.surfaceY;
@@ -1588,19 +1611,28 @@ class Fighter {
     this.pos.z = Math.max(-HALF_WORLD + 2, Math.min(HALF_WORLD - 2, this.pos.z));
     this.pos.y = Math.min(34, this.pos.y);
 
-    for (const sb of stageBoxes) {
-      if (this.pos.y + 0.7 < sb.topY) {
-        const b = sb.box;
-        if (this.pos.x > b.min.x - 0.8 && this.pos.x < b.max.x + 0.8 && this.pos.z > b.min.z - 0.8 && this.pos.z < b.max.z + 0.8) {
-          this.pos.x = prevX; this.pos.z = prevZ;
+    const onTowerDeck = towerState.active && Math.abs(this.pos.x - towerState.x) < 3.6 && Math.abs(this.pos.z - towerState.z) < 3.6;
+    const towerDeckY = towerState.y + 0.82;
+
+    if (!(onTowerDeck && this.pos.y >= towerDeckY - 0.3)) {
+      for (const sb of stageBoxes) {
+        if (this.pos.y + 0.7 < sb.topY) {
+          const b = sb.box;
+          if (this.pos.x > b.min.x - 0.8 && this.pos.x < b.max.x + 0.8 && this.pos.z > b.min.z - 0.8 && this.pos.z < b.max.z + 0.8) {
+            this.pos.x = prevX; this.pos.z = prevZ;
+          }
         }
       }
     }
 
-    // 🗼 ガチヤグラの台座の上には、アマゾン川やプールの中からでも確実にスッと乗れる！
-    const onTowerDeck = towerState.active && Math.abs(this.pos.x - towerState.x) < 3.3 && Math.abs(this.pos.z - towerState.z) < 3.3;
-    if (onTowerDeck && this.pos.y <= 1.6 && !(wantJump && this.vel.y > 4.0)) {
-      this.pos.y = 0.88;
+    // 🗼 ガチヤグラの台座の上には、アマゾン川の川底からでも南国の丘の上からでも確実にスッと乗れる！
+    const jumpingOffTower = wantJump && this.vel.y > 4.0 && this.pos.y >= towerDeckY - 0.15;
+    if (onTowerDeck && this.pos.y <= towerDeckY + 0.55 && !jumpingOffTower) {
+      this.pos.y = towerDeckY;
+      this.vel.y = 0;
+      this.onGround = true;
+    } else if (onTowerDeck && this.vel.y <= 0 && this.pos.y <= towerDeckY + 1.2) {
+      this.pos.y = towerDeckY;
       this.vel.y = 0;
       this.onGround = true;
     } else {
@@ -1700,14 +1732,14 @@ function computeAI3D(me, dt) {
   const engageRange = Math.max(22, me.weapon.maxDist + 4);
 
   if (towerState.active) {
-    const towerPos = new THREE.Vector3(towerState.x, 1.0, towerState.z);
+    const towerPos = new THREE.Vector3(towerState.x, towerState.y + 1.0, towerState.z);
     const dTower = Math.hypot(me.pos.x - towerState.x, me.pos.z - towerState.z);
     if (towerState.riderTeam !== me.team && dTower < 80) {
       const dirT = new THREE.Vector3(towerState.x - me.pos.x, 0, towerState.z - me.pos.z).normalize();
       const aimD = (nearest && bestD < engageRange ? nearest.pos : towerPos).clone().sub(me.pos).normalize();
       return {
         moveX: dirT.x, moveZ: dirT.z, yaw: Math.atan2(aimD.x, aimD.z),
-        jump: me.onGround && dTower < 3.6 && dTower > 1.7 && me.pos.y < 0.6,
+        jump: me.onGround && dTower < 3.6 && dTower > 1.7 && me.pos.y < towerState.y + 0.6,
         shoot: nearest && bestD < engageRange && Math.random() < shootProb,
         bomb: false, special: me.special >= 100 && bestD < 34, aimDir: aimD,
       };
