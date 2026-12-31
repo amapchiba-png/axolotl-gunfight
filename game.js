@@ -7,7 +7,7 @@ const HALF_WORLD = WORLD_SIZE / 2;
 const TOWER_GOAL_X = 95;
 const AXO_LEN = 2.2;
 const BASE_HP = 100;
-const CURRENT_VERSION = "4.1";
+const CURRENT_VERSION = "4.2";
 
 const MAP_META = {
   resort_pool: {
@@ -1256,7 +1256,12 @@ class Fighter {
 
     const w = this.weapon;
     const awakeBoost = this.awakeTimer > 0 ? (1 + 0.14 * Math.min(this.awakeLevel, 5)) : 1.0;
-    this.fireCooldown = w.fireRate / awakeBoost;
+    const isEnemyAI = !this.isPlayer && this.team === 1;
+    const aiRateMult = isEnemyAI ? (config.difficulty === "easy" ? 1.7 : config.difficulty === "hard" ? 1.15 : 1.4) : 1.0;
+    const aiDmgMult = isEnemyAI ? (config.difficulty === "easy" ? 0.5 : config.difficulty === "hard" ? 0.82 : 0.68) : 1.0;
+    const aiExtraSpread = isEnemyAI ? (config.difficulty === "easy" ? 0.24 : config.difficulty === "hard" ? 0.08 : 0.16) : 0;
+
+    this.fireCooldown = (w.fireRate / awakeBoost) * aiRateMult;
     this.ammo--;
 
     const aimDir = this.applyAimAssist(rawAimDir);
@@ -1266,14 +1271,15 @@ class Fighter {
 
     const powerScale = w.chargeable ? (0.45 + 0.55 * chargePower) : 1.0;
     const shotDist = w.maxDist * powerScale;
-    const shotDmg = w.damage * powerScale * this.buffs.atk * awakeBoost;
+    const shotDmg = w.damage * powerScale * this.buffs.atk * awakeBoost * aiDmgMult;
     const pellets = w.chargeable && w.id === "shotgun" ? Math.max(4, Math.round(w.count * powerScale)) : w.count;
+    const totalSpread = w.spread + aiExtraSpread;
 
     for (let i = 0; i < pellets; i++) {
       const dir = aimDir.clone();
-      dir.x += (Math.random() - 0.5) * w.spread * 2;
-      dir.y += (Math.random() - 0.5) * w.spread * 1.1;
-      dir.z += (Math.random() - 0.5) * w.spread * 2;
+      dir.x += (Math.random() - 0.5) * totalSpread * 2;
+      dir.y += (Math.random() - 0.5) * totalSpread * 1.1;
+      dir.z += (Math.random() - 0.5) * totalSpread * 2;
       dir.normalize();
 
       const mesh = createBulletMesh(w.id, this.skin.accentHex);
@@ -1643,7 +1649,13 @@ function computeAI3D(me, dt) {
     if (d < bestD) { bestD = d; nearest = f; }
   }
 
-  const shootProb = config.difficulty === "hard" ? 0.92 : config.difficulty === "easy" ? 0.45 : 0.72;
+  const isEnemyAI = me.team === 1;
+  const shootProb = isEnemyAI
+    ? (config.difficulty === "hard" ? 0.65 : config.difficulty === "easy" ? 0.24 : 0.42)
+    : 0.72;
+  const aimWobble = isEnemyAI
+    ? (config.difficulty === "hard" ? 0.06 : config.difficulty === "easy" ? 0.22 : 0.14)
+    : 0.04;
   const engageRange = Math.max(22, me.weapon.maxDist + 4);
 
   if (towerState.active) {
@@ -1668,12 +1680,14 @@ function computeAI3D(me, dt) {
     const ideal = me.weapon.maxDist * 0.72;
     if (bestD > ideal + 3) move.add(dir);
     else if (bestD < ideal - 3) move.sub(dir);
+    const errX = Math.sin(elapsed * 3.1 + me.id * 2) * aimWobble;
+    const errZ = Math.cos(elapsed * 2.7 + me.id * 3) * aimWobble;
     return {
       moveX: move.x, moveZ: move.z, yaw: Math.atan2(dir.x, dir.z), jump: false,
       shoot: bestD <= me.weapon.maxDist + 2 && Math.random() < shootProb,
-      bomb: me.bombCooldown <= 0 && bestD < 22 && Math.random() < 0.015,
+      bomb: me.bombCooldown <= 0 && bestD < 22 && Math.random() < 0.008,
       special: me.special >= 100 && bestD < 34,
-      aimDir: new THREE.Vector3(dir.x, (nearest.pos.y - me.pos.y) / Math.max(bestD, 1), dir.z).normalize(),
+      aimDir: new THREE.Vector3(dir.x + errX, (nearest.pos.y - me.pos.y) / Math.max(bestD, 1) + errX * 0.3, dir.z + errZ).normalize(),
     };
   }
 
