@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AXOLOTL GUNFIGHT 3D — 流れるプール・アマゾン川・海の中</title>
-  <link rel="stylesheet" href="style.css?v=3d13" />
+  <title>AXOLOTL LEGENDS 3D — オープンワールド・ウーパールーパー銃撃戦</title>
+  <link rel="stylesheet" href="style.css?v=4.0" />
   <script type="importmap">
     {
       "imports": {
@@ -31,9 +31,9 @@
     </div>
 
     <!-- 操作ヒント -->
-    <div id="lockHint" class="hidden">画面クリックで視点操作（右クリ：攻撃/チャージ・左クリ：サブボム・Shift/E/C：潜伏・Q：SP・M：音）</div>
+    <div id="lockHint" class="hidden">画面クリックで視点操作（右クリ：攻撃/チャージ・左クリ：グレネード・Shift/C：スライディング・E：回復・Q：SP）</div>
 
-    <!-- 試合中HUD -->
+    <!-- 試合中HUD（APEXスタイル：シールド＋HP＋リング＋ミニマップ） -->
     <div id="hud" class="hidden">
       <div class="hud-team hud-t1">
         <div class="team-roster" id="rosterT1"></div>
@@ -41,24 +41,24 @@
           <div class="hud-top-row">
             <span class="hud-name" id="hudP1Name">YOU (銃)</span>
             <span class="awake-badge hidden" id="hudAwakeBadge">⚡ 覚醒 Lv.1</span>
-            <span class="ammo-badge" id="hudP1Ammo">28 / 28</span>
+            <span class="ammo-badge" id="hudP1Ammo">30 / 30</span>
+          </div>
+          <div class="bar-row">
+            <span class="bar-tag sh-tag">SHD</span>
+            <div class="bar-bg">
+              <div class="bar-fill shield-fill" id="hudP1Shield"></div>
+              <span class="bar-text" id="hudP1ShieldText">75 / 75</span>
+            </div>
           </div>
           <div class="bar-row">
             <span class="bar-tag">HP</span>
             <div class="bar-bg">
               <div class="bar-fill hp-fill" id="hudP1Hp"></div>
-              <span class="bar-text" id="hudP1HpText">100</span>
+              <span class="bar-text" id="hudP1HpText">100 / 100</span>
             </div>
           </div>
           <div class="bar-row">
-            <span class="bar-tag">INK</span>
-            <div class="bar-bg">
-              <div class="bar-fill ink-fill" id="hudP1Ink"></div>
-              <span class="bar-text" id="hudP1InkText">100%</span>
-            </div>
-          </div>
-          <div class="bar-row">
-            <span class="bar-tag sp-tag">SP</span>
+            <span class="bar-tag sp-tag">ULT</span>
             <div class="bar-bg">
               <div class="bar-fill sp-fill" id="hudP1Sp"></div>
               <span class="bar-text" id="hudP1SpText">0% (Q)</span>
@@ -68,17 +68,17 @@
       </div>
 
       <div class="hud-center">
-        <div class="stage-badge" id="hudStageName">🌊 流れるプール</div>
-        <div class="timer-display" id="hudTimer">1:30</div>
+        <div class="stage-badge" id="hudStageName">AXOLOTL OPEN WORLD</div>
+        <div class="timer-display" id="hudTimer">2:00</div>
         <div class="turf-bar-wrap">
           <div class="turf-bar">
             <div class="turf-p1" id="turfP1Bar" style="width: 50%"></div>
             <div class="turf-p2" id="turfP2Bar" style="width: 50%"></div>
           </div>
           <div class="turf-labels">
-            <span id="turfP1Text">0.0%</span>
-            <span class="mode-tag" id="hudModeTag">🗼 ガチヤグラ 3v3</span>
-            <span id="turfP2Text">0.0%</span>
+            <span id="turfP1Text">味方 0</span>
+            <span class="mode-tag" id="hudModeTag">👑 バトロワ</span>
+            <span id="turfP2Text">敵 0</span>
           </div>
         </div>
       </div>
@@ -86,7 +86,7 @@
       <div class="hud-team hud-t2">
         <div class="team-roster right" id="rosterT2"></div>
         <div class="hud-controls-inline">
-          <button id="btnMute" class="icon-btn" title="サウンド ON/OFF">🔊</button>
+          <button id="btnMute" class="icon-btn" title="サウンド ON/OFF (M)">🔊</button>
           <button id="btnPause" class="icon-btn" title="ポーズ (Esc)">⏸</button>
         </div>
       </div>
@@ -95,9 +95,13 @@
     <!-- キルフィード -->
     <div id="killFeed" class="hidden"></div>
 
-    <!-- 被弾ビネット＆水中フィルター -->
+    <!-- オープンワールド・ミニマップ（右下：リング＆バイオーム表示） -->
+    <canvas id="miniMap" width="170" height="170" class="hidden"></canvas>
+
+    <!-- 被弾ビネット＆水中フィルター＆リング外警告 -->
     <div id="damageOverlay"></div>
     <div id="underwaterTint"></div>
+    <div id="ringWarning" class="ring-warning hidden">⚠️ リング外です！セーフゾーンへ移動してください！</div>
 
     <!-- 武器スロットバー -->
     <div id="weaponBar" class="hidden">
@@ -109,39 +113,35 @@
 
     <!-- アナウンスバナー -->
     <div id="roundBanner" class="banner hidden">
-      <div class="banner-sub" id="bannerSub">ガチヤグラ</div>
-      <div class="banner-main" id="bannerMain">READY...</div>
+      <div class="banner-sub" id="bannerSub">OPEN WORLD BATTLE</div>
+      <div class="banner-main" id="bannerMain">DROP IN!!</div>
     </div>
 
     <!-- タイトル画面 -->
     <div id="titleOverlay" class="overlay">
       <div class="title-card">
-        <div class="title-badge">3D SPLATOON-STYLE AXOLOTL GUNFIGHT</div>
+        <div class="title-badge">OPEN WORLD 3D BATTLE ROYALE & ARENA</div>
         <h1 class="game-title">
           <span class="title-pink">AXOLOTL</span>
-          <span class="title-lime">GUNFIGHT 3D</span>
+          <span class="title-lime">LEGENDS 3D</span>
         </h1>
-        <p class="subtitle">広大な3Dステージ＆観戦ウーパーの応援の中で、ガチヤグラ＆床塗りバトル！</p>
+        <p class="subtitle">流れるプール・アマゾン川・サンゴビーチが繋がる広大なオープンワールド銃撃戦！</p>
 
         <div class="setup-grid">
           <div class="setup-box">
-            <h3>遊べる種類（ルール）</h3>
+            <h3>遊べるルール</h3>
             <div class="btn-group" id="ruleGroup">
-              <button class="choice-btn active" data-rule="tower">🗼 ガチヤグラ</button>
-              <button class="choice-btn" data-rule="turf">🎨 床塗り</button>
+              <button class="choice-btn active" data-rule="br">👑 バトロワ(リング収縮)</button>
+              <button class="choice-btn" data-rule="tdm">⚔️ チーム戦(4v4)</button>
+              <button class="choice-btn" data-rule="tower">🗼 ガチヤグラ</button>
             </div>
 
             <div class="sub-setting">
-              <h4>対戦人数 ＆ AIの強さ</h4>
-              <div class="btn-group" id="sizeGroup" style="margin-bottom:6px;">
-                <button class="choice-btn small active" data-size="4v4">4 vs 4 チーム戦</button>
-                <button class="choice-btn small" data-size="3v3">3 vs 3</button>
-                <button class="choice-btn small" data-size="1v1">1 vs 1</button>
-              </div>
+              <h4>AIの強さ</h4>
               <div class="btn-group" id="diffGroup">
                 <button class="choice-btn small" data-diff="easy">ゆるめ</button>
                 <button class="choice-btn small active" data-diff="normal">ふつう</button>
-                <button class="choice-btn small" data-diff="hard">ウデマエX</button>
+                <button class="choice-btn small" data-diff="hard">プレデター</button>
               </div>
             </div>
 
@@ -154,18 +154,18 @@
                 <button class="choice-btn small" data-w="smg">二丁拳銃</button>
               </div>
               <div class="weapon-spec" id="weaponSpec">
-                右クリックで射撃！射程：ウーパー5体分 ／ 威力：HPの1/10
+                右クリックで連射！射程：ウーパー5体分 ／ 1発威力：10
               </div>
             </div>
 
             <div class="sub-setting">
-              <h4>チームカラー（色ごとにスペシャルが変わる！）</h4>
+              <h4>キャラクターカラー（色ごとのウルト必殺技！）</h4>
               <div class="color-row">
-                <span class="color-label">味方</span>
+                <span class="color-label">自分</span>
                 <div class="color-swatches" id="p1Colors"></div>
               </div>
               <div class="weapon-spec" id="specialSpec" style="margin-bottom:6px;">
-                🩷 ピンクSP：強力扇風機（3秒後に10秒間、敵を吹き飛ばす！）
+                🩷 ピンクULT：強力扇風機（3秒後に10秒間、敵を吹き飛ばす！）
               </div>
               <div class="color-row">
                 <span class="color-label">相手</span>
@@ -175,13 +175,10 @@
           </div>
 
           <div class="setup-box">
-            <h3>ステージ選択（広さ3倍！）</h3>
-            <div class="btn-group" id="stageGroup">
-              <button class="choice-btn small active" data-stage="lazy_pool">🌊 流れるプール</button>
-              <button class="choice-btn small" data-stage="amazon_river">🌿 アマゾン川</button>
-              <button class="choice-btn small" data-stage="underwater">🐠 海の中</button>
+            <h3>オープンワールド ＆ Blenderステージ</h3>
+            <div class="stage-desc" id="stageDesc">
+              🌊 流れるプール・🌿 アマゾン川・🐠 サンゴの海・🏙️ 中央スタジアムが1つの広大な世界に集結！物資ボックス＆ジャンプタワーを活用しよう！
             </div>
-            <div class="stage-desc" id="stageDesc">中央の島を囲むリアル水流＆盛り上がり段差！観戦ウーパーも応援！</div>
 
             <!-- Blender .glb / .gltf 読込エリア -->
             <div id="blenderDropZone" class="drop-zone">
@@ -190,22 +187,22 @@
               <div class="drop-sub" id="customStageStatus">ここに .glb ファイルをドロップ、またはクリックして選択</div>
               <div class="drop-actions">
                 <button type="button" id="btnPickStage" class="mini-btn">ファイルを選択</button>
-                <button type="button" id="btnClearStage" class="mini-btn secondary hidden">標準ステージに戻す</button>
+                <button type="button" id="btnClearStage" class="mini-btn secondary hidden">オープンワールドに戻す</button>
               </div>
             </div>
 
             <div class="controls-guide">
-              <div><b>操作方法（nurichaスタイル）</b></div>
+              <div><b>APEXスタイル 3D操作方法</b></div>
               <div>移動: <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> ／ ジャンプ: <kbd>Space</kbd> ／ 視点: <kbd>マウス</kbd>・<kbd>矢印</kbd></div>
-              <div>こうげき: <kbd>右クリック</kbd> ／ サブボム: <kbd>左クリック</kbd> ／ リロード: <kbd>R</kbd></div>
-              <div>潜伏(回復・高速): <kbd>Shift</kbd>/<kbd>E</kbd>/<kbd>C</kbd> ／ SP: <kbd>Q</kbd> ／ 音: <kbd>M</kbd></div>
+              <div>攻撃/チャージ: <kbd>右クリック</kbd> ／ グレネード: <kbd>左クリック</kbd> ／ リロード: <kbd>R</kbd></div>
+              <div>スライディング: <kbd>Shift</kbd>/<kbd>C</kbd> ／ シールド回復: <kbd>E</kbd> ／ ウルト: <kbd>Q</kbd> ／ 音: <kbd>M</kbd></div>
             </div>
           </div>
         </div>
 
         <div class="title-actions">
-          <button id="btnStart" class="primary-btn">3D BATTLE START!</button>
-          <button id="btnOpenShop" class="shop-btn">🛒 ショップ強化 (<span id="titlePoints">0</span> pt)</button>
+          <button id="btnStart" class="primary-btn">DROP IN!! (出撃)</button>
+          <button id="btnOpenShop" class="shop-btn">🛒 強化ショップ (<span id="titlePoints">0</span> pt)</button>
           <button id="btnUpdateApp" class="update-btn hidden">🔄 新しいバージョンに更新する</button>
         </div>
         <div id="bootError" class="boot-error hidden"></div>
@@ -229,7 +226,7 @@
     <div id="pauseOverlay" class="overlay hidden">
       <div class="modal-card">
         <h2>PAUSE</h2>
-        <p class="modal-sub">ちょっとインク休憩…</p>
+        <p class="modal-sub">ちょっとひと休み…</p>
         <div class="modal-actions">
           <button id="btnResume" class="primary-btn">バトルに戻る</button>
           <button id="btnBackTitlePause" class="secondary-btn">タイトルへ戻る</button>
@@ -241,28 +238,28 @@
     <div id="resultOverlay" class="overlay hidden">
       <div class="modal-card result-card">
         <div class="trophy" id="resultTrophy">🏆</div>
-        <h2 id="resultWinner">YOUR TEAM WIN!</h2>
+        <h2 id="resultWinner">CHAMPION!!</h2>
         <div class="judge-bar-wrap">
           <div class="judge-bar">
             <div class="judge-fill-1" id="judgeBar1" style="width: 50%"></div>
             <div class="judge-fill-2" id="judgeBar2" style="width: 50%"></div>
           </div>
           <div class="judge-nums">
-            <span id="judgePct1">50.0%</span>
-            <span id="judgePct2">50.0%</span>
+            <span id="judgePct1">0</span>
+            <span id="judgePct2">0</span>
           </div>
         </div>
         <div class="mvp-box" id="resultMvp"></div>
         <div class="result-stats" id="resultStats"></div>
         <div class="modal-actions">
-          <button id="btnRematch" class="primary-btn">もういちど戦う</button>
+          <button id="btnRematch" class="primary-btn">もういちど出撃</button>
           <button id="btnBackTitleResult" class="secondary-btn">タイトルへ戻る</button>
         </div>
       </div>
     </div>
   </div>
 
-  <script src="audio.js?v=3d13"></script>
-  <script type="module" src="game.js?v=3d13"></script>
+  <script src="audio.js?v=4.0"></script>
+  <script type="module" src="game.js?v=4.0"></script>
 </body>
 </html>

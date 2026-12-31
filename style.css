@@ -866,6 +866,40 @@ html, body {
   line-height: 1.7;
 }
 
+.sh-tag { color: #5ce1ff; }
+.shield-fill { background: linear-gradient(90deg, #00b4d8, #90e0ef); }
+.shield-fill.evo-purple { background: linear-gradient(90deg, #9b5de5, #d99bff); }
+.shield-fill.evo-red { background: linear-gradient(90deg, #ff2e63, #ff85a2); }
+
+#miniMap {
+  position: absolute;
+  bottom: 16px;
+  right: 16px;
+  border-radius: 14px;
+  border: 2.5px solid rgba(255, 255, 255, 0.4);
+  background: rgba(12, 18, 30, 0.86);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
+  z-index: 14;
+  pointer-events: none;
+}
+
+.ring-warning {
+  position: absolute;
+  top: 112px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(255, 30, 70, 0.9);
+  border: 2px solid #fff;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 900;
+  padding: 6px 16px;
+  border-radius: 999px;
+  z-index: 18;
+  pointer-events: none;
+  animation: urgentPulse 0.5s infinite alternate;
+}
+
 .secondary-btn {
   padding: 10px 26px;
   font-size: 14px;
