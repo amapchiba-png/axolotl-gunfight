@@ -7,7 +7,7 @@ const HALF_WORLD = WORLD_SIZE / 2;
 const TOWER_GOAL_X = 95;
 const AXO_LEN = 2.2;
 const BASE_HP = 100;
-const CURRENT_VERSION = "4.4";
+const CURRENT_VERSION = "4.5";
 
 const MAP_META = {
   resort_pool: {
@@ -991,7 +991,7 @@ function updateTower(dt) {
   const riders = [];
   for (const f of fighters) {
     if (!f.alive) continue;
-    if (Math.abs(f.pos.x - towerState.x) < 3.1 && Math.abs(f.pos.z - towerState.z) < 3.1 && f.pos.y >= 0.45) {
+    if (Math.abs(f.pos.x - towerState.x) < 3.35 && Math.abs(f.pos.z - towerState.z) < 3.35 && f.pos.y >= 0.4) {
       if (f.team === 0) c0++; else c1++;
       riders.push(f);
     }
@@ -1528,8 +1528,10 @@ class Fighter {
     }
 
     const sniperImmobilized = this.weapon.id === "sniper" && (this.isCharging || this.sniperLockTimer > 0);
+    const onTowerArea = towerState.active && Math.abs(this.pos.x - towerState.x) < 3.3 && Math.abs(this.pos.z - towerState.z) < 3.3;
     const waterInfo = getWaterInfoAt(this.pos.x, this.pos.z);
-    const inPoolWater = waterInfo.inWater && this.pos.y < waterInfo.surfaceY;
+    // ヤグラの台座の上なら川やプールの中でも水中扱いしない（流されず確実に立てる！）
+    const inPoolWater = !onTowerArea && waterInfo.inWater && this.pos.y < waterInfo.surfaceY;
     if (inPoolWater && !this.wasInWater) {
       spawn3DSplash(new THREE.Vector3(this.pos.x, waterInfo.surfaceY + 0.1, this.pos.z), 0x8ef0ff, 10);
       if (this.isPlayer) window.soundFX?.swimDip();
@@ -1595,10 +1597,10 @@ class Fighter {
       }
     }
 
-    // 🗼 ガチヤグラの台座の上には歩いてそのままスッと乗れる専用判定！（乗れないバグを完全修正！）
-    const onTowerDeck = towerState.active && Math.abs(this.pos.x - towerState.x) < 2.95 && Math.abs(this.pos.z - towerState.z) < 2.95;
-    if (onTowerDeck && this.pos.y <= 1.35 && this.vel.y <= 0) {
-      this.pos.y = 0.85;
+    // 🗼 ガチヤグラの台座の上には、アマゾン川やプールの中からでも確実にスッと乗れる！
+    const onTowerDeck = towerState.active && Math.abs(this.pos.x - towerState.x) < 3.3 && Math.abs(this.pos.z - towerState.z) < 3.3;
+    if (onTowerDeck && this.pos.y <= 1.6 && !(wantJump && this.vel.y > 4.0)) {
+      this.pos.y = 0.88;
       this.vel.y = 0;
       this.onGround = true;
     } else {
