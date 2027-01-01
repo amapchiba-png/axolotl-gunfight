@@ -7,8 +7,9 @@ const HALF_WORLD = WORLD_SIZE / 2;
 const TOWER_GOAL_X = 95;
 const AXO_LEN = 2.2;
 const BASE_HP = 100;
-const CURRENT_VERSION = "7.9";
+const CURRENT_VERSION = "8.0";
 const CENTER_RADIUS = 214; // 中央山脈と外周9世界の面積が10等分（各10%）で完全均等になる半径！
+const SKY_CENTER_RADIUS = 228; // 空の世界（神殿＋外周6世界）が7等分で均等になる半径！
 const TEAM_COUNT = 5;
 const PER_TEAM = 20; // 全5種類 × 各20人 = 合計100人！
 
@@ -30,7 +31,22 @@ const PUZZLE_BIOMES = [
   { id: "wasteland", name: "🤠 荒野の世界",         color: "#b86b43", accent: 0xc95f3a }, // 8: 北北西 (-120°)
 ];
 
+const SKY_BIOMES = [
+  { id: "shade",      name: "🌳 木影の世界",   color: "#3a7d5c", accent: 0x2d9c5a }, // 0: 北 (-90°)
+  { id: "storm",      name: "⛈️ 雷雨の世界",   color: "#4a5568", accent: 0xffe866 }, // 1: 北東 (-30°)
+  { id: "playground", name: "🎡 遊び場の世界", color: "#ffd6a5", accent: 0xff6b9d }, // 2: 南東 (+30°)
+  { id: "highland",   name: "⛰️ 高台の世界",   color: "#99c2a2", accent: 0x72efdd }, // 3: 南 (+90°)
+  { id: "jomon",      name: "🏺 縄文の世界",   color: "#b08968", accent: 0xe9c46a }, // 4: 南西 (+150°)
+  { id: "onsen",      name: "♨️ 温泉の世界",   color: "#d8f3dc", accent: 0xff8fab }, // 5: 北西 (-150°)
+];
+
 function getBiomeAt(x, z) {
+  if (config.stageId === "sky_world") {
+    if (Math.hypot(x, z) < SKY_CENTER_RADIUS) return { id: "temple", name: "🏛️ 神殿の世界", color: "#f5f0e6", accent: 0xffe866 };
+    const deg = (Math.atan2(z, x) * 180) / Math.PI;
+    const shifted = (deg + 120 + 360) % 360;
+    return SKY_BIOMES[Math.floor(shifted / 60) % 6];
+  }
   if (Math.hypot(x, z) < CENTER_RADIUS) return { id: "mountains", name: "🏔️ 中央大山脈の世界", color: "#8ba699", accent: 0xffffff };
   const deg = (Math.atan2(z, x) * 180) / Math.PI;
   const shifted = (deg + 100 + 360) % 360;
@@ -38,10 +54,15 @@ function getBiomeAt(x, z) {
 }
 
 const MAP_META = {
-  puzzle_world: {
-    name: "🧩 10世界パズルワールド",
-    desc: "中央大山脈を囲んで「紅葉・ジャングル・プールリゾート・南国リゾート・都市・雪・桜・砂漠・荒野」の10世界が1つに合体！",
+  land_world: {
+    name: "🏞️ 陸の世界（10世界パズル）",
+    desc: "陸の世界：中央大山脈＋紅葉・ジャングル・プール・南国・都市・雪・桜・砂漠・荒野の10世界！（トロッコ対応）",
     sky: 0x9ce3ff, fog: 0xb2ecff,
+  },
+  sky_world: {
+    name: "☁️ 空の世界（7世界・牛乳集め）",
+    desc: "空の世界：神殿・木影・雷雨・遊び場・高台・縄文・温泉の7世界！コーヒー牛乳を集めてビーカーに入れ、レアハンマーで敵のビーカーを壊せ！",
+    sky: 0xbce6ff, fog: 0xd8f1ff,
   },
 };
 
@@ -182,8 +203,8 @@ const btnUpdateApp = document.getElementById("btnUpdateApp");
 
 // ===== 設定 =====
 const config = {
-  rule: "tower", // 'tower' | 'tdm' | 'br'
-  stageId: "puzzle_world",
+  rule: "tower", // 'tower' | 'coffee_milk' | 'tdm' | 'br'
+  stageId: "land_world", // 'land_world' | 'sky_world'
   courseCount: 18, // 4 | 10 | 18 (最大18コース！)
   difficulty: "normal",
   p1Skin: 0,
@@ -206,6 +227,7 @@ const fpsRig = new THREE.Group();
 camera.add(fpsRig);
 const fpsWeaponModels = {};
 let fpsDamageMarks = [];
+let fpsMilkMesh = null, fpsHammerMesh = null;
 let fpsRecoil = 0;
 
 function buildFpsViewmodel(skin) {
@@ -264,6 +286,24 @@ function buildFpsViewmodel(skin) {
   const hBand = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.045, 0.025), BANDAID_MAT);
   hBand.position.set(0.25, -0.32, -0.45); hBand.rotation.z = -0.35; hBand.visible = false;
   fpsRig.add(hBand); fpsDamageMarks.push(hBand);
+
+  // 🥛 空の世界で運搬中のコーヒー牛乳ビン（一人称手元表示！）
+  fpsMilkMesh = new THREE.Group();
+  const fmBody = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 0.34, 10), new THREE.MeshStandardMaterial({ color: 0xa66e46, roughness: 0.25 }));
+  fmBody.position.set(0, -0.22, -0.58); fpsMilkMesh.add(fmBody);
+  const fmCap = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.06, 10), new THREE.MeshBasicMaterial({ color: 0xff597b }));
+  fmCap.position.set(0, -0.02, -0.58); fpsMilkMesh.add(fmCap);
+  fpsMilkMesh.visible = false;
+  fpsRig.add(fpsMilkMesh);
+
+  // 🔨 レアハンマー所持中（一人称手元表示！）
+  fpsHammerMesh = new THREE.Group();
+  const fhStick = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.55, 8), new THREE.MeshStandardMaterial({ color: 0x8b5a2b }));
+  fhStick.position.set(-0.32, -0.28, -0.55); fhStick.rotation.z = -0.25; fpsHammerMesh.add(fhStick);
+  const fhHead = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.28, 10), new THREE.MeshStandardMaterial({ color: 0xffd166, emissive: 0xff9f1c, emissiveIntensity: 0.45 }));
+  fhHead.rotation.x = Math.PI / 2; fhHead.position.set(-0.24, -0.05, -0.55); fpsHammerMesh.add(fhHead);
+  fpsHammerMesh.visible = false;
+  fpsRig.add(fpsHammerMesh);
 }
 
 function updateFpsWeaponVisibility(weaponId) {
@@ -292,15 +332,37 @@ dirLight.shadow.camera.top = dCam;
 dirLight.shadow.camera.bottom = -dCam;
 scene.add(dirLight);
 
-// ===== 10世界パズルワールド地面テクスチャ生成（中央山脈＋9つの世界ピース！） =====
+// ===== 陸の世界（10世界）＆空の世界（7世界）地面テクスチャ生成 =====
 function createGroundTextureForMap() {
   const c = document.createElement("canvas");
   c.width = 1024;
   c.height = 1024;
   const g = c.getContext("2d");
   const cx = 512, cy = 512, rad = 760;
+  const toC = (v) => ((v + HALF_WORLD) / WORLD_SIZE) * 1024;
 
-  // 9つの外周ピースをパズルのように塗り分け！
+  if (config.stageId === "sky_world") {
+    // ☁️ 空の世界：外周6世界＋中央神殿のパズルピース！
+    for (let i = 0; i < 6; i++) {
+      const a0 = ((-120 + i * 60) * Math.PI) / 180;
+      const a1 = ((-120 + (i + 1) * 60) * Math.PI) / 180;
+      g.fillStyle = SKY_BIOMES[i].color;
+      g.beginPath(); g.moveTo(cx, cy); g.arc(cx, cy, rad, a0, a1); g.closePath(); g.fill();
+      g.beginPath(); g.arc(cx + Math.cos(a1) * 320, cy + Math.sin(a1) * 320, 42, 0, Math.PI * 2); g.fill();
+    }
+    // ♨️ 温泉の湯だまり（北西 -315, -215）
+    g.fillStyle = "#8ae3ff";
+    g.beginPath(); g.arc(toC(-315), toC(-215), (65 / WORLD_SIZE) * 1024, 0, Math.PI * 2); g.fill();
+    // 🏛️ 中央神殿の大理石ベース
+    g.fillStyle = "#f5f0e6";
+    g.beginPath(); g.arc(cx, cy, (SKY_CENTER_RADIUS / WORLD_SIZE) * 1024, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = "#ffe866"; g.lineWidth = 7; g.stroke();
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
+
+  // 🏞️ 陸の世界：9つの外周ピースをパズルのように塗り分け！
   for (let i = 0; i < 9; i++) {
     const a0 = ((-100 + i * 40) * Math.PI) / 180;
     const a1 = ((-100 + (i + 1) * 40) * Math.PI) / 180;
@@ -311,7 +373,6 @@ function createGroundTextureForMap() {
     g.closePath();
     g.fill();
 
-    // パズルピースの凸タブ（境界が可愛く噛み合う！）
     const midR = 320;
     g.beginPath();
     g.arc(cx + Math.cos(a1) * midR, cy + Math.sin(a1) * midR, 36, 0, Math.PI * 2);
@@ -319,7 +380,6 @@ function createGroundTextureForMap() {
   }
 
   // プールリゾートの流れるプール底（東側 x=375, z=0）
-  const toC = (v) => ((v + HALF_WORLD) / WORLD_SIZE) * 1024;
   g.fillStyle = "#1792cc";
   g.beginPath(); g.arc(toC(375), toC(0), (58 / WORLD_SIZE) * 1024, 0, Math.PI * 2); g.fill();
   g.fillStyle = "#f2e7d3";
@@ -558,10 +618,15 @@ function createAxolotlMesh(skin, isSpectator = false, isPlayerModel = false) {
   return { root, bodyGroup, tail: tailGroup, gillPivots, leftLeg, rightLeg, leftArm, rightArm, gunModels, marker, stealthMats, damageMarks };
 }
 
-// ===== パルデア級 10世界パズルワールドの水深判定 =====
+// ===== 陸の世界＆空の世界の水深判定 =====
 const POOL_CENTER = { x: 375, z: 0 };
 function getWaterInfoAt(wx, wz) {
   if (customGLTFScene) return { inWater: false, bottomY: 0, surfaceY: 0, biome: "custom" };
+  if (config.stageId === "sky_world") {
+    // ♨️ 温泉の世界の露天風呂（北西 -315, -215、半径 62）
+    if (Math.hypot(wx + 315, wz + 215) < 62) return { inWater: true, bottomY: -1.4, surfaceY: 0.3, biome: "onsen" };
+    return { inWater: false, bottomY: 0, surfaceY: 0, biome: "land" };
+  }
   // プールリゾートの流れるプール（東側 x=375, z=0、半径 24〜58）
   const pr = Math.hypot(wx - POOL_CENTER.x, wz - POOL_CENTER.z);
   if (pr > 24.0 && pr < 58.0) return { inWater: true, bottomY: -1.5, surfaceY: 0.28, biome: "pool" };
@@ -924,18 +989,23 @@ function addUnderwaterVolcano(x, z) {
 
 function buildOpenWorld() {
   clearStageObjects();
-  const meta = MAP_META.puzzle_world;
+  const meta = MAP_META[config.stageId] || MAP_META.land_world;
   scene.background = new THREE.Color(meta.sky);
   scene.fog = new THREE.Fog(meta.fog, 340, 1280);
   floorMesh.material.map = createGroundTextureForMap();
   floorMesh.material.needsUpdate = true;
 
-  // 水平線まで広がる海＆太陽＆巨大な虹＆マシュマロ雲（パルデア級の壮大な空！）
-  const oceanTex = createWaterTexture("#008ec2", "rgba(180,245,255,0.4)", "rgba(255,255,255,0.3)");
-  oceanTex.repeat.set(56, 56);
-  const ocean = new THREE.Mesh(new THREE.PlaneGeometry(2600, 2600), new THREE.MeshStandardMaterial({ map: oceanTex, roughness: 0.15 }));
-  ocean.rotation.x = -Math.PI / 2; ocean.position.y = -1.5; stageGroup.add(ocean);
-  animatedWaters.push({ type: "scroll", tex: oceanTex, vx: 0.05, vy: 0.04 });
+  // 水平線まで広がる海（空の世界はふわふわ雲海！）＆太陽＆虹＆マシュマロ雲
+  if (config.stageId === "sky_world") {
+    const cloudSea = new THREE.Mesh(new THREE.PlaneGeometry(2600, 2600), new THREE.MeshStandardMaterial({ color: 0xf4faff, roughness: 0.9 }));
+    cloudSea.rotation.x = -Math.PI / 2; cloudSea.position.y = -4.5; stageGroup.add(cloudSea);
+  } else {
+    const oceanTex = createWaterTexture("#008ec2", "rgba(180,245,255,0.4)", "rgba(255,255,255,0.3)");
+    oceanTex.repeat.set(56, 56);
+    const ocean = new THREE.Mesh(new THREE.PlaneGeometry(2600, 2600), new THREE.MeshStandardMaterial({ map: oceanTex, roughness: 0.15 }));
+    ocean.rotation.x = -Math.PI / 2; ocean.position.y = -1.5; stageGroup.add(ocean);
+    animatedWaters.push({ type: "scroll", tex: oceanTex, vx: 0.05, vy: 0.04 });
+  }
 
   const sun = new THREE.Mesh(new THREE.SphereGeometry(26, 14, 14), new THREE.MeshBasicMaterial({ color: 0xfff5b8 }));
   sun.position.set(420, 290, -480); stageGroup.add(sun);
@@ -966,6 +1036,95 @@ function buildOpenWorld() {
   }
 
   hudStageName.textContent = meta.name;
+
+  if (config.stageId === "sky_world") {
+    // ===== ☁️ 空の世界（7世界：神殿・木影・雷雨・遊び場・高台・縄文・温泉！） =====
+    // ① 🏛️ 神殿の世界（中央：白い大理石パルテノン柱＆黄金アーチ＆クリスタル祭壇）
+    const marbleMat = new THREE.MeshStandardMaterial({ color: 0xfaf6ee, roughness: 0.45 });
+    const goldMat = new THREE.MeshStandardMaterial({ color: 0xffd166, metalness: 0.45, roughness: 0.3 });
+    addSteppedPlatform(0, 0, 56, 3.6, 56, 0xf5efe6, 0xffd166);
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      const col = new THREE.Mesh(new THREE.CylinderGeometry(2.0, 2.3, 24, 10), marbleMat);
+      col.position.set(Math.cos(a) * 46, 12, Math.sin(a) * 46); stageGroup.add(col);
+    }
+    const templeRing = new THREE.Mesh(new THREE.TorusGeometry(46, 2.2, 8, 36), goldMat);
+    templeRing.rotation.x = Math.PI / 2; templeRing.position.y = 24.5; stageGroup.add(templeRing);
+
+    // ② 🌳 木影の世界（北：巨大な葉冠が涼しい木影をつくる巨木森＆ツリーハウス！）
+    for (let i = 0; i < 22; i++) {
+      const sx = -180 + (i % 6) * 72, sz = -255 - Math.floor(i / 6) * 80;
+      addRainforestTree(sx, sz, 1.35 + (i % 2) * 0.25);
+    }
+    addSteppedPlatform(0, -390, 32, 4.5, 28, 0x6f4518, 0x74c69d);
+
+    // ③ ⛈️ 雷雨の世界（北東：暗い雷雲＆光る黄色の雷柱＆スレート段差！）
+    const stormCloudMat = new THREE.MeshBasicMaterial({ color: 0x3b4454, transparent: true, opacity: 0.85 });
+    const boltMat = new THREE.MeshBasicMaterial({ color: 0xffe866 });
+    [[260, -180], [380, -260], [320, -360], [450, -140]].forEach(([lx, lz]) => {
+      const cl = new THREE.Mesh(new THREE.SphereGeometry(28, 10, 8), stormCloudMat);
+      cl.scale.set(1.6, 0.55, 1.4); cl.position.set(lx, 48, lz); stageGroup.add(cl);
+      const bolt = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 2.2, 46, 6), boltMat);
+      bolt.position.set(lx, 23, lz); stageGroup.add(bolt);
+    });
+    addSteppedPlatform(340, -220, 36, 4.0, 32, 0x4a5568, 0xffe866);
+
+    // ④ 🎡 遊び場の世界（南東：カラフル巨大すべり台＆積み木アスレチック＆パステル遊具！）
+    const pgCols = [0xff6b9d, 0xffe066, 0x4cc9f0, 0x4ff27c, 0xc79bff];
+    [[260, 180], [360, 260], [430, 150], [290, 320]].forEach(([px, pz], i) => {
+      addSteppedPlatform(px, pz, 24, 5.5 + (i % 2) * 3, 22, pgCols[i % pgCols.length], 0xffffff);
+    });
+    const pSlidePts = [];
+    for (let i = 0; i <= 24; i++) {
+      const t = i / 24, a = t * Math.PI * 3;
+      pSlidePts.push(new THREE.Vector3(380 + Math.cos(a) * 14, 32 - t * 30, 210 + Math.sin(a) * 14));
+    }
+    stageGroup.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pSlidePts), 36, 2.0, 8, false), new THREE.MeshStandardMaterial({ color: 0xff6b9d })));
+
+    // ⑤ ⛰️ 高台の世界（南：多段天空テラス＆展望タワー＆空中ブリッジ！）
+    addSteppedPlatform(0, 320, 54, 6.5, 44, 0x7ca982, 0xffe866);
+    addSteppedPlatform(0, 440, 44, 11.0, 38, 0x6b9080, 0x72efdd);
+    addSteppedPlatform(-85, 370, 32, 8.0, 28, 0x84a98c, 0xffffff);
+    addSteppedPlatform(85, 370, 32, 8.0, 28, 0x84a98c, 0xffffff);
+
+    // ⑥ 🏺 縄文の世界（南西：竪穴式住居・火焔型土器モニュメント・環状列石！）
+    const thatchMat = new THREE.MeshStandardMaterial({ color: 0x9c6644, roughness: 0.9 });
+    [[-260, 190], [-360, 260], [-310, 360], [-430, 175]].forEach(([jx, jz]) => {
+      const hut = new THREE.Mesh(new THREE.ConeGeometry(14, 14, 8), thatchMat);
+      hut.position.set(jx, 7, jz); stageGroup.add(hut);
+      mountainObstacles.push({ x: jx, z: jz, radius: 13, height: 14 });
+    });
+    // 巨大縄文土器モニュメント
+    const pot = new THREE.Mesh(new THREE.CylinderGeometry(11, 7, 22, 10), new THREE.MeshStandardMaterial({ color: 0xb07d56, roughness: 0.85 }));
+    pot.position.set(-340, 11, 280); stageGroup.add(pot);
+
+    // ⑦ ♨️ 温泉の世界（北西：湯気立つミルキーブルー露天風呂・赤い提灯・温泉屋台・竹垣！）
+    const onsenTex = createWaterTexture("rgba(130, 225, 250, 0.72)", "rgba(255, 255, 255, 0.85)", "rgba(255, 255, 255, 0.7)");
+    onsenTex.repeat.set(8, 8);
+    const onsenPool = new THREE.Mesh(new THREE.CircleGeometry(62, 32), new THREE.MeshStandardMaterial({ map: onsenTex, transparent: true, opacity: 0.76, depthWrite: false }));
+    onsenPool.rotation.x = -Math.PI / 2; onsenPool.position.set(-315, 0.3, -215); stageGroup.add(onsenPool);
+    animatedWaters.push({ type: "scroll", tex: onsenTex, vx: 0.03, vy: 0.03 });
+    [[-395, -215], [-235, -215], [-315, -295]].forEach(([ox, oz], i) => {
+      addFoodStall(ox, oz, [0xff597b, 0xffb703, 0x72efdd][i]);
+      addMossyBoulder(ox + 16, oz + 14, 5.5);
+    });
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      const steam = new THREE.Mesh(new THREE.SphereGeometry(5.5, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.45 }));
+      steam.position.set(-315 + Math.cos(a) * 32, 6 + (i % 3) * 3, -215 + Math.sin(a) * 32); stageGroup.add(steam);
+    }
+
+    // サプライビン（20個）＆ジャンプタワー（14基）
+    for (let i = 0; i < 20; i++) {
+      const a = (i / 20) * Math.PI * 2, r = i % 2 === 0 ? 210 : 410;
+      addSupplyBin(Math.cos(a) * r, Math.sin(a) * r);
+    }
+    for (let i = 0; i < 14; i++) {
+      const a = (i / 14) * Math.PI * 2, r = i % 3 === 0 ? 160 : 480;
+      addJumpTower(Math.cos(a) * r, Math.sin(a) * r);
+    }
+    return;
+  }
 
   // ===== ① 🏔️ 中央に大きな山脈の世界（全10世界均等サイズ r=214・山を抜けるときだけトンネル出現！） =====
   // 線路（18号線）や道が山を抜ける場所に「山＋貫通トンネル」を設置！
@@ -1216,7 +1375,8 @@ function getTowerSurfaceY(x, z) {
 
 function setupTowerForMatch() {
   while (towerGroup.children.length > 0) towerGroup.remove(towerGroup.children[0]);
-  towerState.active = config.rule === "tower";
+  // 空の世界ではトロッコは不可！陸の世界のときのみトロッコを生成
+  towerState.active = config.rule === "tower" && config.stageId !== "sky_world";
   towerState.carts = [];
   towerState.teamScores = [0, 0, 0, 0, 0];
   const activeDefs = RAILWAY_DEFS.slice(0, Math.max(1, Math.min(RAILWAY_DEFS.length, config.courseCount || 18)));
@@ -1450,6 +1610,200 @@ function updateTower(dt) {
   }
 }
 
+// ===== 🥛 空の世界専用：コーヒー牛乳集め＆大きなビーカー＆レアハンマー破壊！ =====
+const milkGroup = new THREE.Group();
+scene.add(milkGroup);
+const milkState = { active: false, teamMilk: [0, 0, 0, 0, 0], beakers: [], bottles: [], hammers: [], hammerCd: 8 };
+
+function createCoffeeMilkBottleMesh() {
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.55, 1.45, 10), new THREE.MeshStandardMaterial({ color: 0xa66e46, roughness: 0.25, emissive: 0x4d2b12, emissiveIntensity: 0.25 }));
+  body.position.y = 0.9; g.add(body);
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.44, 0.35, 10), new THREE.MeshStandardMaterial({ color: 0xfff8ec }));
+  neck.position.y = 1.75; g.add(neck);
+  const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.16, 10), new THREE.MeshBasicMaterial({ color: 0xff597b }));
+  cap.position.y = 1.98; g.add(cap);
+  return g;
+}
+
+function createHammerItemMesh() {
+  const g = new THREE.Group();
+  const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 2.2, 8), new THREE.MeshStandardMaterial({ color: 0x8b5a2b }));
+  stick.position.y = 1.1; g.add(stick);
+  const head = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 1.4, 10), new THREE.MeshStandardMaterial({ color: 0xffd166, emissive: 0xff9f1c, emissiveIntensity: 0.7 }));
+  head.rotation.z = Math.PI / 2; head.position.y = 2.15; g.add(head);
+  return g;
+}
+
+function spawnCoffeeMilkBottle(x, z) {
+  const sy = getTowerSurfaceY(x, z);
+  const mesh = createCoffeeMilkBottleMesh();
+  mesh.position.set(x, sy + 0.35, z);
+  milkGroup.add(mesh);
+  milkState.bottles.push({ x, y: sy + 0.35, z, mesh, phase: Math.random() * 6 });
+}
+
+function spawnRareHammer() {
+  if (milkState.hammers.length >= 3) return;
+  const a = Math.random() * Math.PI * 2;
+  const r = 140 + Math.random() * 340;
+  const x = Math.cos(a) * r, z = Math.sin(a) * r;
+  const sy = getTowerSurfaceY(x, z);
+  const mesh = createHammerItemMesh();
+  mesh.position.set(x, sy + 0.6, z);
+  milkGroup.add(mesh);
+  milkState.hammers.push({ x, y: sy + 0.6, z, mesh, phase: Math.random() * 6 });
+}
+
+function setupCoffeeMilkMode() {
+  while (milkGroup.children.length > 0) milkGroup.remove(milkGroup.children[0]);
+  milkState.active = config.rule === "coffee_milk";
+  milkState.teamMilk = [0, 0, 0, 0, 0];
+  milkState.beakers = [];
+  milkState.bottles = [];
+  milkState.hammers = [];
+  milkState.hammerCd = 10;
+  if (!milkState.active) return;
+
+  scene.updateMatrixWorld(true);
+  // 5陣営それぞれのホーム拠点に「大きなビーカー」を設置！
+  for (let t = 0; t < TEAM_COUNT; t++) {
+    const sk = AXOLOTL_SKINS[t];
+    const bx = TEAM_HOMES[t].x * 0.62, bz = TEAM_HOMES[t].z * 0.62;
+    const by = getTowerSurfaceY(bx, bz);
+    const bg = new THREE.Group();
+    bg.position.set(bx, by, bz);
+
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(6.8, 7.2, 0.8, 20), new THREE.MeshStandardMaterial({ color: sk.accentHex, emissive: sk.accentHex, emissiveIntensity: 0.35 }));
+    base.position.y = 0.4; bg.add(base);
+    const glass = new THREE.Mesh(new THREE.CylinderGeometry(6.2, 6.2, 11.5, 20, 1, true), new THREE.MeshStandardMaterial({ color: 0xe6f8ff, transparent: true, opacity: 0.34, roughness: 0.1, side: THREE.DoubleSide }));
+    glass.position.y = 6.2; bg.add(glass);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(6.2, 0.32, 8, 24), new THREE.MeshStandardMaterial({ color: sk.accentHex, emissive: sk.accentHex, emissiveIntensity: 0.6 }));
+    rim.rotation.x = Math.PI / 2; rim.position.y = 12.0; bg.add(rim);
+    // 目盛り線
+    for (let m = 2; m <= 10; m += 2) {
+      const tick = new THREE.Mesh(new THREE.TorusGeometry(6.28, 0.08, 6, 20), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+      tick.rotation.x = Math.PI / 2; tick.position.y = m; bg.add(tick);
+    }
+    // 中のコーヒー牛乳（集めるほど増える！）
+    const liquid = new THREE.Mesh(new THREE.CylinderGeometry(5.85, 5.85, 1.0, 18), new THREE.MeshStandardMaterial({ color: 0xa66e46, roughness: 0.25 }));
+    liquid.position.y = 0.9; liquid.scale.y = 0.05; bg.add(liquid);
+
+    milkGroup.add(bg);
+    milkState.beakers.push({ team: t, x: bx, y: by, z: bz, group: bg, liquid, leakTimer: 0 });
+  }
+
+  // 全7空の世界に45本のコーヒー牛乳を配置！
+  for (let i = 0; i < 45; i++) {
+    const a = (i / 45) * Math.PI * 2 + (i % 3) * 0.15;
+    const r = 75 + (i % 5) * 92;
+    spawnCoffeeMilkBottle(Math.cos(a) * r, Math.sin(a) * r);
+  }
+  // 低確率レアハンマーを初期2本だけ配置！
+  spawnRareHammer();
+  spawnRareHammer();
+}
+
+function updateCoffeeMilk(dt) {
+  if (!milkState.active || state !== "playing") return;
+
+  // 低確率でレアハンマーが自然出現
+  milkState.hammerCd -= dt;
+  if (milkState.hammerCd <= 0) {
+    milkState.hammerCd = 14 + Math.random() * 10;
+    if (Math.random() < 0.45) spawnRareHammer();
+  }
+
+  // コーヒー牛乳ボトルの回転＆拾う判定
+  for (let i = milkState.bottles.length - 1; i >= 0; i--) {
+    const bt = milkState.bottles[i];
+    bt.mesh.rotation.y += dt * 2.2;
+    bt.mesh.position.y = bt.y + Math.sin(elapsed * 3.2 + bt.phase) * 0.28;
+    for (const f of fighters) {
+      if (!f.alive || f.carryingMilk) continue;
+      if (Math.hypot(f.pos.x - bt.x, f.pos.z - bt.z) < 2.6) {
+        f.carryingMilk = true;
+        milkGroup.remove(bt.mesh);
+        milkState.bottles.splice(i, 1);
+        if (f.isPlayer) {
+          window.soundFX?.reloadDone();
+          showTempBanner("🥛 コーヒー牛乳を拾った！", "撃てない・少し遅い！自陣の大きなビーカーへ運ぼう！");
+        }
+        break;
+      }
+    }
+  }
+  // 減ったら新しいコーヒー牛乳を補充
+  if (milkState.bottles.length < 36) {
+    const a = Math.random() * Math.PI * 2, r = 80 + Math.random() * 410;
+    spawnCoffeeMilkBottle(Math.cos(a) * r, Math.sin(a) * r);
+  }
+
+  // レアハンマーの回転＆拾う判定
+  for (let i = milkState.hammers.length - 1; i >= 0; i--) {
+    const hm = milkState.hammers[i];
+    hm.mesh.rotation.y += dt * 3.2;
+    hm.mesh.position.y = hm.y + Math.sin(elapsed * 4 + hm.phase) * 0.35;
+    for (const f of fighters) {
+      if (!f.alive || f.hasHammer) continue;
+      if (Math.hypot(f.pos.x - hm.x, f.pos.z - hm.z) < 2.8) {
+        f.hasHammer = true;
+        milkGroup.remove(hm.mesh);
+        milkState.hammers.splice(i, 1);
+        if (f.isPlayer) {
+          window.soundFX?.chargeReady();
+          showTempBanner("🔨 レアハンマーGET！", "敵陣の大きなビーカーに近づいて壊そう！（3秒間流出！）");
+        }
+        break;
+      }
+    }
+  }
+
+  // 各陣営の大きなビーカー（牛乳投入＆ハンマー破壊＆3秒間流出！）
+  for (const bk of milkState.beakers) {
+    if (bk.leakTimer > 0) {
+      bk.leakTimer = Math.max(0, bk.leakTimer - dt);
+      milkState.teamMilk[bk.team] = Math.max(0, milkState.teamMilk[bk.team] - 0.95 * dt);
+      bk.group.position.x = bk.x + Math.sin(elapsed * 45) * 0.35;
+      if (Math.random() < 0.35) spawn3DSplash(new THREE.Vector3(bk.x, bk.y + 3.5, bk.z), 0xa66e46, 2);
+    } else {
+      bk.group.position.x = bk.x;
+    }
+
+    for (const f of fighters) {
+      if (!f.alive) continue;
+      const d = Math.hypot(f.pos.x - bk.x, f.pos.z - bk.z);
+      if (d < 8.5) {
+        // 自陣のビーカーへコーヒー牛乳を入れる！
+        if (f.team === bk.team && f.carryingMilk) {
+          f.carryingMilk = false;
+          milkState.teamMilk[bk.team] += 1;
+          spawn3DSplash(new THREE.Vector3(bk.x, bk.y + 6, bk.z), 0xa66e46, 10);
+          if (f.isPlayer) {
+            window.soundFX?.win();
+            showTempBanner("🥛 ビーカーに投入！！", `自陣営のコーヒー牛乳：${Math.floor(milkState.teamMilk[bk.team])} 本！`);
+          }
+        }
+        // 敵陣のビーカーをハンマーで壊す！（3秒間コーヒー牛乳が減る！）
+        if (f.team !== bk.team && f.hasHammer) {
+          f.hasHammer = false;
+          bk.leakTimer = 3.0;
+          spawn3DSplash(new THREE.Vector3(bk.x, bk.y + 5, bk.z), 0xffe866, 18);
+          if (f.isPlayer) {
+            window.soundFX?.bombExplode();
+            showTempBanner(`🔨 ${AXOLOTL_SKINS[bk.team].name}団のビーカー破壊！`, "3秒間コーヒー牛乳が減り続ける！！");
+          }
+        }
+      }
+    }
+
+    // ビーカー内のコーヒー牛乳の液面を更新
+    const fillH = Math.min(10.5, 0.25 + milkState.teamMilk[bk.team] * 0.45);
+    bk.liquid.scale.y = fillH;
+    bk.liquid.position.y = 0.8 + fillH / 2;
+  }
+}
+
 // ===== 5種のカラー別ウルトエンティティ =====
 let fans3D = [], homingBombs3D = [], poisonPools3D = [], sushis3D = [];
 
@@ -1569,6 +1923,8 @@ class Fighter {
     this.pumpingCartIdx = -1;
     this.assignedCartIdx = id % 4;
     this.cartLeaveCd = 0;
+    this.carryingMilk = false;
+    this.hasHammer = false;
 
     this.kills = 0;
     this.deaths = 0;
@@ -1607,6 +1963,8 @@ class Fighter {
     this.invulnTimer = 2.0;
     this.pumpingCartIdx = -1;
     this.cartLeaveCd = 0;
+    this.carryingMilk = false;
+    this.hasHammer = false;
     this.streak = 0; this.awakeLevel = 0; this.awakeTimer = 0;
     this.meshObj.root.visible = true;
   }
@@ -1673,6 +2031,11 @@ class Fighter {
     if (this.isPlayer) { damageFlash = Math.min(0.8, damageFlash + 0.42); window.soundFX?.hit(isCrit); }
 
     if (this.hp <= 0) {
+      if (this.carryingMilk && milkState.active) {
+        this.carryingMilk = false;
+        spawnCoffeeMilkBottle(this.pos.x, this.pos.z);
+      }
+      this.hasHammer = false;
       this.alive = false;
       this.deaths++;
       this.respawnTimer = 4.0;
@@ -1985,26 +2348,31 @@ class Fighter {
     }
 
     if (wantHeal) this.useShieldBattery();
-    if (wantSpecial) this.fireSpecial(aimDir);
-    if (wantBomb) this.throwGrenade(aimDir);
-
-    if (this.sushiModeTimer > 0 && wantFireHeld) this.launchSushi(aimDir);
-    else if (this.poisonModeTimer > 0 && wantFireHeld && this.fireCooldown <= 0) { this.fireCooldown = 0.42; this.launchPoisonLiquid(aimDir); }
-    else if (this.weapon.chargeable) {
-      if (wantFireHeld && !this.reloading && this.ammo > 0) {
-        const prevFull = this.chargeRatio >= 1;
-        this.isCharging = true;
-        this.chargeRatio = Math.min(1, this.chargeRatio + dt / this.weapon.chargeTime);
-        if (this.isPlayer && !prevFull && Math.random() < 0.25) window.soundFX?.chargeTick(this.chargeRatio);
-        if (!prevFull && this.chargeRatio >= 1 && this.isPlayer) window.soundFX?.chargeReady();
-        if (!this.isPlayer && this.chargeRatio >= 1) { this.shoot(aimDir, 1.0); this.isCharging = false; this.chargeRatio = 0; }
-      } else if (this.isCharging) {
-        this.shoot(aimDir, this.chargeRatio);
-        this.isCharging = false; this.chargeRatio = 0;
-      }
-    } else {
+    // 🥛 コーヒー牛乳を持っている間は撃てない＆ボム・スペシャルも使えない！
+    if (this.carryingMilk) {
       this.isCharging = false; this.chargeRatio = 0;
-      if (wantFireHeld) this.shoot(aimDir, 1.0);
+    } else {
+      if (wantSpecial) this.fireSpecial(aimDir);
+      if (wantBomb) this.throwGrenade(aimDir);
+
+      if (this.sushiModeTimer > 0 && wantFireHeld) this.launchSushi(aimDir);
+      else if (this.poisonModeTimer > 0 && wantFireHeld && this.fireCooldown <= 0) { this.fireCooldown = 0.42; this.launchPoisonLiquid(aimDir); }
+      else if (this.weapon.chargeable) {
+        if (wantFireHeld && !this.reloading && this.ammo > 0) {
+          const prevFull = this.chargeRatio >= 1;
+          this.isCharging = true;
+          this.chargeRatio = Math.min(1, this.chargeRatio + dt / this.weapon.chargeTime);
+          if (this.isPlayer && !prevFull && Math.random() < 0.25) window.soundFX?.chargeTick(this.chargeRatio);
+          if (!prevFull && this.chargeRatio >= 1 && this.isPlayer) window.soundFX?.chargeReady();
+          if (!this.isPlayer && this.chargeRatio >= 1) { this.shoot(aimDir, 1.0); this.isCharging = false; this.chargeRatio = 0; }
+        } else if (this.isCharging) {
+          this.shoot(aimDir, this.chargeRatio);
+          this.isCharging = false; this.chargeRatio = 0;
+        }
+      } else {
+        this.isCharging = false; this.chargeRatio = 0;
+        if (wantFireHeld) this.shoot(aimDir, 1.0);
+      }
     }
 
     const sniperImmobilized = this.weapon.id === "sniper" && (this.isCharging || this.sniperLockTimer > 0);
@@ -2029,6 +2397,7 @@ class Fighter {
     }
 
     let speed = 18.0 * this.buffs.spd * (this.awakeTimer > 0 ? 1.18 : 1.0);
+    if (this.carryingMilk) speed *= 0.80; // コーヒー牛乳を持っている間は少し遅くなる！
     if (this.slideTimer > 0) speed *= 1.55;
     else if (inPoolWater) speed *= 0.78;
     if (this.isCharging) speed *= 0.78;
@@ -2232,6 +2601,35 @@ function computeAI3D(me, dt) {
     : 0.04;
   const engageRange = Math.max(22, me.weapon.maxDist + 4);
 
+  // 🥛 空の世界・コーヒー牛乳集めAI（牛乳を拾って自陣ビーカーへ運ぶ／レアハンマーで敵ビーカー破壊！）
+  if (milkState.active) {
+    if (me.hasHammer) {
+      const targetBk = milkState.beakers.find((b) => b.team !== me.team && milkState.teamMilk[b.team] > 0) || milkState.beakers.find((b) => b.team !== me.team);
+      if (targetBk) {
+        const dB = new THREE.Vector3(targetBk.x - me.pos.x, 0, targetBk.z - me.pos.z).normalize();
+        return { moveX: dB.x, moveZ: dB.z, yaw: Math.atan2(dB.x, dB.z), jump: false, shoot: nearest && bestD < engageRange && Math.random() < shootProb, bomb: false, special: false, aimDir: dB };
+      }
+    }
+    if (me.carryingMilk) {
+      const myBk = milkState.beakers[me.team];
+      if (myBk) {
+        const dB = new THREE.Vector3(myBk.x - me.pos.x, 0, myBk.z - me.pos.z).normalize();
+        return { moveX: dB.x, moveZ: dB.z, yaw: Math.atan2(dB.x, dB.z), jump: false, shoot: false, bomb: false, special: false, aimDir: dB };
+      }
+    }
+    if (me.id % 2 === 0 && milkState.bottles.length > 0) {
+      let bestBt = null, bd = Infinity;
+      for (const bt of milkState.bottles) {
+        const d = Math.hypot(bt.x - me.pos.x, bt.z - me.pos.z);
+        if (d < bd) { bd = d; bestBt = bt; }
+      }
+      if (bestBt && bd < 260) {
+        const dB = new THREE.Vector3(bestBt.x - me.pos.x, 0, bestBt.z - me.pos.z).normalize();
+        return { moveX: dB.x, moveZ: dB.z, yaw: Math.atan2(dB.x, dB.z), jump: false, shoot: nearest && bestD < engageRange && Math.random() < shootProb, bomb: false, special: me.special >= 100 && bestD < 34, aimDir: nearest ? nearest.pos.clone().sub(me.pos).normalize() : dB };
+      }
+    }
+  }
+
   if (towerState.active && towerState.carts.length > 0) {
     // トロッコ運転中のAIは敵がすぐ近くに来たら降りて戦う！
     if (me.pumpingCartIdx >= 0) {
@@ -2322,16 +2720,24 @@ function clearDynamicEntities() {
 }
 
 function startMatch() {
+  // 空の世界ではトロッコ不可 → 自動でコーヒー牛乳集めに切替！
+  if (config.stageId === "sky_world" && config.rule === "tower") config.rule = "coffee_milk";
+  if (config.stageId === "land_world" && config.rule === "coffee_milk") config.stageId = "sky_world";
+
   clearTitleDemo();
   clearDynamicEntities();
   buildOpenWorld();
   setupRing();
   setupTowerForMatch();
+  setupCoffeeMilkMode();
 
   const playerTeam = config.p1Skin;
   const s1 = AXOLOTL_SKINS[playerTeam];
-  const ruleLabel = config.rule === "br" ? "👑 100人 5陣営バトロワ" : config.rule === "tower" ? `🚃 5陣営×${towerState.totalCarts}路線トロッコ` : "⚔️ 100人 5陣営チーム戦";
-  matchTimer = config.rule === "tower" ? (towerState.totalCarts >= 12 ? 420 : 300) : config.rule === "br" ? 240 : 210;
+  const ruleLabel = config.rule === "br" ? "👑 100人 5陣営バトロワ"
+    : config.rule === "coffee_milk" ? "🥛 コーヒー牛乳集め(空)"
+    : config.rule === "tower" ? `🚃 5陣営×${towerState.totalCarts}路線トロッコ`
+    : "⚔️ 100人 5陣営チーム戦";
+  matchTimer = config.rule === "coffee_milk" ? 240 : config.rule === "tower" ? (towerState.totalCarts >= 12 ? 420 : 300) : config.rule === "br" ? 240 : 210;
   hudModeTag.textContent = ruleLabel;
 
   // 全5種類のウーパールーパー × 各20人 ＝ 合計100人の超大規模バトル！
@@ -2442,8 +2848,9 @@ function showResult() {
     const kills = tf.reduce((s, f) => s + f.kills, 0);
     const alive = tf.filter((f) => f.alive).length;
     const carts = towerState.teamScores[t] || 0;
-    const score = config.rule === "tower" ? carts : config.rule === "br" ? alive : kills;
-    return { team: t, skin: sk, score, kills, alive, carts };
+    const milk = Math.floor(milkState.teamMilk[t] || 0);
+    const score = config.rule === "coffee_milk" ? milk : config.rule === "tower" ? carts : config.rule === "br" ? alive : kills;
+    return { team: t, skin: sk, score, kills, alive, carts, milk };
   }).sort((a, b) => b.score - a.score || b.kills - a.kills);
 
   const champ = teamRanks[0];
@@ -2451,7 +2858,7 @@ function showResult() {
   const rivalRank = teamRanks.find((r) => r.team !== playerTeam) || teamRanks[1];
   const win0 = champ.team === playerTeam;
   const v1 = myRank.score + 0.1, v2 = rivalRank.score + 0.1;
-  const unit = config.rule === "tower" ? "本" : config.rule === "br" ? "人生存" : "キル";
+  const unit = config.rule === "coffee_milk" ? "本(牛乳)" : config.rule === "tower" ? "本" : config.rule === "br" ? "人生存" : "キル";
   const label1 = `${myRank.skin.name}団 ${myRank.score}${unit}`;
   const label2 = `${rivalRank.skin.name}団 ${rivalRank.score}${unit}`;
 
@@ -2481,7 +2888,7 @@ function showResult() {
   document.getElementById("resultStats").innerHTML = teamRanks
     .map((r, idx) => `<div style="display:flex;justify-content:space-between;color:${r.skin.accentLight}">
       <span><b>#${idx + 1} ${r.skin.name}団</b>${r.team === playerTeam ? " ★あなた" : ""}</span>
-      <span>トロッコ ${r.carts}本 / ${r.kills}キル / 生存 ${r.alive}</span>
+      <span>${config.rule === "coffee_milk" ? `牛乳 ${r.milk}本` : `トロッコ ${r.carts}本`} / ${r.kills}キル / 生存 ${r.alive}</span>
     </div>`).join("");
   resultOverlay.classList.remove("hidden");
 }
@@ -2492,22 +2899,49 @@ function drawMiniMap() {
   const cx = w / 2, cy = h / 2;
   const toM = (val) => ((val + HALF_WORLD) / WORLD_SIZE) * w;
 
-  // 10世界パズルバイオームをミニマップに色分け表示！
-  for (let i = 0; i < 9; i++) {
-    const a0 = ((-100 + i * 40) * Math.PI) / 180;
-    const a1 = ((-100 + (i + 1) * 40) * Math.PI) / 180;
-    miniMapCtx.fillStyle = PUZZLE_BIOMES[i].color;
-    miniMapCtx.globalAlpha = 0.55;
-    miniMapCtx.beginPath();
-    miniMapCtx.moveTo(cx, cy);
-    miniMapCtx.arc(cx, cy, w * 0.72, a0, a1);
-    miniMapCtx.closePath();
-    miniMapCtx.fill();
+  // 陸（10世界）＆空（7世界）バイオームをミニマップに色分け表示！
+  if (config.stageId === "sky_world") {
+    for (let i = 0; i < 6; i++) {
+      const a0 = ((-120 + i * 60) * Math.PI) / 180;
+      const a1 = ((-120 + (i + 1) * 60) * Math.PI) / 180;
+      miniMapCtx.fillStyle = SKY_BIOMES[i].color;
+      miniMapCtx.globalAlpha = 0.6;
+      miniMapCtx.beginPath(); miniMapCtx.moveTo(cx, cy); miniMapCtx.arc(cx, cy, w * 0.72, a0, a1); miniMapCtx.closePath(); miniMapCtx.fill();
+    }
+    miniMapCtx.globalAlpha = 0.85;
+    miniMapCtx.fillStyle = "#f5f0e6";
+    miniMapCtx.beginPath(); miniMapCtx.arc(cx, cy, (SKY_CENTER_RADIUS / WORLD_SIZE) * w, 0, Math.PI * 2); miniMapCtx.fill();
+    miniMapCtx.globalAlpha = 1.0;
+  } else {
+    for (let i = 0; i < 9; i++) {
+      const a0 = ((-100 + i * 40) * Math.PI) / 180;
+      const a1 = ((-100 + (i + 1) * 40) * Math.PI) / 180;
+      miniMapCtx.fillStyle = PUZZLE_BIOMES[i].color;
+      miniMapCtx.globalAlpha = 0.55;
+      miniMapCtx.beginPath(); miniMapCtx.moveTo(cx, cy); miniMapCtx.arc(cx, cy, w * 0.72, a0, a1); miniMapCtx.closePath(); miniMapCtx.fill();
+    }
+    miniMapCtx.globalAlpha = 0.8;
+    miniMapCtx.fillStyle = "#8ba699";
+    miniMapCtx.beginPath(); miniMapCtx.arc(cx, cy, (CENTER_RADIUS / WORLD_SIZE) * w, 0, Math.PI * 2); miniMapCtx.fill();
+    miniMapCtx.globalAlpha = 1.0;
   }
-  miniMapCtx.globalAlpha = 0.8;
-  miniMapCtx.fillStyle = "#8ba699";
-  miniMapCtx.beginPath(); miniMapCtx.arc(cx, cy, (CENTER_RADIUS / WORLD_SIZE) * w, 0, Math.PI * 2); miniMapCtx.fill();
-  miniMapCtx.globalAlpha = 1.0;
+
+  // 🥛 空の世界：大きなビーカー＆コーヒー牛乳＆レアハンマーをミニマップに表示！
+  if (milkState.active) {
+    for (const bt of milkState.bottles) {
+      miniMapCtx.fillStyle = "#c98b5b";
+      miniMapCtx.fillRect(toM(bt.x) - 1.2, toM(bt.z) - 1.2, 2.4, 2.4);
+    }
+    for (const hm of milkState.hammers) {
+      miniMapCtx.fillStyle = "#ffe866";
+      miniMapCtx.beginPath(); miniMapCtx.arc(toM(hm.x), toM(hm.z), 3.6, 0, Math.PI * 2); miniMapCtx.fill();
+    }
+    for (const bk of milkState.beakers) {
+      miniMapCtx.fillStyle = AXOLOTL_SKINS[bk.team].accent;
+      miniMapCtx.strokeStyle = "#ffffff"; miniMapCtx.lineWidth = 1.5;
+      miniMapCtx.beginPath(); miniMapCtx.arc(toM(bk.x), toM(bk.z), 5.2, 0, Math.PI * 2); miniMapCtx.fill(); miniMapCtx.stroke();
+    }
+  }
 
   // 🛤️ 最大18路線の超ロング線路＆トロッコ現在地をミニマップに表示！
   if (towerState.active) {
@@ -2553,7 +2987,9 @@ function updateHud() {
   const playerTeam = p1.team;
   rosterT1.innerHTML = fighters.filter((f) => f.team === playerTeam).map((f) => `<div class="roster-chip ${f.alive ? "" : "dead"}" style="background:${f.skin.accent}">${f.shortTag}</div>`).join("");
   rosterT2.innerHTML = AXOLOTL_SKINS.map((sk, t) => {
-    const sc = config.rule === "tower" ? towerState.teamScores[t] : fighters.filter((f) => f.team === t && f.alive).length;
+    const sc = config.rule === "coffee_milk" ? Math.floor(milkState.teamMilk[t])
+      : config.rule === "tower" ? towerState.teamScores[t]
+      : fighters.filter((f) => f.team === t && f.alive).length;
     return `<div class="roster-chip" style="background:${sk.accent};width:auto;padding:0 6px;border-radius:10px;font-size:10px;">${sk.name.slice(0, 1)}:${sc}</div>`;
   }).join("");
 
@@ -2583,6 +3019,18 @@ function updateHud() {
     turfP1Bar.style.width = `${(a0 / tot) * 100}%`; turfP2Bar.style.width = `${(aOther / tot) * 100}%`;
     turfP1Text.textContent = `自陣営 ${a0}`; turfP2Text.textContent = `他4陣営 ${aOther}`;
     ringWarning.classList.toggle("hidden", !(p1.alive && Math.hypot(p1.pos.x, p1.pos.z) > ringState.radius));
+  } else if (config.rule === "coffee_milk") {
+    const myMilk = Math.floor(milkState.teamMilk[playerTeam]);
+    const bestOther = Math.floor(Math.max(...milkState.teamMilk.filter((_, t) => t !== playerTeam)));
+    const tot = Math.max(1, myMilk + bestOther);
+    turfP1Bar.style.width = myMilk + bestOther === 0 ? "50%" : `${(myMilk / tot) * 100}%`;
+    turfP2Bar.style.width = myMilk + bestOther === 0 ? "50%" : `${(bestOther / tot) * 100}%`;
+    turfP1Text.textContent = `自陣営 ${myMilk}本`;
+    turfP2Text.textContent = `ライバル最大 ${bestOther}本`;
+    if (p1.carryingMilk) hudModeTag.textContent = "🥛 牛乳運搬中！(撃てない・少し遅い → ビーカーへ！)";
+    else if (p1.hasHammer) hudModeTag.textContent = "🔨 ハンマー所持！敵のビーカーを壊せ！";
+    else hudModeTag.textContent = "🥛 コーヒー牛乳を集めてビーカーへ！";
+    ringWarning.classList.add("hidden");
   } else if (config.rule === "tower") {
     const myDone = towerState.teamScores[playerTeam];
     const bestOther = Math.max(...towerState.teamScores.filter((_, t) => t !== playerTeam));
@@ -2624,6 +3072,9 @@ function updateCamera() {
 
   p1.meshObj.root.visible = false;
   fpsRig.visible = p1.alive && p1.pumpingCartIdx < 0;
+  if (fpsMilkMesh) fpsMilkMesh.visible = Boolean(p1.carryingMilk);
+  if (fpsHammerMesh) fpsHammerMesh.visible = Boolean(p1.hasHammer);
+  for (const [wid, m] of Object.entries(fpsWeaponModels)) m.visible = !p1.carryingMilk && wid === p1.weapon.id;
 
   const spd = Math.hypot(p1.vel.x, p1.vel.z);
   const walkBob = p1.onGround && spd > 0.6 && p1.slideTimer <= 0 ? Math.sin(elapsed * 12) * 0.08 : 0;
@@ -2788,12 +3239,31 @@ function setupUI() {
     customStageStatus.textContent = "ここに .glb ファイルをドロップ、またはクリックして選択";
     btnClearStage.classList.add("hidden");
     document.querySelectorAll("#stageGroup .choice-btn").forEach((x) => x.classList.toggle("active", x === b));
+    // 空の世界ではトロッコ不可 → コーヒー牛乳集めに自動切替！陸の世界ではトロッコへ
+    if (config.stageId === "sky_world" && config.rule === "tower") {
+      config.rule = "coffee_milk";
+      document.querySelectorAll("#ruleGroup .choice-btn").forEach((x) => x.classList.toggle("active", x.dataset.rule === "coffee_milk"));
+    } else if (config.stageId === "land_world" && config.rule === "coffee_milk") {
+      config.rule = "tower";
+      document.querySelectorAll("#ruleGroup .choice-btn").forEach((x) => x.classList.toggle("active", x.dataset.rule === "tower"));
+    }
     buildOpenWorld();
   }));
 
   document.querySelectorAll("#ruleGroup .choice-btn").forEach((b) => b.addEventListener("click", () => {
     config.rule = b.dataset.rule;
     document.querySelectorAll("#ruleGroup .choice-btn").forEach((x) => x.classList.toggle("active", x === b));
+    if (config.rule === "coffee_milk" && config.stageId !== "sky_world") {
+      config.stageId = "sky_world";
+      stageDesc.textContent = MAP_META.sky_world.desc;
+      document.querySelectorAll("#stageGroup .choice-btn").forEach((x) => x.classList.toggle("active", x.dataset.stage === "sky_world"));
+      buildOpenWorld();
+    } else if (config.rule === "tower" && config.stageId === "sky_world") {
+      config.stageId = "land_world";
+      stageDesc.textContent = MAP_META.land_world.desc;
+      document.querySelectorAll("#stageGroup .choice-btn").forEach((x) => x.classList.toggle("active", x.dataset.stage === "land_world"));
+      buildOpenWorld();
+    }
   }));
   document.querySelectorAll("#courseCountGroup .choice-btn").forEach((b) => b.addEventListener("click", () => {
     config.courseCount = Number(b.dataset.courses) || 18;
@@ -3139,6 +3609,7 @@ function animate(now) {
 
     for (const f of fighters) f.update(dt);
     updateTower(dt);
+    updateCoffeeMilk(dt);
 
     // 3D弾丸更新（線分ヒット判定・インクなし！）
     for (let i = bullets3D.length - 1; i >= 0; i--) {

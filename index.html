@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>AXOLOTL LEGENDS 3D — オープンワールド・ウーパールーパー銃撃戦</title>
-  <link rel="stylesheet" href="style.css?v=7.9" />
+  <link rel="stylesheet" href="style.css?v=8.0" />
   <script type="importmap">
     {
       "imports": {
@@ -131,9 +131,10 @@
           <div class="setup-box">
             <h3>遊べるルール（5種類×20人＝合計100人バトル！）</h3>
             <div class="btn-group" id="ruleGroup">
-              <button class="choice-btn active" data-rule="tower">🚃 5陣営トロッコ大戦</button>
-              <button class="choice-btn" data-rule="tdm">⚔️ 100人 5陣営チーム戦</button>
-              <button class="choice-btn" data-rule="br">👑 100人 5陣営バトロワ</button>
+              <button class="choice-btn active" data-rule="tower">🚃 トロッコ大戦(陸)</button>
+              <button class="choice-btn" data-rule="coffee_milk">🥛 コーヒー牛乳集め(空)</button>
+              <button class="choice-btn" data-rule="tdm">⚔️ 100人チーム戦</button>
+              <button class="choice-btn" data-rule="br">👑 100人バトロワ</button>
             </div>
 
             <div class="sub-setting">
@@ -184,12 +185,13 @@
           </div>
 
           <div class="setup-box">
-            <h3>パルデア級 10世界パズルワールド（1200×1200 超広大！）</h3>
+            <h3>ワールド選択（1200×1200 超広大！）</h3>
             <div class="btn-group" id="stageGroup">
-              <button class="choice-btn small active" data-stage="puzzle_world">🧩 パルデア級 10世界パズル</button>
+              <button class="choice-btn small active" data-stage="land_world">🏞️ 陸の世界（10世界）</button>
+              <button class="choice-btn small" data-stage="sky_world">☁️ 空の世界（7世界・牛乳集め）</button>
             </div>
             <div class="stage-desc" id="stageDesc">
-              中央の大山脈クレーターを囲む10世界が1200×1200の超広大フィールドに集結！5種類×20人＝100人で大冒険＆トロッコ体当たり突破！
+              陸の世界：中央大山脈＋紅葉・ジャングル・プール・南国・都市・雪・桜・砂漠・荒野の10世界！（トロッコ対応）
             </div>
 
             <!-- Blender .glb / .gltf 読込エリア -->
@@ -274,7 +276,7 @@
     </div>
   </div>
 
-  <script src="audio.js?v=7.9"></script>
-  <script type="module" src="game.js?v=7.9"></script>
+  <script src="audio.js?v=8.0"></script>
+  <script type="module" src="game.js?v=8.0"></script>
 </body>
 </html>
