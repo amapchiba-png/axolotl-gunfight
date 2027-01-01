@@ -7,7 +7,7 @@ const HALF_WORLD = WORLD_SIZE / 2;
 const TOWER_GOAL_X = 95;
 const AXO_LEN = 2.2;
 const BASE_HP = 100;
-const CURRENT_VERSION = "7.1";
+const CURRENT_VERSION = "7.2";
 const CENTER_RADIUS = 214; // 中央山脈と外周9世界の面積が10等分（各10%）で完全均等になる半径！
 const TEAM_COUNT = 5;
 const PER_TEAM = 20; // 全5種類 × 各20人 = 合計100人！
@@ -509,29 +509,36 @@ function addSolidMountain(x, z, radius, height, bodyColor = 0x6b7f78, capColor =
   mountainObstacles.push({ x, z, radius, height });
 }
 
-function addMountainTunnel(x1, z1, x2, z2, halfWidth = 10, height = 10) {
+function addMountainWithTunnel(x, z, radius, height, yaw = 0, halfWidth = 8.5, bodyColor = 0x6b7f78, capColor = 0xf4fbff) {
+  addSolidMountain(x, z, radius, height, bodyColor, capColor);
+  const dx = Math.sin(yaw), dz = Math.cos(yaw);
+  const halfLen = radius * 0.96;
+  addMountainTunnel(x - dx * halfLen, z - dz * halfLen, x + dx * halfLen, z + dz * halfLen, halfWidth, 9.5);
+}
+
+function addMountainTunnel(x1, z1, x2, z2, halfWidth = 8.5, height = 9.5) {
   const dx = x2 - x1, dz = z2 - z1;
   const len = Math.hypot(dx, dz);
   const cx = (x1 + x2) / 2, cz = (z1 + z2) / 2;
   const yaw = Math.atan2(dx, dz);
   mountainTunnels.push({ x1, z1, x2, z2, dx, dz, lenSq: dx * dx + dz * dz, halfWidth, height });
 
-  // 入口・出口の立派な石造りトンネルアーチ＋中のあったかランタン照明！
-  const stoneMat = new THREE.MeshStandardMaterial({ color: 0x56616e, roughness: 0.85 });
+  // 山の入口・出口にぴったりの石造りトンネルアーチ＋中のランタン照明！
+  const stoneMat = new THREE.MeshStandardMaterial({ color: 0x4b5563, roughness: 0.85 });
   const lightMat = new THREE.MeshBasicMaterial({ color: 0xffe866 });
   const g = new THREE.Group();
   g.position.set(cx, 0, cz);
   g.rotation.y = yaw;
-  const segCount = Math.max(3, Math.round(len / 55));
+  const segCount = Math.max(2, Math.round(len / 24));
   for (let i = 0; i <= segCount; i++) {
     const lz = -len / 2 + (i / segCount) * len;
     const isPortal = i === 0 || i === segCount;
-    const archR = halfWidth + (isPortal ? 1.2 : 0.4);
-    const arch = new THREE.Mesh(new THREE.TorusGeometry(archR, isPortal ? 1.6 : 0.9, 6, 12, Math.PI), stoneMat);
+    const archR = halfWidth + (isPortal ? 1.1 : 0.35);
+    const arch = new THREE.Mesh(new THREE.TorusGeometry(archR, isPortal ? 1.5 : 0.85, 6, 12, Math.PI), stoneMat);
     arch.position.set(0, 0, lz);
     g.add(arch);
-    const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.65, 6, 6), lightMat);
-    lamp.position.set(0, archR - 1.2, lz);
+    const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.55, 6, 6), lightMat);
+    lamp.position.set(0, archR - 1.1, lz);
     g.add(lamp);
   }
   stageGroup.add(g);
@@ -855,22 +862,18 @@ function buildOpenWorld() {
 
   hudStageName.textContent = meta.name;
 
-  // ===== ① 🏔️ 中央に大きな山脈の世界（全10世界均等サイズ r=214・当たり判定付き山々＋4方向トンネル！） =====
-  // 4方向の大トンネル（南北・東西・北西〜南東・北東〜南西：トロッコもプレイヤーも安全に通過可能！）
-  addMountainTunnel(0, -215, 0, 215, 11, 10.5);
-  addMountainTunnel(-215, 0, 215, 0, 11, 10.5);
-  addMountainTunnel(-155, -155, 155, 155, 10.5, 10.5);
-  addMountainTunnel(155, -155, -155, 155, 10.5, 10.5);
+  // ===== ① 🏔️ 中央に大きな山脈の世界（全10世界均等サイズ r=214・山を抜けるときだけトンネル出現！） =====
+  // 線路（18号線）や道が山を抜ける場所に「山＋貫通トンネル」を設置！
+  addMountainWithTunnel(-92, 0, 42, 62, Math.PI / 2, 9.0);
+  addMountainWithTunnel(92, 0, 42, 62, Math.PI / 2, 9.0);
+  addMountainWithTunnel(0, -105, 40, 58, 0, 9.0);
+  addMountainWithTunnel(0, 105, 40, 58, 0, 9.0);
 
-  // トンネルとトンネルの合間に堂々とそびえる当たり判定付き冠雪アルプス連峰（8峰）！
-  for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * Math.PI * 2 + Math.PI / 8; // 22.5°, 67.5°, ... トンネルを絶対に塞がない配置！
-    const r = 135 + (i % 2) * 24;
-    const h = 54 + (i % 3) * 16;
-    const mr = 36 + (i % 2) * 8;
-    addSolidMountain(Math.cos(a) * r, Math.sin(a) * r, mr, h, 0x6b7f78, 0xf4fbff);
-  }
-  // 観客席テラス（線路やトンネルから離れた安全な展望台：北東の高台 62, -62 に設置！）
+  // その周囲にそびえる当たり判定付き冠雪アルプス連峰！
+  [[-125, -110, 40, 64], [125, -110, 42, 68], [-125, 110, 40, 62], [125, 110, 42, 66]].forEach(([mx, mz, r, h]) => {
+    addSolidMountain(mx, mz, r, h, 0x6b7f78, 0xf4fbff);
+  });
+  // 観客席テラス（線路や山から離れた安全な専用高台 62, -62 に設置！）
   addSteppedPlatform(62, -62, 22, 4.2, 22, 0x8ea39a, 0xffe866);
 
   // ===== ② 🍁 紅葉の世界（北：千本鳥居風ゲート＆もみじ大森林＆五重の塔風パゴダ！） =====
@@ -1046,29 +1049,37 @@ const towerState = {
   totalCarts: 18,
 };
 
-const WORLD_SCALE = 1.65; // 720 -> 1200 パルデア級スケール！
-// 山や観客席に絶対突っ込まず、中央は4大トンネルを綺麗に通過する18路線！
-const BASE_RAILWAYS = [
-  { name: "1号線（紅葉→南北トンネル→都市）", color: 0xe63946, hexStr: "#e63946", pts: [[-45, -330], [-15, -230], [0, -120], [0, 0], [0, 120], [20, 230], [55, 330]] },
-  { name: "2号線（紅葉・鳥居→東リゾート）", color: 0xf77f00, hexStr: "#f77f00", pts: [[-155, -310], [-75, -270], [15, -245], [115, -225], [205, -175], [265, -110], [325, -60]] },
-  { name: "3号線（ジャングル→プール外周→雪）", color: 0x2ec46b, hexStr: "#2ec46b", pts: [[165, -325], [215, -235], [305, -145], [325, 5], [285, 145], [185, 245], [25, 285], [-145, 320]] },
-  { name: "4号線（ジャングル→北東トンネル→雪）", color: 0x52b788, hexStr: "#52b788", pts: [[195, -315], [145, -185], [85, -85], [0, 0], [-85, 85], [-145, 185], [-195, 315]] },
-  { name: "5号線（砂漠→東西トンネル→プール）", color: 0x3ad6ff, hexStr: "#3ad6ff", pts: [[-330, -35], [-210, -10], [-115, 0], [0, 0], [115, 0], [215, -55], [328, -75]] },
-  { name: "6号線（プール外周グランド）", color: 0x00b4d8, hexStr: "#00b4d8", pts: [[245, -275], [295, -175], [328, -55], [332, 45], [295, 155], [215, 245], [135, 315]] },
-  { name: "7号線（桜→南外周→南国ビーチ）", color: 0xff8fab, hexStr: "#ff8fab", pts: [[-325, 95], [-245, 145], [-145, 195], [-20, 215], [115, 195], [235, 145], [325, 95]] },
-  { name: "8号線（南国→東外周→紅葉）", color: 0xffb703, hexStr: "#ffb703", pts: [[295, 215], [235, 165], [185, 85], [175, -15], [185, -125], [135, -235], [25, -325]] },
-  { name: "9号線（都市メインストリート）", color: 0x8ecae6, hexStr: "#8ecae6", pts: [[-195, 295], [-95, 255], [-5, 240], [85, 245], [175, 265], [255, 275]] },
-  { name: "10号線（都市→南北トンネル→紅葉）", color: 0xc79bff, hexStr: "#c79bff", pts: [[115, 325], [45, 235], [0, 125], [0, 0], [0, -125], [-45, -235], [-115, -325]] },
-  { name: "11号線（雪山ゲレンデ横断）", color: 0xa8e0ff, hexStr: "#a8e0ff", pts: [[-265, 255], [-175, 235], [-95, 215], [-5, 205], [95, 205], [195, 215], [285, 195]] },
-  { name: "12号線（雪→南西トンネル→ジャングル）", color: 0x72efdd, hexStr: "#72efdd", pts: [[-215, 305], [-145, 165], [-85, 85], [0, 0], [85, -85], [165, -165], [245, -275]] },
-  { name: "13号線（満開桜並木→南国）", color: 0xff9ec4, hexStr: "#ff9ec4", pts: [[-325, 115], [-235, 125], [-145, 155], [-45, 175], [65, 175], [175, 145], [295, 115]] },
-  { name: "14号線（桜→西外周→紅葉）", color: 0xff6b9d, hexStr: "#ff6b9d", pts: [[-315, 175], [-245, 115], [-195, 25], [-195, -85], [-165, -195], [-95, -285], [15, -315]] },
-  { name: "15号線（砂漠→東西トンネル→南国）", color: 0xffe866, hexStr: "#ffe866", pts: [[-325, -25], [-215, -5], [-115, 0], [0, 0], [115, 0], [215, 45], [315, 65]] },
-  { name: "16号線（オアシス→西外周→南都市）", color: 0xf4a261, hexStr: "#f4a261", pts: [[-315, -165], [-245, -95], [-215, 15], [-185, 135], [-115, 235], [25, 315]] },
-  { name: "17号線（荒野・赤岩メサ外周グランド）", color: 0xd96b38, hexStr: "#d96b38", pts: [[-295, -225], [-210, -285], [-65, -305], [85, -295], [215, -225], [285, -115], [295, 55], [215, 215]] },
-  { name: "18号線（荒野→北西トンネル→南国）", color: 0x4ff27c, hexStr: "#4ff27c", pts: [[-295, -285], [-175, -175], [-85, -85], [0, 0], [85, 85], [175, 175], [285, 285]] },
+// 各世界を「ひと世界ぶん横断する」ちょうどいい長さの18路線（1世界に1〜2コース・山を抜ける場所はトンネル通過！）
+const RAILWAY_DEFS = [
+  // 🍁 紅葉の世界 (2コース)
+  { name: "1号線（紅葉・西〜東ライン）", color: 0xe63946, hexStr: "#e63946", pts: [[-125, -265], [-35, -315], [35, -300], [105, -270]] },
+  { name: "2号線（紅葉・奥地ライン）", color: 0xf77f00, hexStr: "#f77f00", pts: [[-165, -455], [-55, -495], [45, -485], [135, -455]] },
+  // 🌿 ジャングルの世界 (2コース)
+  { name: "3号線（ジャングル・内周ライン）", color: 0x2ec46b, hexStr: "#2ec46b", pts: [[145, -255], [225, -210], [285, -165], [325, -115]] },
+  { name: "4号線（ジャングル・遺跡奥地ライン）", color: 0x52b788, hexStr: "#52b788", pts: [[235, -455], [335, -375], [415, -295], [475, -205]] },
+  // 🌊 プールリゾートの世界 (2コース)
+  { name: "5号線（プール・屋台通りライン）", color: 0x3ad6ff, hexStr: "#3ad6ff", pts: [[235, -88], [325, -86], [415, -82], [505, -75]] },
+  { name: "6号線（プール・南プロムナード）", color: 0x00b4d8, hexStr: "#00b4d8", pts: [[235, 78], [325, 86], [415, 84], [505, 76]] },
+  // 🌺 南国リゾートの世界 (2コース)
+  { name: "7号線（南国・内周ビーチライン）", color: 0xff8fab, hexStr: "#ff8fab", pts: [[325, 115], [275, 185], [215, 235], [145, 265]] },
+  { name: "8号線（南国・外周コテージライン）", color: 0xffb703, hexStr: "#ffb703", pts: [[485, 205], [415, 315], [335, 395], [245, 465]] },
+  // 🏙️ 都市の世界 (2コース)
+  { name: "9号線（都市・駅前メインストリート）", color: 0x8ecae6, hexStr: "#8ecae6", pts: [[125, 265], [45, 305], [-35, 295], [-105, 270]] },
+  { name: "10号線（都市・高層ビル大通り）", color: 0xc79bff, hexStr: "#c79bff", pts: [[165, 455], [65, 495], [-35, 490], [-125, 460]] },
+  // ❄️ 雪の世界 (2コース)
+  { name: "11号線（雪・内周ゲレンデライン）", color: 0xa8e0ff, hexStr: "#a8e0ff", pts: [[-135, 265], [-215, 225], [-275, 185], [-325, 125]] },
+  { name: "12号線（雪・奥地かまくらライン）", color: 0x72efdd, hexStr: "#72efdd", pts: [[-225, 475], [-325, 405], [-405, 325], [-475, 235]] },
+  // 🌸 桜の世界 (2コース)
+  { name: "13号線（桜・満開並木ライン）", color: 0xff9ec4, hexStr: "#ff9ec4", pts: [[-235, 78], [-325, 88], [-415, 84], [-505, 74]] },
+  { name: "14号線（桜・あずまや花畑ライン）", color: 0xff6b9d, hexStr: "#ff6b9d", pts: [[-255, 145], [-345, 165], [-435, 162], [-515, 145]] },
+  // 🏜️ 砂漠の世界 (2コース)
+  { name: "15号線（砂漠・ピラミッド通り）", color: 0xffe866, hexStr: "#ffe866", pts: [[-235, -35], [-325, -26], [-415, -28], [-505, -35]] },
+  { name: "16号線（砂漠・オアシス外周ライン）", color: 0xf4a261, hexStr: "#f4a261", pts: [[-245, -125], [-335, -130], [-425, -128], [-515, -145]] },
+  // 🤠 荒野の世界 (1コース)
+  { name: "17号線（荒野・赤岩メサ横断ライン）", color: 0xd96b38, hexStr: "#d96b38", pts: [[-475, -225], [-385, -315], [-295, -395], [-195, -465]] },
+  // 🏔️ 中央大山脈の世界 (1コース：2つの山をトンネルで貫通！)
+  { name: "18号線（中央大山脈・トンネルライン）", color: 0x4ff27c, hexStr: "#4ff27c", pts: [[-195, 0], [-92, 0], [0, 0], [92, 0], [195, 0]] },
 ];
-const RAILWAY_DEFS = BASE_RAILWAYS.map((d) => ({ ...d, pts: d.pts.map(([x, z]) => [x * WORLD_SCALE, z * WORLD_SCALE]) }));
 const GATE_PROGS = [-0.72, -0.44, -0.16, 0.16, 0.44, 0.72]; // 各路線に6つの破壊可能バリケード関門！
 
 // 各陣営にとって「一番遠い線路の端」をゴール方向（+1 or -1）として返す！
@@ -1237,10 +1248,10 @@ function updateTower(dt) {
     } else if (activeTeams === 1) {
       cart.riderTeam = soleTeam;
       cart.idleTimer = 0;
-      // その陣営にとって「一番遠い線路の端」に向かって進む！
+      // その陣営にとって「一番遠い線路の端」に向かってゆっくり進む！
       const gDir = getTeamGoalDir(cart, soleTeam);
       cart.goalDir = gDir;
-      dp = gDir * 0.022 * (1 + Math.min(2, counts[soleTeam] - 1) * 0.2) * dt;
+      dp = gDir * 0.036 * (1 + Math.min(2, counts[soleTeam] - 1) * 0.18) * dt;
     } else {
       cart.riderTeam = -1;
       cart.idleTimer += dt;
