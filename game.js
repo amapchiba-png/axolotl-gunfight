@@ -7,9 +7,41 @@ const HALF_WORLD = WORLD_SIZE / 2;
 const TOWER_GOAL_X = 95;
 const AXO_LEN = 2.2;
 const BASE_HP = 100;
-const CURRENT_VERSION = "8.0";
+const CURRENT_VERSION = "8.1";
 const CENTER_RADIUS = 214; // 中央山脈と外周9世界の面積が10等分（各10%）で完全均等になる半径！
-const SKY_CENTER_RADIUS = 228; // 空の世界（神殿＋外周6世界）が7等分で均等になる半径！
+const SKY_CENTER_RADIUS = 165; // 空の世界：中央の神殿の孤島半径！
+
+// ☁️ 空の世界：中央の神殿＋周囲6つの浮かぶ孤島！
+const SKY_ISLANDS = [
+  { id: "temple",     name: "🏛️ 神殿の世界",   x: 0,    z: 0,    r: 165, color: "#f5f0e6", hex: 0xf5f0e6 },
+  { id: "shade",      name: "🌳 木影の世界",   x: 0,    z: -395, r: 148, color: "#3a7d5c", hex: 0x3a7d5c },
+  { id: "storm",      name: "⛈️ 雷雨の世界",   x: 342,  z: -198, r: 148, color: "#4a5568", hex: 0x4a5568 },
+  { id: "playground", name: "🎡 遊び場の世界", x: 342,  z: 198,  r: 148, color: "#ffd6a5", hex: 0xffd6a5 },
+  { id: "highland",   name: "⛰️ 高台の世界",   x: 0,    z: 395,  r: 148, color: "#99c2a2", hex: 0x99c2a2 },
+  { id: "jomon",      name: "🏺 縄文の世界",   x: -342, z: 198,  r: 148, color: "#b08968", hex: 0xb08968 },
+  { id: "onsen",      name: "♨️ 温泉の世界",   x: -342, z: -198, r: 148, color: "#d8f3dc", hex: 0xd8f3dc },
+];
+
+function isOnSkyGround(x, z) {
+  for (const isl of SKY_ISLANDS) {
+    if (Math.hypot(x - isl.x, z - isl.z) <= isl.r + 1.5) return true;
+  }
+  // 中央の神殿の孤島から6つの孤島へ伸びる虹の空中ブリッジ（幅14m）
+  for (let i = 1; i < SKY_ISLANDS.length; i++) {
+    const isl = SKY_ISLANDS[i];
+    const lenSq = isl.x * isl.x + isl.z * isl.z;
+    const t = Math.max(0, Math.min(1, (x * isl.x + z * isl.z) / lenSq));
+    if (Math.hypot(x - isl.x * t, z - isl.z * t) <= 8.0) return true;
+  }
+  return false;
+}
+
+function getRandomSkyIslandPoint(margin = 22) {
+  const isl = SKY_ISLANDS[Math.floor(Math.random() * SKY_ISLANDS.length)];
+  const a = Math.random() * Math.PI * 2;
+  const r = Math.sqrt(Math.random()) * Math.max(10, isl.r - margin);
+  return { x: isl.x + Math.cos(a) * r, z: isl.z + Math.sin(a) * r };
+}
 const TEAM_COUNT = 5;
 const PER_TEAM = 20; // 全5種類 × 各20人 = 合計100人！
 
@@ -42,10 +74,13 @@ const SKY_BIOMES = [
 
 function getBiomeAt(x, z) {
   if (config.stageId === "sky_world") {
-    if (Math.hypot(x, z) < SKY_CENTER_RADIUS) return { id: "temple", name: "🏛️ 神殿の世界", color: "#f5f0e6", accent: 0xffe866 };
-    const deg = (Math.atan2(z, x) * 180) / Math.PI;
-    const shifted = (deg + 120 + 360) % 360;
-    return SKY_BIOMES[Math.floor(shifted / 60) % 6];
+    let best = SKY_ISLANDS[0], bd = Infinity;
+    for (const isl of SKY_ISLANDS) {
+      const d = Math.hypot(x - isl.x, z - isl.z);
+      if (d <= isl.r) return isl;
+      if (d < bd) { bd = d; best = isl; }
+    }
+    return { id: "sky_gap", name: `☁️ 天空（${best.name}付近）`, color: "#bce6ff" };
   }
   if (Math.hypot(x, z) < CENTER_RADIUS) return { id: "mountains", name: "🏔️ 中央大山脈の世界", color: "#8ba699", accent: 0xffffff };
   const deg = (Math.atan2(z, x) * 180) / Math.PI;
@@ -623,8 +658,8 @@ const POOL_CENTER = { x: 375, z: 0 };
 function getWaterInfoAt(wx, wz) {
   if (customGLTFScene) return { inWater: false, bottomY: 0, surfaceY: 0, biome: "custom" };
   if (config.stageId === "sky_world") {
-    // ♨️ 温泉の世界の露天風呂（北西 -315, -215、半径 62）
-    if (Math.hypot(wx + 315, wz + 215) < 62) return { inWater: true, bottomY: -1.4, surfaceY: 0.3, biome: "onsen" };
+    // ♨️ 温泉の孤島の露天風呂（北西孤島 -342, -198、半径 56）
+    if (Math.hypot(wx + 342, wz + 198) < 56) return { inWater: true, bottomY: -1.4, surfaceY: 0.3, biome: "onsen" };
     return { inWater: false, bottomY: 0, surfaceY: 0, biome: "land" };
   }
   // プールリゾートの流れるプール（東側 x=375, z=0、半径 24〜58）
@@ -1038,8 +1073,43 @@ function buildOpenWorld() {
   hudStageName.textContent = meta.name;
 
   if (config.stageId === "sky_world") {
-    // ===== ☁️ 空の世界（7世界：神殿・木影・雷雨・遊び場・高台・縄文・温泉！） =====
-    // ① 🏛️ 神殿の世界（中央：白い大理石パルテノン柱＆黄金アーチ＆クリスタル祭壇）
+    // ===== ☁️ 空の世界：神殿を中心に7つの世界がそれぞれ浮かぶ「孤島」！ =====
+    floorMesh.visible = false; // 孤島のあいだは本物の空＆雲海が見える！
+
+    // 7つの浮かぶ孤島（平らな地面＋下に伸びる浮遊岩盤！）を生成
+    const rockUnderMat = new THREE.MeshStandardMaterial({ color: 0x8d8278, roughness: 0.9 });
+    for (const isl of SKY_ISLANDS) {
+      const top = new THREE.Mesh(
+        new THREE.CylinderGeometry(isl.r, isl.r * 0.9, 6, 28),
+        new THREE.MeshStandardMaterial({ color: isl.hex, roughness: 0.8 })
+      );
+      top.position.set(isl.x, -3, isl.z);
+      top.receiveShadow = true;
+      stageGroup.add(top);
+
+      const under = new THREE.Mesh(new THREE.ConeGeometry(isl.r * 0.86, 46, 12), rockUnderMat);
+      under.rotation.x = Math.PI;
+      under.position.set(isl.x, -29, isl.z);
+      stageGroup.add(under);
+    }
+
+    // 中央の神殿の孤島から6つの孤島へ架かる虹色の空中ブリッジ！
+    const bridgeCols = [0x74c69d, 0xffe866, 0xff8fab, 0x72efdd, 0xe9c46a, 0x8ae3ff];
+    for (let i = 1; i < SKY_ISLANDS.length; i++) {
+      const isl = SKY_ISLANDS[i];
+      const len = Math.hypot(isl.x, isl.z) - SKY_ISLANDS[0].r - isl.r + 24;
+      const midFrac = (SKY_ISLANDS[0].r + len / 2 - 12) / Math.hypot(isl.x, isl.z);
+      const bx = isl.x * midFrac, bz = isl.z * midFrac;
+      const br = new THREE.Mesh(
+        new THREE.BoxGeometry(15, 1.4, len),
+        new THREE.MeshStandardMaterial({ color: bridgeCols[i - 1], roughness: 0.45, emissive: bridgeCols[i - 1], emissiveIntensity: 0.15 })
+      );
+      br.position.set(bx, -0.7, bz);
+      br.rotation.y = Math.atan2(isl.x, isl.z);
+      stageGroup.add(br);
+    }
+
+    // ① 🏛️ 神殿の孤島（中心 0, 0）
     const marbleMat = new THREE.MeshStandardMaterial({ color: 0xfaf6ee, roughness: 0.45 });
     const goldMat = new THREE.MeshStandardMaterial({ color: 0xffd166, metalness: 0.45, roughness: 0.3 });
     addSteppedPlatform(0, 0, 56, 3.6, 56, 0xf5efe6, 0xffd166);
@@ -1051,80 +1121,78 @@ function buildOpenWorld() {
     const templeRing = new THREE.Mesh(new THREE.TorusGeometry(46, 2.2, 8, 36), goldMat);
     templeRing.rotation.x = Math.PI / 2; templeRing.position.y = 24.5; stageGroup.add(templeRing);
 
-    // ② 🌳 木影の世界（北：巨大な葉冠が涼しい木影をつくる巨木森＆ツリーハウス！）
-    for (let i = 0; i < 22; i++) {
-      const sx = -180 + (i % 6) * 72, sz = -255 - Math.floor(i / 6) * 80;
-      addRainforestTree(sx, sz, 1.35 + (i % 2) * 0.25);
+    // ② 🌳 木影の孤島（北 0, -395）
+    for (let i = 0; i < 18; i++) {
+      const a = (i / 18) * Math.PI * 2, r = 38 + (i % 3) * 32;
+      addRainforestTree(Math.cos(a) * r, -395 + Math.sin(a) * r, 1.35 + (i % 2) * 0.2);
     }
-    addSteppedPlatform(0, -390, 32, 4.5, 28, 0x6f4518, 0x74c69d);
+    addSteppedPlatform(0, -395, 32, 4.5, 28, 0x6f4518, 0x74c69d);
 
-    // ③ ⛈️ 雷雨の世界（北東：暗い雷雲＆光る黄色の雷柱＆スレート段差！）
+    // ③ ⛈️ 雷雨の孤島（北東 342, -198）
     const stormCloudMat = new THREE.MeshBasicMaterial({ color: 0x3b4454, transparent: true, opacity: 0.85 });
     const boltMat = new THREE.MeshBasicMaterial({ color: 0xffe866 });
-    [[260, -180], [380, -260], [320, -360], [450, -140]].forEach(([lx, lz]) => {
-      const cl = new THREE.Mesh(new THREE.SphereGeometry(28, 10, 8), stormCloudMat);
-      cl.scale.set(1.6, 0.55, 1.4); cl.position.set(lx, 48, lz); stageGroup.add(cl);
-      const bolt = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 2.2, 46, 6), boltMat);
-      bolt.position.set(lx, 23, lz); stageGroup.add(bolt);
+    [[342, -198], [285, -245], [400, -155], [385, -245]].forEach(([lx, lz]) => {
+      const cl = new THREE.Mesh(new THREE.SphereGeometry(26, 10, 8), stormCloudMat);
+      cl.scale.set(1.6, 0.55, 1.4); cl.position.set(lx, 46, lz); stageGroup.add(cl);
+      const bolt = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 2.2, 44, 6), boltMat);
+      bolt.position.set(lx, 22, lz); stageGroup.add(bolt);
     });
-    addSteppedPlatform(340, -220, 36, 4.0, 32, 0x4a5568, 0xffe866);
+    addSteppedPlatform(342, -198, 34, 4.0, 30, 0x4a5568, 0xffe866);
 
-    // ④ 🎡 遊び場の世界（南東：カラフル巨大すべり台＆積み木アスレチック＆パステル遊具！）
+    // ④ 🎡 遊び場の孤島（南東 342, +198）
     const pgCols = [0xff6b9d, 0xffe066, 0x4cc9f0, 0x4ff27c, 0xc79bff];
-    [[260, 180], [360, 260], [430, 150], [290, 320]].forEach(([px, pz], i) => {
+    [[300, 165], [385, 225], [395, 155], [295, 240]].forEach(([px, pz], i) => {
       addSteppedPlatform(px, pz, 24, 5.5 + (i % 2) * 3, 22, pgCols[i % pgCols.length], 0xffffff);
     });
     const pSlidePts = [];
     for (let i = 0; i <= 24; i++) {
       const t = i / 24, a = t * Math.PI * 3;
-      pSlidePts.push(new THREE.Vector3(380 + Math.cos(a) * 14, 32 - t * 30, 210 + Math.sin(a) * 14));
+      pSlidePts.push(new THREE.Vector3(342 + Math.cos(a) * 14, 32 - t * 30, 198 + Math.sin(a) * 14));
     }
     stageGroup.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pSlidePts), 36, 2.0, 8, false), new THREE.MeshStandardMaterial({ color: 0xff6b9d })));
 
-    // ⑤ ⛰️ 高台の世界（南：多段天空テラス＆展望タワー＆空中ブリッジ！）
-    addSteppedPlatform(0, 320, 54, 6.5, 44, 0x7ca982, 0xffe866);
-    addSteppedPlatform(0, 440, 44, 11.0, 38, 0x6b9080, 0x72efdd);
-    addSteppedPlatform(-85, 370, 32, 8.0, 28, 0x84a98c, 0xffffff);
-    addSteppedPlatform(85, 370, 32, 8.0, 28, 0x84a98c, 0xffffff);
+    // ⑤ ⛰️ 高台の孤島（南 0, +395）
+    addSteppedPlatform(0, 395, 58, 6.5, 48, 0x7ca982, 0xffe866);
+    addSteppedPlatform(0, 395, 34, 11.5, 30, 0x6b9080, 0x72efdd);
+    addSteppedPlatform(-68, 385, 28, 8.0, 26, 0x84a98c, 0xffffff);
+    addSteppedPlatform(68, 385, 28, 8.0, 26, 0x84a98c, 0xffffff);
 
-    // ⑥ 🏺 縄文の世界（南西：竪穴式住居・火焔型土器モニュメント・環状列石！）
+    // ⑥ 🏺 縄文の孤島（南西 -342, +198）
     const thatchMat = new THREE.MeshStandardMaterial({ color: 0x9c6644, roughness: 0.9 });
-    [[-260, 190], [-360, 260], [-310, 360], [-430, 175]].forEach(([jx, jz]) => {
+    [[-342, 145], [-290, 225], [-395, 230], [-342, 265]].forEach(([jx, jz]) => {
       const hut = new THREE.Mesh(new THREE.ConeGeometry(14, 14, 8), thatchMat);
       hut.position.set(jx, 7, jz); stageGroup.add(hut);
       mountainObstacles.push({ x: jx, z: jz, radius: 13, height: 14 });
     });
-    // 巨大縄文土器モニュメント
     const pot = new THREE.Mesh(new THREE.CylinderGeometry(11, 7, 22, 10), new THREE.MeshStandardMaterial({ color: 0xb07d56, roughness: 0.85 }));
-    pot.position.set(-340, 11, 280); stageGroup.add(pot);
+    pot.position.set(-342, 11, 198); stageGroup.add(pot);
 
-    // ⑦ ♨️ 温泉の世界（北西：湯気立つミルキーブルー露天風呂・赤い提灯・温泉屋台・竹垣！）
+    // ⑦ ♨️ 温泉の孤島（北西 -342, -198）
     const onsenTex = createWaterTexture("rgba(130, 225, 250, 0.72)", "rgba(255, 255, 255, 0.85)", "rgba(255, 255, 255, 0.7)");
     onsenTex.repeat.set(8, 8);
-    const onsenPool = new THREE.Mesh(new THREE.CircleGeometry(62, 32), new THREE.MeshStandardMaterial({ map: onsenTex, transparent: true, opacity: 0.76, depthWrite: false }));
-    onsenPool.rotation.x = -Math.PI / 2; onsenPool.position.set(-315, 0.3, -215); stageGroup.add(onsenPool);
+    const onsenPool = new THREE.Mesh(new THREE.CircleGeometry(56, 32), new THREE.MeshStandardMaterial({ map: onsenTex, transparent: true, opacity: 0.76, depthWrite: false }));
+    onsenPool.rotation.x = -Math.PI / 2; onsenPool.position.set(-342, 0.3, -198); stageGroup.add(onsenPool);
     animatedWaters.push({ type: "scroll", tex: onsenTex, vx: 0.03, vy: 0.03 });
-    [[-395, -215], [-235, -215], [-315, -295]].forEach(([ox, oz], i) => {
+    [[-415, -198], [-270, -198], [-342, -270]].forEach(([ox, oz], i) => {
       addFoodStall(ox, oz, [0xff597b, 0xffb703, 0x72efdd][i]);
-      addMossyBoulder(ox + 16, oz + 14, 5.5);
+      addMossyBoulder(ox + 15, oz + 14, 5.5);
     });
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * Math.PI * 2;
       const steam = new THREE.Mesh(new THREE.SphereGeometry(5.5, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.45 }));
-      steam.position.set(-315 + Math.cos(a) * 32, 6 + (i % 3) * 3, -215 + Math.sin(a) * 32); stageGroup.add(steam);
+      steam.position.set(-342 + Math.cos(a) * 28, 6 + (i % 3) * 3, -198 + Math.sin(a) * 28); stageGroup.add(steam);
     }
 
-    // サプライビン（20個）＆ジャンプタワー（14基）
-    for (let i = 0; i < 20; i++) {
-      const a = (i / 20) * Math.PI * 2, r = i % 2 === 0 ? 210 : 410;
-      addSupplyBin(Math.cos(a) * r, Math.sin(a) * r);
-    }
-    for (let i = 0; i < 14; i++) {
-      const a = (i / 14) * Math.PI * 2, r = i % 3 === 0 ? 160 : 480;
-      addJumpTower(Math.cos(a) * r, Math.sin(a) * r);
+    // 各孤島にサプライビン＆ジャンプタワーを配置（島から島へ大滑空もOK！）
+    for (const isl of SKY_ISLANDS) {
+      addSupplyBin(isl.x + 35, isl.z + 25);
+      addSupplyBin(isl.x - 35, isl.z - 25);
+      addJumpTower(isl.x + 65, isl.z);
+      addJumpTower(isl.x - 65, isl.z);
     }
     return;
   }
+  floorMesh.visible = true;
 
   // ===== ① 🏔️ 中央に大きな山脈の世界（全10世界均等サイズ r=214・山を抜けるときだけトンネル出現！） =====
   // 線路（18号線）や道が山を抜ける場所に「山＋貫通トンネル」を設置！
@@ -1645,14 +1713,12 @@ function spawnCoffeeMilkBottle(x, z) {
 
 function spawnRareHammer() {
   if (milkState.hammers.length >= 3) return;
-  const a = Math.random() * Math.PI * 2;
-  const r = 140 + Math.random() * 340;
-  const x = Math.cos(a) * r, z = Math.sin(a) * r;
-  const sy = getTowerSurfaceY(x, z);
+  const pt = getRandomSkyIslandPoint(28);
+  const sy = getTowerSurfaceY(pt.x, pt.z);
   const mesh = createHammerItemMesh();
-  mesh.position.set(x, sy + 0.6, z);
+  mesh.position.set(pt.x, sy + 0.6, pt.z);
   milkGroup.add(mesh);
-  milkState.hammers.push({ x, y: sy + 0.6, z, mesh, phase: Math.random() * 6 });
+  milkState.hammers.push({ x: pt.x, y: sy + 0.6, z: pt.z, mesh, phase: Math.random() * 6 });
 }
 
 function setupCoffeeMilkMode() {
@@ -1666,10 +1732,11 @@ function setupCoffeeMilkMode() {
   if (!milkState.active) return;
 
   scene.updateMatrixWorld(true);
-  // 5陣営それぞれのホーム拠点に「大きなビーカー」を設置！
+  // 5陣営それぞれの大きなビーカーを外周の孤島の上に設置！
   for (let t = 0; t < TEAM_COUNT; t++) {
     const sk = AXOLOTL_SKINS[t];
-    const bx = TEAM_HOMES[t].x * 0.62, bz = TEAM_HOMES[t].z * 0.62;
+    const isl = SKY_ISLANDS[t + 1];
+    const bx = isl.x * 0.85, bz = isl.z * 0.85;
     const by = getTowerSurfaceY(bx, bz);
     const bg = new THREE.Group();
     bg.position.set(bx, by, bz);
@@ -1693,11 +1760,10 @@ function setupCoffeeMilkMode() {
     milkState.beakers.push({ team: t, x: bx, y: by, z: bz, group: bg, liquid, leakTimer: 0 });
   }
 
-  // 全7空の世界に45本のコーヒー牛乳を配置！
+  // 全7つの浮かぶ孤島の上に45本のコーヒー牛乳を配置！
   for (let i = 0; i < 45; i++) {
-    const a = (i / 45) * Math.PI * 2 + (i % 3) * 0.15;
-    const r = 75 + (i % 5) * 92;
-    spawnCoffeeMilkBottle(Math.cos(a) * r, Math.sin(a) * r);
+    const pt = getRandomSkyIslandPoint(24);
+    spawnCoffeeMilkBottle(pt.x, pt.z);
   }
   // 低確率レアハンマーを初期2本だけ配置！
   spawnRareHammer();
@@ -1733,10 +1799,10 @@ function updateCoffeeMilk(dt) {
       }
     }
   }
-  // 減ったら新しいコーヒー牛乳を補充
+  // 減ったら孤島の上に新しいコーヒー牛乳を補充
   if (milkState.bottles.length < 36) {
-    const a = Math.random() * Math.PI * 2, r = 80 + Math.random() * 410;
-    spawnCoffeeMilkBottle(Math.cos(a) * r, Math.sin(a) * r);
+    const pt = getRandomSkyIslandPoint(24);
+    spawnCoffeeMilkBottle(pt.x, pt.z);
   }
 
   // レアハンマーの回転＆拾う判定
@@ -2491,6 +2557,14 @@ class Fighter {
       const validHit = hits.find((h) => h.object !== floorMesh && h.point.y <= this.pos.y + 1.1);
       if (validHit && this.vel.y <= 0) {
         if (this.pos.y <= validHit.point.y + 0.35) { this.pos.y = validHit.point.y; this.vel.y = 0; this.onGround = true; }
+      } else if (config.stageId === "sky_world" && !customGLTFScene) {
+        if (isOnSkyGround(this.pos.x, this.pos.z) && this.pos.y <= waterBaseY) {
+          this.pos.y = waterBaseY; this.vel.y = 0; this.onGround = true;
+        } else if (this.pos.y <= -14) {
+          // 孤島から雲海へ落ちたら優しい雲の上昇気流でふわっと島へ復帰！
+          this.vel.y = 24.0; this.onGround = false;
+          if (this.isPlayer) window.soundFX?.jumpPad();
+        }
       } else if (this.pos.y <= waterBaseY) {
         this.pos.y = waterBaseY; this.vel.y = 0; this.onGround = true;
       }
@@ -2745,7 +2819,10 @@ function startMatch() {
   // プレイヤー(fighters[0])を最初に生成（選んだ色の20人チームのリーダー！）
   const pHome = TEAM_HOMES[playerTeam];
   let pSpawn;
-  if (config.rule === "tower" && towerState.carts[0]) {
+  if (config.stageId === "sky_world") {
+    const isl = SKY_ISLANDS[playerTeam + 1];
+    pSpawn = new THREE.Vector3(isl.x, 2.5, isl.z);
+  } else if (config.rule === "tower" && towerState.carts[0]) {
     const c0 = towerState.carts[0];
     const gDir = getTeamGoalDir(c0, playerTeam);
     const p = getCartCurvePos(c0, -gDir * 0.12);
@@ -2768,7 +2845,11 @@ function startMatch() {
     for (let j = startIdx; j < PER_TEAM; j++) {
       const cartIdx = (t * 4 + j) % Math.max(1, towerState.carts.length);
       let sp;
-      if (config.rule === "tower" && towerState.carts[cartIdx]) {
+      if (config.stageId === "sky_world") {
+        const isl = SKY_ISLANDS[t + 1];
+        const ang = (j / PER_TEAM) * Math.PI * 2;
+        sp = new THREE.Vector3(isl.x + Math.cos(ang) * 42, 2.5, isl.z + Math.sin(ang) * 42);
+      } else if (config.rule === "tower" && towerState.carts[cartIdx]) {
         const c = towerState.carts[cartIdx];
         const gDir = getTeamGoalDir(c, t);
         const p = getCartCurvePos(c, -gDir * (0.14 + (j % 4) * 0.05));
@@ -2899,19 +2980,29 @@ function drawMiniMap() {
   const cx = w / 2, cy = h / 2;
   const toM = (val) => ((val + HALF_WORLD) / WORLD_SIZE) * w;
 
-  // 陸（10世界）＆空（7世界）バイオームをミニマップに色分け表示！
+  // 陸（10世界）＆空（神殿を中心とする7つの浮かぶ孤島！）をミニマップに表示！
   if (config.stageId === "sky_world") {
-    for (let i = 0; i < 6; i++) {
-      const a0 = ((-120 + i * 60) * Math.PI) / 180;
-      const a1 = ((-120 + (i + 1) * 60) * Math.PI) / 180;
-      miniMapCtx.fillStyle = SKY_BIOMES[i].color;
-      miniMapCtx.globalAlpha = 0.6;
-      miniMapCtx.beginPath(); miniMapCtx.moveTo(cx, cy); miniMapCtx.arc(cx, cy, w * 0.72, a0, a1); miniMapCtx.closePath(); miniMapCtx.fill();
+    miniMapCtx.fillStyle = "#5ba4d6";
+    miniMapCtx.fillRect(0, 0, w, h);
+    // 6本の虹の空中ブリッジ
+    miniMapCtx.strokeStyle = "rgba(255,255,255,0.65)";
+    miniMapCtx.lineWidth = 2.6;
+    for (let i = 1; i < SKY_ISLANDS.length; i++) {
+      miniMapCtx.beginPath();
+      miniMapCtx.moveTo(toM(0), toM(0));
+      miniMapCtx.lineTo(toM(SKY_ISLANDS[i].x), toM(SKY_ISLANDS[i].z));
+      miniMapCtx.stroke();
     }
-    miniMapCtx.globalAlpha = 0.85;
-    miniMapCtx.fillStyle = "#f5f0e6";
-    miniMapCtx.beginPath(); miniMapCtx.arc(cx, cy, (SKY_CENTER_RADIUS / WORLD_SIZE) * w, 0, Math.PI * 2); miniMapCtx.fill();
-    miniMapCtx.globalAlpha = 1.0;
+    // 7つの浮かぶ孤島（中央が神殿！）
+    for (const isl of SKY_ISLANDS) {
+      miniMapCtx.fillStyle = isl.color;
+      miniMapCtx.beginPath();
+      miniMapCtx.arc(toM(isl.x), toM(isl.z), (isl.r / WORLD_SIZE) * w, 0, Math.PI * 2);
+      miniMapCtx.fill();
+      miniMapCtx.strokeStyle = "rgba(255,255,255,0.75)";
+      miniMapCtx.lineWidth = 1.2;
+      miniMapCtx.stroke();
+    }
   } else {
     for (let i = 0; i < 9; i++) {
       const a0 = ((-100 + i * 40) * Math.PI) / 180;
