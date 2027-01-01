@@ -7,7 +7,7 @@ const HALF_WORLD = WORLD_SIZE / 2;
 const TOWER_GOAL_X = 95;
 const AXO_LEN = 2.2;
 const BASE_HP = 100;
-const CURRENT_VERSION = "7.4";
+const CURRENT_VERSION = "7.5";
 const CENTER_RADIUS = 214; // 中央山脈と外周9世界の面積が10等分（各10%）で完全均等になる半径！
 const TEAM_COUNT = 5;
 const PER_TEAM = 20; // 全5種類 × 各20人 = 合計100人！
@@ -205,10 +205,12 @@ scene.add(camera);
 const fpsRig = new THREE.Group();
 camera.add(fpsRig);
 const fpsWeaponModels = {};
+let fpsDamageMarks = [];
 let fpsRecoil = 0;
 
 function buildFpsViewmodel(skin) {
   while (fpsRig.children.length > 0) fpsRig.remove(fpsRig.children[0]);
+  fpsDamageMarks = [];
   const handMat = new THREE.MeshStandardMaterial({ color: skin.body, roughness: 0.3, emissive: skin.body, emissiveIntensity: 0.1 });
   const accMat = new THREE.MeshStandardMaterial({ color: skin.accentHex, roughness: 0.3 });
   const darkMat = new THREE.MeshStandardMaterial({ color: 0x261f30, roughness: 0.3 });
@@ -254,6 +256,14 @@ function buildFpsViewmodel(skin) {
     h.position.set(gx, -0.36, -0.44); smg.add(h);
   });
   fpsRig.add(smg); fpsWeaponModels.smg = smg;
+
+  // 一人称の自分の手元にもダメージで傷＆ばんそうこうが出る！
+  const hScar = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.022, 0.02), SCAR_MAT);
+  hScar.position.set(0.24, -0.29, -0.44); hScar.rotation.z = 0.65; hScar.visible = false;
+  fpsRig.add(hScar); fpsDamageMarks.push(hScar);
+  const hBand = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.045, 0.025), BANDAID_MAT);
+  hBand.position.set(0.25, -0.32, -0.45); hBand.rotation.z = -0.35; hBand.visible = false;
+  fpsRig.add(hBand); fpsDamageMarks.push(hBand);
 }
 
 function updateFpsWeaponVisibility(weaponId) {
@@ -386,7 +396,13 @@ const AXO_GEO = {
   tail: new THREE.ConeGeometry(0.28, 0.95, 8),
   fin: new THREE.PlaneGeometry(0.92, 0.5),
   marker: new THREE.ConeGeometry(0.35, 0.58, 4),
+  scarBar: new THREE.BoxGeometry(0.28, 0.045, 0.04),
+  bandAid: new THREE.BoxGeometry(0.34, 0.12, 0.05),
+  bandPad: new THREE.BoxGeometry(0.12, 0.11, 0.055),
 };
+const SCAR_MAT = new THREE.MeshBasicMaterial({ color: 0xb8293d });
+const BANDAID_MAT = new THREE.MeshStandardMaterial({ color: 0xf7d8b5, roughness: 0.7 });
+const BANDPAD_MAT = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6 });
 
 // ===== もちもち大福フォルムのゆるキャラ・ウーパールーパー モデル =====
 function createAxolotlMesh(skin, isSpectator = false, isPlayerModel = false) {
@@ -462,6 +478,34 @@ function createAxolotlMesh(skin, isSpectator = false, isPlayerModel = false) {
   tailFin.rotation.y = Math.PI / 2; tailFin.position.set(0, 0.05, -0.48); tailGroup.add(tailFin);
   bodyGroup.add(tailGroup);
 
+  // 🩹 ダメージが入るほど増える傷＆ばんそうこう（4段階！）
+  const damageMarks = [];
+  if (!isSpectator) {
+    // 傷1（HP 80%未満）：ほっぺのバッテンすり傷
+    const s1 = new THREE.Group(); s1.position.set(-0.48, 1.72, 0.82); s1.rotation.y = -0.35;
+    const s1a = new THREE.Mesh(AXO_GEO.scarBar, SCAR_MAT); s1a.rotation.z = 0.7; s1.add(s1a);
+    const s1b = new THREE.Mesh(AXO_GEO.scarBar, SCAR_MAT); s1b.rotation.z = -0.7; s1.add(s1b);
+    s1.visible = false; bodyGroup.add(s1); damageMarks.push(s1);
+
+    // 傷2（HP 60%未満）：おでこの可愛いばんそうこう
+    const s2 = new THREE.Group(); s2.position.set(0.28, 2.08, 0.74); s2.rotation.z = -0.25;
+    s2.add(new THREE.Mesh(AXO_GEO.bandAid, BANDAID_MAT));
+    s2.add(new THREE.Mesh(AXO_GEO.bandPad, BANDPAD_MAT));
+    s2.visible = false; bodyGroup.add(s2); damageMarks.push(s2);
+
+    // 傷3（HP 40%未満）：お腹のひっかき傷2本
+    const s3 = new THREE.Group(); s3.position.set(0.12, 0.96, 0.82); s3.rotation.z = 0.35;
+    const s3a = new THREE.Mesh(AXO_GEO.scarBar, SCAR_MAT); s3a.position.y = 0.06; s3.add(s3a);
+    const s3b = new THREE.Mesh(AXO_GEO.scarBar, SCAR_MAT); s3b.position.y = -0.06; s3.add(s3b);
+    s3.visible = false; bodyGroup.add(s3); damageMarks.push(s3);
+
+    // 傷4（HP 25%未満・ピンチ！）：ほっぺのクロスばんそうこう＋頭上の大傷
+    const s4 = new THREE.Group(); s4.position.set(0.46, 1.7, 0.8); s4.rotation.y = 0.35;
+    const s4a = new THREE.Mesh(AXO_GEO.bandAid, BANDAID_MAT); s4a.rotation.z = 0.65; s4.add(s4a);
+    const s4b = new THREE.Mesh(AXO_GEO.bandAid, BANDAID_MAT); s4b.rotation.z = -0.65; s4.add(s4b);
+    s4.visible = false; bodyGroup.add(s4); damageMarks.push(s4);
+  }
+
   if (isSpectator) return { root, bodyGroup, tail: tailGroup, gillPivots };
 
   // パステル可愛いジャンプパック
@@ -511,7 +555,7 @@ function createAxolotlMesh(skin, isSpectator = false, isPlayerModel = false) {
   });
   gunGroup.add(smgG); gunModels.smg = smgG;
 
-  return { root, bodyGroup, tail: tailGroup, gillPivots, leftLeg, rightLeg, leftArm, rightArm, gunModels, marker, stealthMats };
+  return { root, bodyGroup, tail: tailGroup, gillPivots, leftLeg, rightLeg, leftArm, rightArm, gunModels, marker, stealthMats, damageMarks };
 }
 
 // ===== パルデア級 10世界パズルワールドの水深判定 =====
@@ -2141,6 +2185,15 @@ class Fighter {
     for (const gp of this.meshObj.gillPivots) {
       gp.pivot.rotation.z = gp.baseZ + Math.sin(elapsed * 4.5 + gp.phase) * 0.1;
     }
+
+    // 🩹 ダメージ量に応じて傷＆ばんそうこうが増えていく！
+    if (this.meshObj.damageMarks && this.meshObj.damageMarks.length === 4) {
+      const hpRatio = this.hp / Math.max(1, this.maxHp);
+      this.meshObj.damageMarks[0].visible = hpRatio < 0.82;
+      this.meshObj.damageMarks[1].visible = hpRatio < 0.62;
+      this.meshObj.damageMarks[2].visible = hpRatio < 0.42;
+      this.meshObj.damageMarks[3].visible = hpRatio < 0.25;
+    }
   }
 }
 
@@ -2597,6 +2650,11 @@ function updateCamera() {
     fpsRecoil
   );
   fpsRig.rotation.x = fpsRecoil * 1.1;
+  if (fpsDamageMarks.length === 2) {
+    const r = p1.hp / Math.max(1, p1.maxHp);
+    fpsDamageMarks[0].visible = r < 0.7;
+    fpsDamageMarks[1].visible = r < 0.4;
+  }
 
   crosshair.classList.toggle("ads", p1.isCharging);
 
