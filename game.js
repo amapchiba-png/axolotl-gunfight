@@ -7,7 +7,7 @@ const HALF_WORLD = WORLD_SIZE / 2;
 const TOWER_GOAL_X = 95;
 const AXO_LEN = 2.2;
 const BASE_HP = 100;
-const CURRENT_VERSION = "7.2";
+const CURRENT_VERSION = "7.3";
 const CENTER_RADIUS = 214; // 中央山脈と外周9世界の面積が10等分（各10%）で完全均等になる半径！
 const TEAM_COUNT = 5;
 const PER_TEAM = 20; // 全5種類 × 各20人 = 合計100人！
@@ -1431,6 +1431,7 @@ class Fighter {
     this.damageDealt = 0;
 
     this.special = 0;
+    this.spKills = 0; // 6人倒すとスペシャル使用可能！
     this.alive = true;
     this.respawnTimer = 0;
     this.invulnTimer = 2.0;
@@ -1562,7 +1563,6 @@ class Fighter {
         attacker.shield = Math.min(attacker.maxShield, attacker.shield + 25);
         if (attacker.isPlayer) showTempBanner("🛡️ EVOアーマー進化！", `最大シールド ${attacker.maxShield}！`);
       }
-      attacker.special = Math.min(100, attacker.special + amount * 0.45 * attacker.buffs.sp);
       if (attacker.isPlayer) { triggerHitMarker(isCrit); window.soundFX?.hitMarker(); }
     }
     if (this.isPlayer) { damageFlash = Math.min(0.8, damageFlash + 0.42); window.soundFX?.hit(isCrit); }
@@ -1582,7 +1582,12 @@ class Fighter {
           attacker.shield = attacker.maxShield;
           if (attacker.isPlayer) { showTempBanner(`⚡ 覚醒 Lv.${attacker.awakeLevel}!!`, "全ステータスUP＆全回復！"); window.soundFX?.awaken(); }
         }
-        attacker.special = Math.min(100, attacker.special + 25 * attacker.buffs.sp);
+        attacker.spKills = Math.min(6, attacker.spKills + 1);
+        attacker.special = (attacker.spKills / 6) * 100;
+        if (attacker.isPlayer && attacker.spKills === 6) {
+          showTempBanner("⚡ スペシャル準備完了！", "6人撃破！[Q] で発動できる！");
+          window.soundFX?.chargeReady();
+        }
         pushKillFeed(attacker, this);
         if (attacker.isPlayer) window.soundFX?.ko();
       }
@@ -1715,6 +1720,7 @@ class Fighter {
   fireSpecial(aimDir) {
     if (this.special < 100 || !this.alive) return;
     this.special = 0;
+    this.spKills = 0;
     const spId = this.skin.id;
     const flatDir = new THREE.Vector3(aimDir.x, 0, aimDir.z).normalize();
 
@@ -1776,7 +1782,6 @@ class Fighter {
     this.slideCd = Math.max(0, this.slideCd - dt);
     this.cartLeaveCd = Math.max(0, this.cartLeaveCd - dt);
     this.sushiCooldown = Math.max(0, this.sushiCooldown - dt);
-    this.special = Math.min(100, this.special + 2.2 * dt * this.buffs.sp); // 時間経過でもウルト少しずつ溜まる
 
     if (this.awakeTimer > 0) {
       this.awakeTimer = Math.max(0, this.awakeTimer - dt);
@@ -2441,7 +2446,7 @@ function updateHud() {
   hudP1HpText.textContent = p1.alive ? `${Math.ceil(p1.hp)} / ${p1.maxHp}` : (config.rule === "br" ? "ELIMINATED" : `復帰 ${p1.respawnTimer.toFixed(1)}s`);
   hudP1Sp.style.width = `${p1.special}%`;
   hudP1Sp.classList.toggle("ready", p1.special >= 100);
-  hudP1SpText.textContent = p1.special >= 100 ? `${p1.skin.spName} [Q]` : `${Math.floor(p1.special)}%`;
+  hudP1SpText.textContent = p1.special >= 100 ? `${p1.skin.spName} [Q]` : `${p1.spKills} / 6 キル`;
 
   const sec = Math.max(0, Math.ceil(matchTimer));
   hudTimer.textContent = `${Math.floor(sec / 60)}:${sec % 60 < 10 ? "0" : ""}${sec % 60}`;
@@ -2800,8 +2805,8 @@ function animate(now) {
         if (!f.alive) continue;
         if (Math.hypot(f.pos.x - sb.x, f.pos.z - sb.z) < 2.6) {
           sb.cooldown = 18.0; sb.lid.visible = false;
-          f.shield = f.maxShield; f.hp = Math.min(f.maxHp, f.hp + 45); f.special = Math.min(100, f.special + 25);
-          if (f.isPlayer) { window.soundFX?.chargeReady(); showTempBanner("📦 サプライビン開封！", "シールド全回復 / HP+45 / ULT+25%"); }
+          f.shield = f.maxShield; f.hp = Math.min(f.maxHp, f.hp + 45);
+          if (f.isPlayer) { window.soundFX?.chargeReady(); showTempBanner("📦 サプライビン開封！", "シールド全回復 / HP+45"); }
           break;
         }
       }
