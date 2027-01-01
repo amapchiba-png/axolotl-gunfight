@@ -7,7 +7,7 @@ const HALF_WORLD = WORLD_SIZE / 2;
 const TOWER_GOAL_X = 95;
 const AXO_LEN = 2.2;
 const BASE_HP = 100;
-const CURRENT_VERSION = "6.0";
+const CURRENT_VERSION = "6.1";
 
 const PUZZLE_BIOMES = [
   { id: "autumn",    name: "🍁 紅葉の世界",         color: "#d96b38", accent: 0xe85d2a }, // 0: 北 (-80°)
@@ -1289,6 +1289,9 @@ class Fighter {
     this.isPlayer = isPlayer; this.skin = skin; this.spawnPos = spawnPos.clone();
 
     this.meshObj = createAxolotlMesh(skin, false);
+    if (this.meshObj.marker) {
+      this.meshObj.marker.material.color.setHex(team === 0 ? 0x4ff27c : 0xff2e55);
+    }
     scene.add(this.meshObj.root);
 
     this.pos = spawnPos.clone();
@@ -2098,9 +2101,11 @@ function startMatch() {
       const ang = (i / TEAM_SIZE) * Math.PI * 2 + 0.16;
       sp = new THREE.Vector3(Math.cos(ang) * 235, 2.0, Math.sin(ang) * 235);
     }
+    // 1回の試合で全5種類のウーパールーパー（ピンク・みどり・そら・むらさき・オレンジ）と戦える！
+    const enemySkin = AXOLOTL_SKINS[(config.p2Skin + i) % AXOLOTL_SKINS.length];
     const f1 = new Fighter({
-      id: TEAM_SIZE + i, team: 1, name: `ENEMY-${i + 1}`, shortTag: `${i + 1}`,
-      isPlayer: false, skin: s2, weaponId: wIds[i % 4], spawnPos: sp,
+      id: TEAM_SIZE + i, team: 1, name: `${enemySkin.name}-${Math.floor(i / AXOLOTL_SKINS.length) + 1}`, shortTag: `${i + 1}`,
+      isPlayer: false, skin: enemySkin, weaponId: wIds[i % 4], spawnPos: sp,
     });
     f1.assignedCartIdx = cartIdx;
     fighters.push(f1);
@@ -2256,12 +2261,12 @@ function drawMiniMap() {
     miniMapCtx.stroke();
   }
 
-  // 40人のファイター点
+  // 40人のファイター点（自分＝黄・味方＝緑・敵＝赤枠＋各ウーパー色）
   for (const f of fighters) {
     if (!f.alive) continue;
-    miniMapCtx.fillStyle = f.isPlayer ? "#ffe866" : f.skin.accent;
+    miniMapCtx.fillStyle = f.isPlayer ? "#ffe866" : f.team === 0 ? "#4ff27c" : "#ff2e55";
     miniMapCtx.beginPath();
-    miniMapCtx.arc(toM(f.pos.x), toM(f.pos.z), f.isPlayer ? 4.4 : 2.2, 0, Math.PI * 2);
+    miniMapCtx.arc(toM(f.pos.x), toM(f.pos.z), f.isPlayer ? 4.4 : 2.3, 0, Math.PI * 2);
     miniMapCtx.fill();
   }
 }
