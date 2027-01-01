@@ -7,7 +7,8 @@ const HALF_WORLD = WORLD_SIZE / 2;
 const TOWER_GOAL_X = 95;
 const AXO_LEN = 2.2;
 const BASE_HP = 100;
-const CURRENT_VERSION = "7.0";
+const CURRENT_VERSION = "7.1";
+const CENTER_RADIUS = 214; // 中央山脈と外周9世界の面積が10等分（各10%）で完全均等になる半径！
 const TEAM_COUNT = 5;
 const PER_TEAM = 20; // 全5種類 × 各20人 = 合計100人！
 
@@ -30,7 +31,7 @@ const PUZZLE_BIOMES = [
 ];
 
 function getBiomeAt(x, z) {
-  if (Math.hypot(x, z) < 155) return { id: "mountains", name: "🏔️ 中央大山脈の世界", color: "#8ba699", accent: 0xffffff };
+  if (Math.hypot(x, z) < CENTER_RADIUS) return { id: "mountains", name: "🏔️ 中央大山脈の世界", color: "#8ba699", accent: 0xffffff };
   const deg = (Math.atan2(z, x) * 180) / Math.PI;
   const shifted = (deg + 100 + 360) % 360;
   return PUZZLE_BIOMES[Math.floor(shifted / 40) % 9];
@@ -260,9 +261,9 @@ function createGroundTextureForMap() {
     g.beginPath(); g.moveTo(toC(ux), toC(210)); g.lineTo(toC(ux), toC(560)); g.stroke();
   }
 
-  // 中央に大きな山脈のベース（パルデアの大穴・大山脈スケール！）
+  // 中央に大きな山脈のベース（全10世界が完全均等面積になる半径 214m！）
   g.fillStyle = "#8ba699";
-  g.beginPath(); g.arc(cx, cy, (155 / WORLD_SIZE) * 1024, 0, Math.PI * 2); g.fill();
+  g.beginPath(); g.arc(cx, cy, (CENTER_RADIUS / WORLD_SIZE) * 1024, 0, Math.PI * 2); g.fill();
   g.strokeStyle = "rgba(255,255,255,0.35)";
   g.lineWidth = 6;
   g.stroke();
@@ -477,6 +478,8 @@ const jumpTowers = [];
 let stageColliders = [];
 let stageBoxes = [];
 let jumpPads = [];
+const mountainObstacles = [];
+const mountainTunnels = [];
 let customGLTFScene = null;
 const gltfLoader = new GLTFLoader();
 
@@ -487,9 +490,63 @@ function clearStageObjects() {
   movableFloats.length = 0;
   supplyBins.length = 0;
   jumpTowers.length = 0;
+  mountainObstacles.length = 0;
+  mountainTunnels.length = 0;
   stageColliders = [floorMesh];
   stageBoxes = [];
   jumpPads = [];
+}
+
+function addSolidMountain(x, z, radius, height, bodyColor = 0x6b7f78, capColor = 0xf4fbff) {
+  const peak = new THREE.Mesh(new THREE.ConeGeometry(radius, height, 8), new THREE.MeshStandardMaterial({ color: bodyColor, roughness: 0.88 }));
+  peak.position.set(x, height / 2, z);
+  stageGroup.add(peak);
+  if (capColor !== null) {
+    const cap = new THREE.Mesh(new THREE.ConeGeometry(radius * 0.44, height * 0.42, 8), new THREE.MeshStandardMaterial({ color: capColor, roughness: 0.5 }));
+    cap.position.set(x, height * 0.8, z);
+    stageGroup.add(cap);
+  }
+  mountainObstacles.push({ x, z, radius, height });
+}
+
+function addMountainTunnel(x1, z1, x2, z2, halfWidth = 10, height = 10) {
+  const dx = x2 - x1, dz = z2 - z1;
+  const len = Math.hypot(dx, dz);
+  const cx = (x1 + x2) / 2, cz = (z1 + z2) / 2;
+  const yaw = Math.atan2(dx, dz);
+  mountainTunnels.push({ x1, z1, x2, z2, dx, dz, lenSq: dx * dx + dz * dz, halfWidth, height });
+
+  // 入口・出口の立派な石造りトンネルアーチ＋中のあったかランタン照明！
+  const stoneMat = new THREE.MeshStandardMaterial({ color: 0x56616e, roughness: 0.85 });
+  const lightMat = new THREE.MeshBasicMaterial({ color: 0xffe866 });
+  const g = new THREE.Group();
+  g.position.set(cx, 0, cz);
+  g.rotation.y = yaw;
+  const segCount = Math.max(3, Math.round(len / 55));
+  for (let i = 0; i <= segCount; i++) {
+    const lz = -len / 2 + (i / segCount) * len;
+    const isPortal = i === 0 || i === segCount;
+    const archR = halfWidth + (isPortal ? 1.2 : 0.4);
+    const arch = new THREE.Mesh(new THREE.TorusGeometry(archR, isPortal ? 1.6 : 0.9, 6, 12, Math.PI), stoneMat);
+    arch.position.set(0, 0, lz);
+    g.add(arch);
+    const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.65, 6, 6), lightMat);
+    lamp.position.set(0, archR - 1.2, lz);
+    g.add(lamp);
+  }
+  stageGroup.add(g);
+}
+
+function isInsideTunnel(x, z, y = 0) {
+  for (const t of mountainTunnels) {
+    if (y > t.height) continue;
+    const proj = ((x - t.x1) * t.dx + (z - t.z1) * t.dz) / Math.max(1, t.lenSq);
+    if (proj < -0.05 || proj > 1.05) continue;
+    const px = t.x1 + Math.max(0, Math.min(1, proj)) * t.dx;
+    const pz = t.z1 + Math.max(0, Math.min(1, proj)) * t.dz;
+    if (Math.hypot(x - px, z - pz) < t.halfWidth) return true;
+  }
+  return false;
 }
 
 function addStageBox(x, y, z, w, h, d, color, isWalkableTop = true) {
@@ -798,20 +855,23 @@ function buildOpenWorld() {
 
   hudStageName.textContent = meta.name;
 
-  // ===== ① 🏔️ 中央に大きな山脈の世界（パルデア大穴風の壮大な冠雪アルプス連峰！） =====
-  for (let i = 0; i < 10; i++) {
-    const a = (i / 10) * Math.PI * 2 + 0.18;
-    const r = 82 + (i % 2) * 32;
-    const h = 48 + (i % 3) * 18;
-    const mr = 34 + (i % 2) * 10;
-    const mx = Math.cos(a) * r, mz = Math.sin(a) * r;
-    const peak = new THREE.Mesh(new THREE.ConeGeometry(mr, h, 7), new THREE.MeshStandardMaterial({ color: 0x6b7f78, roughness: 0.88 }));
-    peak.position.set(mx, h / 2, mz); stageGroup.add(peak);
-    const cap = new THREE.Mesh(new THREE.ConeGeometry(mr * 0.44, h * 0.42, 7), new THREE.MeshStandardMaterial({ color: 0xf4fbff, roughness: 0.5 }));
-    cap.position.set(mx, h * 0.8, mz); stageGroup.add(cap);
+  // ===== ① 🏔️ 中央に大きな山脈の世界（全10世界均等サイズ r=214・当たり判定付き山々＋4方向トンネル！） =====
+  // 4方向の大トンネル（南北・東西・北西〜南東・北東〜南西：トロッコもプレイヤーも安全に通過可能！）
+  addMountainTunnel(0, -215, 0, 215, 11, 10.5);
+  addMountainTunnel(-215, 0, 215, 0, 11, 10.5);
+  addMountainTunnel(-155, -155, 155, 155, 10.5, 10.5);
+  addMountainTunnel(155, -155, -155, 155, 10.5, 10.5);
+
+  // トンネルとトンネルの合間に堂々とそびえる当たり判定付き冠雪アルプス連峰（8峰）！
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2 + Math.PI / 8; // 22.5°, 67.5°, ... トンネルを絶対に塞がない配置！
+    const r = 135 + (i % 2) * 24;
+    const h = 54 + (i % 3) * 16;
+    const mr = 36 + (i % 2) * 8;
+    addSolidMountain(Math.cos(a) * r, Math.sin(a) * r, mr, h, 0x6b7f78, 0xf4fbff);
   }
-  addSteppedPlatform(0, 0, 34, 4.2, 34, 0x8ea39a, 0xffe866);
-  addSteppedPlatform(0, 0, 18, 7.2, 18, 0xc79bff, 0x72efdd); // 中央山頂クリスタル展望台！
+  // 観客席テラス（線路やトンネルから離れた安全な展望台：北東の高台 62, -62 に設置！）
+  addSteppedPlatform(62, -62, 22, 4.2, 22, 0x8ea39a, 0xffe866);
 
   // ===== ② 🍁 紅葉の世界（北：千本鳥居風ゲート＆もみじ大森林＆五重の塔風パゴダ！） =====
   const mapleCols = [0xe63946, 0xf77f00, 0xfcbf49, 0xd62828];
@@ -921,6 +981,7 @@ function buildOpenWorld() {
     const pyr = new THREE.Mesh(new THREE.ConeGeometry(r, h, 4), new THREE.MeshStandardMaterial({ color: 0xe9c46a, roughness: 0.8 }));
     pyr.rotation.y = Math.PI / 4; pyr.position.set(px, h / 2, pz); stageGroup.add(pyr);
     stageColliders.push(pyr);
+    mountainObstacles.push({ x: px, z: pz, radius: r * 0.82, height: h });
   });
   const oas = new THREE.Mesh(new THREE.CircleGeometry(30, 24), new THREE.MeshStandardMaterial({ color: 0x2ec4b6, transparent: true, opacity: 0.68, depthWrite: false }));
   oas.rotation.x = -Math.PI / 2; oas.position.set(-425, 0.22, -175); stageGroup.add(oas);
@@ -938,11 +999,11 @@ function buildOpenWorld() {
   [[-310, -325], [-245, -395], [-385, -465]].forEach(([hx, hz], i) => addVillageHouse(hx, hz, 0xc98a5b, 0x7f4f24, i * 0.4));
   [[-215, -245, 7.0], [-335, -355, 8.5], [-445, -385, 7.5]].forEach(([rx, rz, r]) => addMossyBoulder(rx, rz, r));
 
-  // 応援ウーパールーパー（中央山頂テラス）
+  // 応援ウーパールーパー（安全な専用観客席テラス 62, -62 に設置：トロッコは絶対突っ込まない！）
   for (let i = 0; i < 5; i++) {
     const sp = createAxolotlMesh(AXOLOTL_SKINS[i], true);
-    sp.root.position.set(-8 + i * 4, 7.3, 0); stageGroup.add(sp.root);
-    spectators.push({ mesh: sp.root, baseY: 7.3, phase: i });
+    sp.root.position.set(54 + i * 4, 4.3, -62); stageGroup.add(sp.root);
+    spectators.push({ mesh: sp.root, baseY: 4.3, phase: i });
   }
 
   // 📦 サプライビン（24個：パルデア級10世界全域に配置！）
@@ -986,25 +1047,26 @@ const towerState = {
 };
 
 const WORLD_SCALE = 1.65; // 720 -> 1200 パルデア級スケール！
+// 山や観客席に絶対突っ込まず、中央は4大トンネルを綺麗に通過する18路線！
 const BASE_RAILWAYS = [
-  { name: "1号線（紅葉・西縦断）", color: 0xe63946, hexStr: "#e63946", pts: [[-110, -325], [-55, -245], [-20, -145], [-18, -35], [-15, 65], [15, 165], [55, 255], [90, 325]] },
-  { name: "2号線（紅葉・鳥居エクスプレス）", color: 0xf77f00, hexStr: "#f77f00", pts: [[-155, -305], [-75, -265], [5, -230], [75, -210], [145, -155], [215, -95], [305, -55]] },
-  { name: "3号線（ジャングル・巨木横断）", color: 0x2ec46b, hexStr: "#2ec46b", pts: [[155, -325], [185, -225], [295, -135], [305, 5], [265, 135], [155, 225], [5, 265], [-145, 315]] },
-  { name: "4号線（ジャングル遺跡→雪）", color: 0x52b788, hexStr: "#52b788", pts: [[95, -325], [135, -220], [110, -110], [55, -20], [15, 85], [-45, 185], [-115, 285]] },
-  { name: "5号線（プール北・屋台通り）", color: 0x3ad6ff, hexStr: "#3ad6ff", pts: [[-315, -120], [-200, -115], [-95, -105], [35, -100], [155, -88], [265, -82], [328, -70]] },
-  { name: "6号線（プール外周グランド）", color: 0x00b4d8, hexStr: "#00b4d8", pts: [[245, -275], [295, -175], [318, -55], [322, 45], [285, 155], [215, 245], [135, 310]] },
-  { name: "7号線（南国ビーチ→砂漠）", color: 0xff8fab, hexStr: "#ff8fab", pts: [[-325, -95], [-235, -35], [-185, 65], [-115, 145], [-20, 140], [115, 130], [235, 115], [325, 85]] },
-  { name: "8号線（南国コテージ→紅葉）", color: 0xffb703, hexStr: "#ffb703", pts: [[295, 215], [225, 195], [145, 110], [95, 10], [85, -105], [55, -215], [15, -320]] },
-  { name: "9号線（都市メインストリート）", color: 0x8ecae6, hexStr: "#8ecae6", pts: [[-195, 285], [-95, 235], [-5, 215], [85, 225], [175, 245], [255, 255]] },
-  { name: "10号線（都市ビル街→北山脈）", color: 0xc79bff, hexStr: "#c79bff", pts: [[135, 325], [85, 225], [40, 125], [25, 20], [15, -85], [-25, -195], [-65, -315]] },
-  { name: "11号線（雪山ゲレンデ横断）", color: 0xa8e0ff, hexStr: "#a8e0ff", pts: [[-265, 245], [-175, 215], [-95, 195], [-5, 170], [95, 165], [195, 185], [285, 165]] },
-  { name: "12号線（雪だるま→ジャングル）", color: 0x72efdd, hexStr: "#72efdd", pts: [[-185, 315], [-135, 215], [-85, 115], [-45, 15], [35, -75], [125, -165], [215, -265]] },
-  { name: "13号線（満開桜並木ライン）", color: 0xff9ec4, hexStr: "#ff9ec4", pts: [[-325, 115], [-235, 95], [-145, 75], [-55, 75], [45, 80], [155, 75], [295, 65]] },
-  { name: "14号線（桜あずまや→東リゾート）", color: 0xff6b9d, hexStr: "#ff6b9d", pts: [[-315, 175], [-215, 125], [-125, 55], [-65, -25], [25, -65], [135, -65], [295, -45]] },
-  { name: "15号線（黄金ピラミッド横断）", color: 0xffe866, hexStr: "#ffe866", pts: [[-325, -35], [-235, -20], [-145, -10], [-65, 10], [45, 15], [150, 25], [315, 25]] },
-  { name: "16号線（オアシス→南都市）", color: 0xf4a261, hexStr: "#f4a261", pts: [[-315, -165], [-225, -95], [-155, 5], [-95, 105], [-35, 205], [25, 315]] },
-  { name: "17号線（荒野・赤岩メサ横断）", color: 0xd96b38, hexStr: "#d96b38", pts: [[-295, -225], [-210, -275], [-65, -295], [75, -285], [175, -150], [115, -45], [55, 60], [-145, 175], [-275, 235]] },
-  { name: "18号線（中央大山脈エクスプレス）", color: 0x4ff27c, hexStr: "#4ff27c", pts: [[-295, -285], [-185, -175], [-85, -85], [0, 0], [85, 85], [185, 175], [285, 285]] },
+  { name: "1号線（紅葉→南北トンネル→都市）", color: 0xe63946, hexStr: "#e63946", pts: [[-45, -330], [-15, -230], [0, -120], [0, 0], [0, 120], [20, 230], [55, 330]] },
+  { name: "2号線（紅葉・鳥居→東リゾート）", color: 0xf77f00, hexStr: "#f77f00", pts: [[-155, -310], [-75, -270], [15, -245], [115, -225], [205, -175], [265, -110], [325, -60]] },
+  { name: "3号線（ジャングル→プール外周→雪）", color: 0x2ec46b, hexStr: "#2ec46b", pts: [[165, -325], [215, -235], [305, -145], [325, 5], [285, 145], [185, 245], [25, 285], [-145, 320]] },
+  { name: "4号線（ジャングル→北東トンネル→雪）", color: 0x52b788, hexStr: "#52b788", pts: [[195, -315], [145, -185], [85, -85], [0, 0], [-85, 85], [-145, 185], [-195, 315]] },
+  { name: "5号線（砂漠→東西トンネル→プール）", color: 0x3ad6ff, hexStr: "#3ad6ff", pts: [[-330, -35], [-210, -10], [-115, 0], [0, 0], [115, 0], [215, -55], [328, -75]] },
+  { name: "6号線（プール外周グランド）", color: 0x00b4d8, hexStr: "#00b4d8", pts: [[245, -275], [295, -175], [328, -55], [332, 45], [295, 155], [215, 245], [135, 315]] },
+  { name: "7号線（桜→南外周→南国ビーチ）", color: 0xff8fab, hexStr: "#ff8fab", pts: [[-325, 95], [-245, 145], [-145, 195], [-20, 215], [115, 195], [235, 145], [325, 95]] },
+  { name: "8号線（南国→東外周→紅葉）", color: 0xffb703, hexStr: "#ffb703", pts: [[295, 215], [235, 165], [185, 85], [175, -15], [185, -125], [135, -235], [25, -325]] },
+  { name: "9号線（都市メインストリート）", color: 0x8ecae6, hexStr: "#8ecae6", pts: [[-195, 295], [-95, 255], [-5, 240], [85, 245], [175, 265], [255, 275]] },
+  { name: "10号線（都市→南北トンネル→紅葉）", color: 0xc79bff, hexStr: "#c79bff", pts: [[115, 325], [45, 235], [0, 125], [0, 0], [0, -125], [-45, -235], [-115, -325]] },
+  { name: "11号線（雪山ゲレンデ横断）", color: 0xa8e0ff, hexStr: "#a8e0ff", pts: [[-265, 255], [-175, 235], [-95, 215], [-5, 205], [95, 205], [195, 215], [285, 195]] },
+  { name: "12号線（雪→南西トンネル→ジャングル）", color: 0x72efdd, hexStr: "#72efdd", pts: [[-215, 305], [-145, 165], [-85, 85], [0, 0], [85, -85], [165, -165], [245, -275]] },
+  { name: "13号線（満開桜並木→南国）", color: 0xff9ec4, hexStr: "#ff9ec4", pts: [[-325, 115], [-235, 125], [-145, 155], [-45, 175], [65, 175], [175, 145], [295, 115]] },
+  { name: "14号線（桜→西外周→紅葉）", color: 0xff6b9d, hexStr: "#ff6b9d", pts: [[-315, 175], [-245, 115], [-195, 25], [-195, -85], [-165, -195], [-95, -285], [15, -315]] },
+  { name: "15号線（砂漠→東西トンネル→南国）", color: 0xffe866, hexStr: "#ffe866", pts: [[-325, -25], [-215, -5], [-115, 0], [0, 0], [115, 0], [215, 45], [315, 65]] },
+  { name: "16号線（オアシス→西外周→南都市）", color: 0xf4a261, hexStr: "#f4a261", pts: [[-315, -165], [-245, -95], [-215, 15], [-185, 135], [-115, 235], [25, 315]] },
+  { name: "17号線（荒野・赤岩メサ外周グランド）", color: 0xd96b38, hexStr: "#d96b38", pts: [[-295, -225], [-210, -285], [-65, -305], [85, -295], [215, -225], [285, -115], [295, 55], [215, 215]] },
+  { name: "18号線（荒野→北西トンネル→南国）", color: 0x4ff27c, hexStr: "#4ff27c", pts: [[-295, -285], [-175, -175], [-85, -85], [0, 0], [85, 85], [175, 175], [285, 285]] },
 ];
 const RAILWAY_DEFS = BASE_RAILWAYS.map((d) => ({ ...d, pts: d.pts.map(([x, z]) => [x * WORLD_SCALE, z * WORLD_SCALE]) }));
 const GATE_PROGS = [-0.72, -0.44, -0.16, 0.16, 0.44, 0.72]; // 各路線に6つの破壊可能バリケード関門！
@@ -1617,14 +1679,14 @@ class Fighter {
 
   launchSushi(aimDir) {
     if (this.sushiCooldown > 0) return;
-    this.sushiCooldown = 0.7;
+    this.sushiCooldown = 1.25; // 弱体化：連射間隔を延長
     const origin = this.pos.clone().add(new THREE.Vector3(0, 0.3, 0)).addScaledVector(aimDir, 2.5);
     const dir = new THREE.Vector3(aimDir.x, 0, aimDir.z).normalize();
     const mesh = createGiantSushiMesh();
     mesh.position.copy(origin);
     mesh.rotation.y = Math.atan2(dir.x, dir.z);
     scene.add(mesh);
-    sushis3D.push({ owner: this, team: this.team, pos: origin, dir, speed: 26, life: 3.2, mesh });
+    sushis3D.push({ owner: this, team: this.team, pos: origin, dir, speed: 18, life: 2.3, hitIds: new Set(), mesh });
     window.soundFX?.specialBazooka();
   }
 
@@ -1897,6 +1959,19 @@ class Fighter {
           const b = sb.box;
           if (this.pos.x > b.min.x - 0.8 && this.pos.x < b.max.x + 0.8 && this.pos.z > b.min.z - 0.8 && this.pos.z < b.max.z + 0.8) {
             this.pos.x = prevX; this.pos.z = prevZ;
+          }
+        }
+      }
+      // 🏔️ 山＆ピラミッドのしっかりした当たり判定（トンネル内なら安全に通り抜け可能！）
+      if (!isInsideTunnel(this.pos.x, this.pos.z, this.pos.y)) {
+        for (const m of mountainObstacles) {
+          if (this.pos.y >= m.height * 0.88) continue;
+          const dx = this.pos.x - m.x, dz = this.pos.z - m.z;
+          const dist = Math.hypot(dx, dz);
+          const rAtY = m.radius * Math.max(0.18, 1 - this.pos.y / m.height) + 0.9;
+          if (dist < rAtY && dist > 0.001) {
+            this.pos.x = m.x + (dx / dist) * rAtY;
+            this.pos.z = m.z + (dz / dist) * rAtY;
           }
         }
       }
@@ -2291,7 +2366,7 @@ function drawMiniMap() {
   }
   miniMapCtx.globalAlpha = 0.8;
   miniMapCtx.fillStyle = "#8ba699";
-  miniMapCtx.beginPath(); miniMapCtx.arc(cx, cy, (155 / WORLD_SIZE) * w, 0, Math.PI * 2); miniMapCtx.fill();
+  miniMapCtx.beginPath(); miniMapCtx.arc(cx, cy, (CENTER_RADIUS / WORLD_SIZE) * w, 0, Math.PI * 2); miniMapCtx.fill();
   miniMapCtx.globalAlpha = 1.0;
 
   // 🛤️ 最大18路線の超ロング線路＆トロッコ現在地をミニマップに表示！
@@ -2818,8 +2893,20 @@ function animate(now) {
     }
     for (let i = sushis3D.length - 1; i >= 0; i--) {
       const su = sushis3D[i]; su.life -= dt; su.pos.addScaledVector(su.dir, su.speed * dt); su.mesh.position.copy(su.pos);
-      for (const f of fighters) if (f.alive && f.team !== su.team && Math.hypot(f.pos.x - su.pos.x, f.pos.z - su.pos.z) < 2.8) { f.takeDamage(75, su.owner, true); f.pos.addScaledVector(su.dir, 3.5); }
-      if (su.life <= 0 || Math.abs(su.pos.x) > HALF_WORLD || Math.abs(su.pos.z) > HALF_WORLD) { scene.remove(su.mesh); sushis3D.splice(i, 1); }
+      let hitMountain = false;
+      if (!isInsideTunnel(su.pos.x, su.pos.z, su.pos.y)) {
+        for (const m of mountainObstacles) {
+          if (Math.hypot(su.pos.x - m.x, su.pos.z - m.z) < m.radius) { hitMountain = true; break; }
+        }
+      }
+      for (const f of fighters) {
+        if (f.alive && f.team !== su.team && !su.hitIds.has(f.id) && Math.hypot(f.pos.x - su.pos.x, f.pos.z - su.pos.z) < 2.1) {
+          su.hitIds.add(f.id); // 弱体化：1個のお寿司につき1回のみ28ダメージ！
+          f.takeDamage(28, su.owner, false);
+          f.pos.addScaledVector(su.dir, 1.8);
+        }
+      }
+      if (hitMountain || su.life <= 0 || Math.abs(su.pos.x) > HALF_WORLD || Math.abs(su.pos.z) > HALF_WORLD) { scene.remove(su.mesh); sushis3D.splice(i, 1); }
     }
 
     for (let i = beams3D.length - 1; i >= 0; i--) {
