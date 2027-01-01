@@ -7,7 +7,7 @@ const HALF_WORLD = WORLD_SIZE / 2;
 const TOWER_GOAL_X = 95;
 const AXO_LEN = 2.2;
 const BASE_HP = 100;
-const CURRENT_VERSION = "5.0";
+const CURRENT_VERSION = "5.1";
 
 const MAP_META = {
   resort_pool: {
@@ -1066,26 +1066,44 @@ function setupRing() {
   scene.add(ringState.mesh);
 }
 
-// ===== 🚃 手漕ぎトロッコ（全マップ必ず地面の上を通るうねうね線路！） =====
+// ===== 🚃 手漕ぎトロッコ（全マップの名所をぐるっと巡る超ロング地面コース！） =====
 const towerGroup = new THREE.Group();
 scene.add(towerGroup);
 const towerState = {
-  active: false, progress: 0, x: 0, y: 0, z: 0, yaw: 0,
+  active: false, progress: 0, x: 0, y: 0, z: 0, yaw: 0, curve: null,
   bestTeam0: 0, bestTeam1: 0, riderTeam: -1, idleTimer: 0,
   mover: null, beaconMesh: null, rimMesh: null, leverGroup: null, wheels: [], pumpPhase: 0,
 };
 
-function getTowerCurvePos(prog) {
+function buildTowerRouteCurve() {
+  let pts;
   if (config.stageId === "resort_pool") {
-    // 🌊 リゾートプール：北側の屋台通り＆プール沿いの広い陸地プロムナード（100%地面の上！）
-    return { x: prog * 92, z: -116 + Math.sin(prog * Math.PI * 2.0) * 11 };
+    // 🌊 リゾートプール大周遊コース（西ホテル＆流れるプール沿い → 屋台通り → 東カバナ＆大プール沿い → 深いプール南広場！100%地面の上）
+    pts = [
+      [-172, 48], [-172, -60], [-145, -125], [-72, -122], [0, -118],
+      [75, -122], [166, -98], [176, -15], [168, 72], [108, 118], [58, 178],
+    ];
+  } else if (config.stageId === "amazon_brazil") {
+    // 🌿 アマゾン・ブラジル大周遊コース（北の川岸 → ブラジルの広大な畑＆納屋 → 川沿いのお花畑 → カラフルな村＆広場 → 南の川岸！100%地面の上）
+    pts = [
+      [54, -188], [118, -196], [192, -162], [202, -82], [126, -42],
+      [58, -12], [58, 48], [122, 92], [174, 134], [132, 194], [58, 188],
+    ];
+  } else {
+    // 🌺 南国リゾート島大周遊コース（西ビーチ → 北西パラソル → 北プレート段差 → 東ビーチ → 中央の砂の丘 → お花畑 → 南プレート → 南東ラグーン！100%地面の上）
+    pts = [
+      [-68, 22], [-58, -42], [-10, -68], [42, -52], [66, -6],
+      [14, 6], [-28, 30], [16, 68], [64, 34],
+    ];
   }
-  if (config.stageId === "amazon_brazil") {
-    // 🌿 アマゾン川：東岸の草原トレイル（川のすぐ横・畑と村の間を通る100%地面の上！）
-    return { x: 74 + Math.sin(prog * Math.PI * 2.0) * 11, z: prog * 90 };
-  }
-  // 🌺 南国・太平洋：中央の南国リゾート島の上（海に入らない100%地面の上！）
-  return { x: prog * 64, z: Math.sin(prog * Math.PI * 2.0) * 11 };
+  return new THREE.CatmullRomCurve3(pts.map(([x, z]) => new THREE.Vector3(x, 0, z)));
+}
+
+function getTowerCurvePos(prog) {
+  if (!towerState.curve) towerState.curve = buildTowerRouteCurve();
+  const t = Math.max(0, Math.min(1, (prog + 1) / 2));
+  const p = towerState.curve.getPoint(t);
+  return { x: p.x, z: p.z };
 }
 
 function getTowerSurfaceY(x, z) {
@@ -1102,36 +1120,35 @@ function getTowerSurfaceY(x, z) {
 function setupTowerForMatch() {
   while (towerGroup.children.length > 0) towerGroup.remove(towerGroup.children[0]);
   towerState.active = config.rule === "tower";
+  towerState.curve = buildTowerRouteCurve();
   towerState.progress = 0; towerState.bestTeam0 = 0; towerState.bestTeam1 = 0;
   towerState.riderTeam = -1; towerState.idleTimer = 0; towerState.wheels = []; towerState.pumpPhase = 0;
   if (!towerState.active) return;
 
   scene.updateMatrixWorld(true);
 
-  // 🛤️ 2本の鉄レール＋木の枕木を地面の上に敷設！
+  // 🛤️ 2本の鉄レール＋木の枕木を大周遊コース全体にわたって地面の上に敷設！
   const leftRailPts = [], rightRailPts = [];
   const sleeperMat = new THREE.MeshStandardMaterial({ color: 0x8b5a2b, roughness: 0.85 });
-  const steps = 54;
+  const steps = 150;
   for (let i = 0; i <= steps; i++) {
     const p = -1 + (i / steps) * 2;
     const pt = getTowerCurvePos(p);
-    const ptNext = getTowerCurvePos(Math.min(1, p + 0.02));
+    const ptNext = getTowerCurvePos(Math.min(1, p + 0.008));
     const sy = getTowerSurfaceY(pt.x, pt.z);
     const dx = ptNext.x - pt.x, dz = ptNext.z - pt.z;
     const len = Math.max(0.001, Math.hypot(dx, dz));
     const nx = -dz / len, nz = dx / len;
     leftRailPts.push(new THREE.Vector3(pt.x + nx * 1.15, sy + 0.2, pt.z + nz * 1.15));
     rightRailPts.push(new THREE.Vector3(pt.x - nx * 1.15, sy + 0.2, pt.z - nz * 1.15));
-    if (i % 1 === 0) {
-      const sl = new THREE.Mesh(new THREE.BoxGeometry(3.1, 0.14, 0.55), sleeperMat);
-      sl.position.set(pt.x, sy + 0.08, pt.z);
-      sl.rotation.y = Math.atan2(dx, dz);
-      towerGroup.add(sl);
-    }
+    const sl = new THREE.Mesh(new THREE.BoxGeometry(3.1, 0.14, 0.55), sleeperMat);
+    sl.position.set(pt.x, sy + 0.08, pt.z);
+    sl.rotation.y = Math.atan2(dx, dz);
+    towerGroup.add(sl);
   }
   const railMat = new THREE.MeshStandardMaterial({ color: 0xdbe4ee, metalness: 0.65, roughness: 0.3 });
-  towerGroup.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(leftRailPts), 64, 0.13, 6, false), railMat));
-  towerGroup.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rightRailPts), 64, 0.13, 6, false), railMat));
+  towerGroup.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(leftRailPts), 180, 0.13, 6, false), railMat));
+  towerGroup.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rightRailPts), 180, 0.13, 6, false), railMat));
 
   // 🚃 手漕ぎトロッコ本体！
   const mover = new THREE.Group();
@@ -1199,14 +1216,14 @@ function updateTower(dt) {
       if (f.team === 0) c0++; else c1++;
     }
   }
-  // 手漕ぎトロッコはゆっくり着実に進む！
+  // 手漕ぎトロッコは長い大周遊コースをゆっくり着実に進む！
   let dp = 0;
   if (c0 > 0 && c1 > 0) { towerState.riderTeam = 2; towerState.idleTimer = 0; }
-  else if (c0 > 0) { towerState.riderTeam = 0; towerState.idleTimer = 0; dp = 0.048 * dt; }
-  else if (c1 > 0) { towerState.riderTeam = 1; towerState.idleTimer = 0; dp = -0.048 * dt; }
+  else if (c0 > 0) { towerState.riderTeam = 0; towerState.idleTimer = 0; dp = 0.032 * dt; }
+  else if (c1 > 0) { towerState.riderTeam = 1; towerState.idleTimer = 0; dp = -0.032 * dt; }
   else {
     towerState.riderTeam = -1; towerState.idleTimer += dt;
-    if (towerState.idleTimer > 3.0 && Math.abs(towerState.progress) > 0.005) dp = -Math.sign(towerState.progress) * 0.022 * dt;
+    if (towerState.idleTimer > 3.5 && Math.abs(towerState.progress) > 0.005) dp = -Math.sign(towerState.progress) * 0.015 * dt;
   }
 
   // 乗車チームの色でトロッコを光らせる
@@ -2076,13 +2093,13 @@ function startMatch() {
   const s1 = AXOLOTL_SKINS[config.p1Skin];
   const s2 = AXOLOTL_SKINS[config.p2Skin];
   const ruleLabel = config.rule === "br" ? "👑 バトロワ" : config.rule === "tower" ? "🚃 手漕ぎトロッコ" : "⚔️ チーム戦";
-  matchTimer = config.rule === "br" ? 150 : 120;
+  matchTimer = config.rule === "tower" ? 180 : config.rule === "br" ? 150 : 120;
   hudModeTag.textContent = ruleLabel;
 
   let sp1, sp2;
   if (config.rule === "tower") {
-    const tEnd0 = getTowerCurvePos(-0.78);
-    const tEnd1 = getTowerCurvePos(0.78);
+    const tEnd0 = getTowerCurvePos(-0.28);
+    const tEnd1 = getTowerCurvePos(0.28);
     sp1 = new THREE.Vector3(tEnd0.x, getTowerSurfaceY(tEnd0.x, tEnd0.z) + 1.5, tEnd0.z);
     sp2 = new THREE.Vector3(tEnd1.x, getTowerSurfaceY(tEnd1.x, tEnd1.z) + 1.5, tEnd1.z);
   } else {
@@ -2217,6 +2234,23 @@ function drawMiniMap() {
     miniMapCtx.beginPath(); miniMapCtx.arc(toM(volcanoPos.x), toM(volcanoPos.z), (24 / WORLD_SIZE) * w, 0, Math.PI * 2); miniMapCtx.fill();
     miniMapCtx.fillStyle = "rgba(4, 22, 43, 0.85)";
     miniMapCtx.fillRect(toM(45), toM(50), (120 / WORLD_SIZE) * w, (140 / WORLD_SIZE) * h);
+  }
+
+  // 🛤️ 手漕ぎトロッコの大周遊コース＆現在地をミニマップに表示！
+  if (towerState.active && towerState.curve) {
+    miniMapCtx.strokeStyle = "#ffe866";
+    miniMapCtx.lineWidth = 2.2;
+    miniMapCtx.beginPath();
+    for (let i = 0; i <= 40; i++) {
+      const p = towerState.curve.getPoint(i / 40);
+      if (i === 0) miniMapCtx.moveTo(toM(p.x), toM(p.z));
+      else miniMapCtx.lineTo(toM(p.x), toM(p.z));
+    }
+    miniMapCtx.stroke();
+    miniMapCtx.fillStyle = "#ffffff";
+    miniMapCtx.beginPath();
+    miniMapCtx.arc(toM(towerState.x), toM(towerState.z), 4.6, 0, Math.PI * 2);
+    miniMapCtx.fill();
   }
 
   // 🔴 セーフゾーンリング
