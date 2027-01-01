@@ -7,7 +7,7 @@ const HALF_WORLD = WORLD_SIZE / 2;
 const TOWER_GOAL_X = 95;
 const AXO_LEN = 2.2;
 const BASE_HP = 100;
-const CURRENT_VERSION = "7.3";
+const CURRENT_VERSION = "7.4";
 const CENTER_RADIUS = 214; // 中央山脈と外周9世界の面積が10等分（各10%）で完全均等になる半径！
 const TEAM_COUNT = 5;
 const PER_TEAM = 20; // 全5種類 × 各20人 = 合計100人！
@@ -197,7 +197,68 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x74cbff);
 scene.fog = new THREE.Fog(0x74cbff, 180, 540);
 
-const camera = new THREE.PerspectiveCamera(64, window.innerWidth / window.innerHeight, 0.2, 1750);
+const camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.15, 1750);
+camera.rotation.order = "YXZ";
+scene.add(camera);
+
+// ===== 一人称（FPS）手元武器＆もちもちお手手ビューモデル =====
+const fpsRig = new THREE.Group();
+camera.add(fpsRig);
+const fpsWeaponModels = {};
+let fpsRecoil = 0;
+
+function buildFpsViewmodel(skin) {
+  while (fpsRig.children.length > 0) fpsRig.remove(fpsRig.children[0]);
+  const handMat = new THREE.MeshStandardMaterial({ color: skin.body, roughness: 0.3, emissive: skin.body, emissiveIntensity: 0.1 });
+  const accMat = new THREE.MeshStandardMaterial({ color: skin.accentHex, roughness: 0.3 });
+  const darkMat = new THREE.MeshStandardMaterial({ color: 0x261f30, roughness: 0.3 });
+
+  // 1. 銃 (AR)
+  const ar = new THREE.Group();
+  const arBody = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.16, 0.65), darkMat);
+  arBody.position.set(0.32, -0.26, -0.58); ar.add(arBody);
+  const arTop = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.06, 0.32), accMat);
+  arTop.position.set(0.32, -0.17, -0.52); ar.add(arTop);
+  const arH1 = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 8), handMat);
+  arH1.position.set(0.24, -0.34, -0.45); ar.add(arH1);
+  const arH2 = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 8), handMat);
+  arH2.position.set(0.34, -0.33, -0.68); ar.add(arH2);
+  fpsRig.add(ar); fpsWeaponModels.ar = ar;
+
+  // 2. 散乱銃 (Shotgun)
+  const sg = new THREE.Group();
+  const sgBar = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.07, 0.68, 10), accMat);
+  sgBar.rotation.x = Math.PI / 2; sgBar.position.set(0.32, -0.26, -0.62); sg.add(sgBar);
+  const sgH1 = new THREE.Mesh(new THREE.SphereGeometry(0.095, 10, 8), handMat);
+  sgH1.position.set(0.24, -0.34, -0.46); sg.add(sgH1);
+  const sgH2 = new THREE.Mesh(new THREE.SphereGeometry(0.095, 10, 8), handMat);
+  sgH2.position.set(0.32, -0.34, -0.68); sg.add(sgH2);
+  fpsRig.add(sg); fpsWeaponModels.shotgun = sg;
+
+  // 3. ライフル (Sniper)
+  const sn = new THREE.Group();
+  const snBar = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.12, 0.95), darkMat);
+  snBar.position.set(0.28, -0.24, -0.72); sn.add(snBar);
+  const snSc = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.34, 8), accMat);
+  snSc.rotation.x = Math.PI / 2; snSc.position.set(0.28, -0.14, -0.58); sn.add(snSc);
+  const snH = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 8), handMat);
+  snH.position.set(0.24, -0.33, -0.52); sn.add(snH);
+  fpsRig.add(sn); fpsWeaponModels.sniper = sn;
+
+  // 4. 二丁拳銃 (Dual SMG：左右両手！)
+  const smg = new THREE.Group();
+  [-0.36, 0.36].forEach((gx) => {
+    const g = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.14, 0.44), accMat);
+    g.position.set(gx, -0.28, -0.54); smg.add(g);
+    const h = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 8), handMat);
+    h.position.set(gx, -0.36, -0.44); smg.add(h);
+  });
+  fpsRig.add(smg); fpsWeaponModels.smg = smg;
+}
+
+function updateFpsWeaponVisibility(weaponId) {
+  for (const [wid, m] of Object.entries(fpsWeaponModels)) m.visible = wid === weaponId;
+}
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -1676,7 +1737,10 @@ class Fighter {
       scene.add(traceMesh);
       beams3D.push({ mesh: traceMesh, life: 0.14, maxLife: 0.14 });
     }
-    if (this.isPlayer) window.soundFX?.shoot(w.id);
+    if (this.isPlayer) {
+      fpsRecoil = Math.min(0.16, fpsRecoil + (w.id === "sniper" ? 0.14 : w.id === "shotgun" ? 0.1 : 0.04));
+      window.soundFX?.shoot(w.id);
+    }
     if (this.ammo <= 0) this.startReload();
   }
 
@@ -1820,8 +1884,8 @@ class Fighter {
       if (keys.has("KeyA")) { moveX -= right.x; moveZ -= right.z; }
       if (keys.has("ArrowLeft")) this.yaw += 2.2 * dt;
       if (keys.has("ArrowRight")) this.yaw -= 2.2 * dt;
-      if (keys.has("ArrowUp")) this.pitch = Math.min(0.45, this.pitch + 1.5 * dt);
-      if (keys.has("ArrowDown")) this.pitch = Math.max(-0.55, this.pitch - 1.5 * dt);
+      if (keys.has("ArrowUp")) this.pitch = Math.min(1.15, this.pitch + 1.6 * dt);
+      if (keys.has("ArrowDown")) this.pitch = Math.max(-1.15, this.pitch - 1.6 * dt);
 
       wantJump = keys.has("Space");
       wantSlide = keys.has("ShiftLeft") || keys.has("ShiftRight") || keys.has("KeyC");
@@ -2267,6 +2331,11 @@ function startMatch() {
     fighters[0].syncMesh();
   }
 
+  buildFpsViewmodel(s1);
+  updateFpsWeaponVisibility(config.p1Weapon);
+  fpsRig.visible = true;
+  fighters[0].meshObj.root.visible = false; // 一人称なので自分の体は非表示！
+
   turfP1Bar.style.background = s1.accent;
   turfP2Bar.style.background = "#ff597b";
   urgentTriggered = false;
@@ -2295,6 +2364,7 @@ function refreshWeaponBarUI() {
   const p1 = fighters[0];
   if (!p1) return;
   document.querySelectorAll("#weaponBar .wslot").forEach((el) => el.classList.toggle("active", el.dataset.w === p1.weapon.id));
+  updateFpsWeaponVisibility(p1.weapon.id);
 }
 
 function showResult() {
@@ -2486,32 +2556,55 @@ function updateHud() {
   drawMiniMap();
 }
 
-// ===== TPSカメラ＆倒せる位置アイコン変化 =====
+// ===== 一人称（FPS）カメラ＆手元武器アニメ＆倒せる位置アイコン変化 =====
 function updateCamera() {
   if (state === "title") {
+    fpsRig.visible = false;
     const a = elapsed * 0.14;
-    camera.position.set(Math.cos(a) * 185, 78, Math.sin(a) * 185);
-    camera.lookAt(0, 4, 0);
+    camera.position.set(Math.cos(a) * 280, 115, Math.sin(a) * 280);
+    camera.lookAt(0, 12, 0);
     return;
   }
   const p1 = fighters[0];
   if (!p1) return;
 
-  const camDist = p1.isCharging ? 5.0 : 7.2;
-  const camHeight = p1.slideTimer > 0 ? 2.5 : (p1.isCharging ? 3.1 : 3.9);
-  const offset = new THREE.Vector3(Math.sin(p1.yaw) * camDist, camHeight - Math.sin(p1.pitch) * 4.0, Math.cos(p1.yaw) * camDist);
-  const desired = p1.pos.clone().add(offset);
-  desired.y = Math.max(1.4, desired.y);
-  camera.position.lerp(desired, 0.28);
+  p1.meshObj.root.visible = false;
+  fpsRig.visible = p1.alive && p1.pumpingCartIdx < 0;
 
-  camera.lookAt(p1.pos.clone().add(new THREE.Vector3(-Math.sin(p1.yaw) * 18, 1.9 + Math.sin(p1.pitch) * 12, -Math.cos(p1.yaw) * 18)));
+  const spd = Math.hypot(p1.vel.x, p1.vel.z);
+  const walkBob = p1.onGround && spd > 0.6 && p1.slideTimer <= 0 ? Math.sin(elapsed * 12) * 0.08 : 0;
+  const pumpBob = p1.pumpingCartIdx >= 0 && towerState.carts[p1.pumpingCartIdx]
+    ? Math.sin(towerState.carts[p1.pumpingCartIdx].pumpPhase) * 0.16 : 0;
+  const eyeH = (p1.slideTimer > 0 ? 1.15 : 1.98) + walkBob + pumpBob;
+
+  camera.position.set(p1.pos.x, p1.pos.y + eyeH, p1.pos.z);
+  camera.rotation.y = p1.yaw;
+  camera.rotation.x = p1.pitch;
+  camera.rotation.z = 0;
+
+  // ADSズーム（ライフル・散乱銃チャージ時にスコープズーム！）
+  const targetFov = p1.isCharging ? (p1.weapon.id === "sniper" ? 38 : 54) : 68;
+  if (Math.abs(camera.fov - targetFov) > 0.1) {
+    camera.fov += (targetFov - camera.fov) * 0.22;
+    camera.updateProjectionMatrix();
+  }
+
+  // 手元武器の揺れ＆反動アニメ
+  fpsRecoil *= 0.8;
+  fpsRig.position.set(
+    Math.cos(elapsed * 6) * (spd > 0.6 ? 0.015 : 0.003),
+    Math.abs(Math.sin(elapsed * 6)) * (spd > 0.6 ? 0.018 : 0.003),
+    fpsRecoil
+  );
+  fpsRig.rotation.x = fpsRecoil * 1.1;
+
   crosshair.classList.toggle("ads", p1.isCharging);
 
   let inRange = false, canKill = false;
   if (state === "playing" && p1.alive) {
     const aimDir = new THREE.Vector3();
     camera.getWorldDirection(aimDir); aimDir.normalize();
-    const origin = p1.pos.clone().add(new THREE.Vector3(0, 1.35, 0));
+    const origin = camera.position.clone();
     const pScale = p1.weapon.chargeable ? (0.45 + 0.55 * (p1.isCharging ? p1.chargeRatio : 1.0)) : 1.0;
     const maxR = p1.weapon.maxDist * pScale;
     const estDmg = p1.weapon.damage * pScale * (p1.weapon.id === "shotgun" ? p1.weapon.count * 0.65 : 1) * p1.buffs.atk;
@@ -2593,7 +2686,7 @@ window.addEventListener("mousemove", (e) => {
   if (state !== "playing" || !fighters[0]) return;
   if (document.pointerLockElement === renderer.domElement || rightMouseDown || mouseDown) {
     fighters[0].yaw -= e.movementX * 0.0026;
-    fighters[0].pitch = Math.max(-0.55, Math.min(0.45, fighters[0].pitch - e.movementY * 0.0022));
+    fighters[0].pitch = Math.max(-1.15, Math.min(1.15, fighters[0].pitch - e.movementY * 0.0022));
   }
 });
 
