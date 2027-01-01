@@ -7,7 +7,7 @@ const HALF_WORLD = WORLD_SIZE / 2;
 const TOWER_GOAL_X = 95;
 const AXO_LEN = 2.2;
 const BASE_HP = 100;
-const CURRENT_VERSION = "7.7";
+const CURRENT_VERSION = "7.8";
 const CENTER_RADIUS = 214; // 中央山脈と外周9世界の面積が10等分（各10%）で完全均等になる半径！
 const TEAM_COUNT = 5;
 const PER_TEAM = 20; // 全5種類 × 各20人 = 合計100人！
@@ -2870,6 +2870,49 @@ function setupUI() {
 
   document.querySelectorAll("#titleOverlay button").forEach((btn) => btn.addEventListener("click", () => window.soundFX?.uiClick()));
 
+  // 🔊 最初のクリック／キー入力で自動サウンド解禁＆タイトルBGM・バトロワ効果音スタート！
+  let audioUnlocked = false;
+  const btnTitleSound = document.getElementById("btnTitleSound");
+  const syncSoundBtns = () => {
+    const muted = Boolean(window.soundFX?.muted);
+    if (btnTitleSound) btnTitleSound.textContent = muted ? "🔇 サウンド OFF" : "🔊 サウンド ON";
+    document.getElementById("btnMute").textContent = muted ? "🔇" : "🔊";
+  };
+  const unlockAudioOnce = () => {
+    if (audioUnlocked) return;
+    audioUnlocked = true;
+    window.soundFX?.ensureContext();
+    if (!window.soundFX?.muted) window.soundFX?.startBgm();
+    syncSoundBtns();
+  };
+  window.addEventListener("pointerdown", unlockAudioOnce, { once: true });
+  window.addEventListener("keydown", unlockAudioOnce, { once: true });
+
+  btnTitleSound?.addEventListener("click", () => {
+    window.soundFX?.ensureContext();
+    if (!audioUnlocked) {
+      audioUnlocked = true;
+      if (window.soundFX?.muted) window.soundFX.toggleMute();
+      window.soundFX?.startBgm();
+    } else {
+      const muted = window.soundFX?.toggleMute();
+      if (!muted) window.soundFX?.startBgm();
+    }
+    syncSoundBtns();
+  });
+
+  // 👁️ 背景のバトロワを全画面でじっくり観戦できる切替ボタン！
+  const btnToggleBgView = document.getElementById("btnToggleBgView");
+  const btnRestoreMenu = document.getElementById("btnRestoreMenu");
+  btnToggleBgView?.addEventListener("click", () => {
+    titleOverlay.classList.add("bg-preview");
+    btnRestoreMenu?.classList.remove("hidden");
+  });
+  btnRestoreMenu?.addEventListener("click", () => {
+    titleOverlay.classList.remove("bg-preview");
+    btnRestoreMenu?.classList.add("hidden");
+  });
+
   let latestVer = null;
   async function checkUpdate() {
     try {
@@ -2891,7 +2934,7 @@ function togglePause() {
 // ===== 🎬 タイトル背景：ライブ・バトロワ観戦デモ（5陣営25体＋収縮リング＋銃撃戦！） =====
 const titleDemoGroup = new THREE.Group();
 scene.add(titleDemoGroup);
-let demoFighters = [], demoBullets = [], demoBeams = [], demoRingMesh = null, demoRingRadius = 64;
+let demoFighters = [], demoBullets = [], demoBeams = [], demoRingMesh = null, demoRingRadius = 64, demoSfxCd = 0;
 
 function clearTitleDemo() {
   while (titleDemoGroup.children.length > 0) titleDemoGroup.remove(titleDemoGroup.children[0]);
@@ -2930,6 +2973,7 @@ function setupTitleDemo() {
 
 function updateTitleDemo(dt) {
   if (!demoRingMesh) return;
+  demoSfxCd = Math.max(0, demoSfxCd - dt);
   demoRingRadius -= 2.2 * dt;
   if (demoRingRadius < 24) demoRingRadius = 64;
   demoRingMesh.scale.set(demoRingRadius, 1, demoRingRadius);
@@ -2971,6 +3015,10 @@ function updateTitleDemo(dt) {
     df.fireCd -= dt;
     if (target && df.fireCd <= 0 && bestD < 58 && demoBullets.length < 70) {
       df.fireCd = df.wId === "sniper" ? 1.5 : df.wId === "shotgun" ? 0.95 : 0.35 + Math.random() * 0.25;
+      if (demoSfxCd <= 0 && window.soundFX && !window.soundFX.muted && window.soundFX.ctx?.state === "running") {
+        window.soundFX.shoot(df.wId);
+        demoSfxCd = 0.28 + Math.random() * 0.35;
+      }
       const origin = df.pos.clone().add(new THREE.Vector3(0, 1.3, 0));
       const dir = target.pos.clone().add(new THREE.Vector3(0, 1.2, 0)).sub(origin).normalize();
       if (df.wId === "sniper") {

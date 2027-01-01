@@ -526,17 +526,46 @@ html, body {
   padding: 16px;
 }
 
+#titleOverlay {
+  background: rgba(10, 16, 28, 0.08);
+  backdrop-filter: none;
+}
+
 .title-card {
-  width: 960px;
-  max-width: 98%;
-  max-height: 95vh;
+  width: 900px;
+  max-width: 96%;
+  max-height: 92vh;
   overflow-y: auto;
-  background: linear-gradient(155deg, rgba(28, 35, 54, 0.96), rgba(18, 22, 34, 0.98));
-  border: 3px solid #445175;
+  background: linear-gradient(155deg, rgba(20, 26, 44, 0.58), rgba(14, 18, 30, 0.62));
+  backdrop-filter: blur(3px);
+  border: 2.5px solid rgba(255, 255, 255, 0.32);
   border-radius: 24px;
-  padding: 20px 28px;
+  padding: 18px 24px;
   text-align: center;
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.42);
+  transition: opacity 0.2s, transform 0.2s;
+}
+
+#titleOverlay.bg-preview .title-card {
+  opacity: 0;
+  pointer-events: none;
+  transform: scale(0.96);
+}
+
+.bg-restore-btn {
+  position: fixed;
+  bottom: 20px;
+  right: 20px;
+  z-index: 40;
+  padding: 10px 18px;
+  border-radius: 999px;
+  border: 2px solid #ffe866;
+  background: rgba(16, 22, 38, 0.85);
+  color: #fff;
+  font-weight: 900;
+  font-size: 13px;
+  cursor: pointer;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
 }
 
 .title-badge {

@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>AXOLOTL LEGENDS 3D — オープンワールド・ウーパールーパー銃撃戦</title>
-  <link rel="stylesheet" href="style.css?v=7.7" />
+  <link rel="stylesheet" href="style.css?v=7.8" />
   <script type="importmap">
     {
       "imports": {
@@ -215,11 +215,14 @@
         <div class="title-actions">
           <button id="btnStart" class="primary-btn">DROP IN!! (出撃)</button>
           <button id="btnOpenShop" class="shop-btn">🛒 強化ショップ (<span id="titlePoints">0</span> pt)</button>
+          <button id="btnTitleSound" class="mini-btn" style="padding:10px 14px;font-size:13px;">🔊 音を出す / ON</button>
+          <button id="btnToggleBgView" class="mini-btn secondary" style="padding:10px 14px;font-size:13px;">👁️ 背景のバトロワを見る</button>
           <button id="btnUpdateApp" class="update-btn hidden">🔄 新しいバージョンに更新する</button>
         </div>
         <div id="bootError" class="boot-error hidden"></div>
       </div>
     </div>
+    <button id="btnRestoreMenu" class="bg-restore-btn hidden">📋 メニューに戻る</button>
 
     <!-- 🛒 ショップ＆強化装備モーダル -->
     <div id="shopOverlay" class="overlay hidden">
@@ -271,7 +274,7 @@
     </div>
   </div>
 
-  <script src="audio.js?v=7.7"></script>
-  <script type="module" src="game.js?v=7.7"></script>
+  <script src="audio.js?v=7.8"></script>
+  <script type="module" src="game.js?v=7.8"></script>
 </body>
 </html>
