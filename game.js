@@ -7,7 +7,7 @@ const HALF_WORLD = WORLD_SIZE / 2;
 const TOWER_GOAL_X = 95;
 const AXO_LEN = 2.2;
 const BASE_HP = 100;
-const CURRENT_VERSION = "4.7";
+const CURRENT_VERSION = "5.0";
 
 const MAP_META = {
   resort_pool: {
@@ -683,6 +683,103 @@ function addVillageHouse(x, z, wallCol, roofCol, rotY = 0) {
   stageBoxes.push({ box: new THREE.Box3().setFromObject(body), topY: 6.6 });
 }
 
+// ⛱️ リゾート用：ビーチパラソル＆デッキチェア
+function addBeachUmbrella(x, z, color, rotY = 0) {
+  const g = new THREE.Group();
+  g.position.set(x, 0, z);
+  g.rotation.y = rotY;
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 4.4, 8), new THREE.MeshStandardMaterial({ color: 0xfff8e7 }));
+  pole.position.y = 2.2; g.add(pole);
+  const top = new THREE.Mesh(new THREE.ConeGeometry(3.4, 1.35, 12), new THREE.MeshStandardMaterial({ color, roughness: 0.45, side: THREE.DoubleSide }));
+  top.position.y = 4.35; g.add(top);
+  // 2脚のデッキチェア
+  [-1.7, 1.7].forEach((cx) => {
+    const chair = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.35, 3.0), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5 }));
+    chair.position.set(cx, 0.45, 0.4); g.add(chair);
+    const back = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.3, 1.2), new THREE.MeshStandardMaterial({ color }));
+    back.position.set(cx, 0.92, -0.95); back.rotation.x = 0.65; g.add(back);
+  });
+  stageGroup.add(g);
+}
+
+// 🏕️ リゾート用：ガゼボ（カバナ）
+function addResortCabana(x, z, roofColor) {
+  const g = new THREE.Group();
+  g.position.set(x, 0, z);
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(8.5, 0.45, 8.5), new THREE.MeshStandardMaterial({ color: 0xf5deb3, roughness: 0.6 }));
+  deck.position.y = 0.22; g.add(deck);
+  [[-3.6, -3.6], [3.6, -3.6], [-3.6, 3.6], [3.6, 3.6]].forEach(([px, pz]) => {
+    const p = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 5.2, 8), new THREE.MeshStandardMaterial({ color: 0xffffff }));
+    p.position.set(px, 2.8, pz); g.add(p);
+  });
+  const roof = new THREE.Mesh(new THREE.ConeGeometry(6.8, 2.4, 4), new THREE.MeshStandardMaterial({ color: roofColor, roughness: 0.45 }));
+  roof.rotation.y = Math.PI / 4; roof.position.y = 6.4; g.add(roof);
+  stageGroup.add(g);
+  stageColliders.push(deck);
+}
+
+// 🌺 ハイビスカス＆パステルお花畑クラスター
+function addFlowerCluster(x, z, count = 6) {
+  const g = new THREE.Group();
+  g.position.set(x, 0, z);
+  const bush = new THREE.Mesh(new THREE.DodecahedronGeometry(1.9, 1), new THREE.MeshStandardMaterial({ color: 0x3bd16f, roughness: 0.8 }));
+  bush.scale.set(1.4, 0.65, 1.4); bush.position.y = 0.65; g.add(bush);
+  const fCols = [0xff6b9d, 0xffe066, 0xff9f43, 0xc79bff, 0x72efdd];
+  for (let i = 0; i < count; i++) {
+    const a = (i / count) * Math.PI * 2;
+    const fl = new THREE.Mesh(new THREE.SphereGeometry(0.42, 8, 6), new THREE.MeshBasicMaterial({ color: fCols[i % fCols.length] }));
+    fl.position.set(Math.cos(a) * 1.6, 1.25 + (i % 2) * 0.25, Math.sin(a) * 1.6);
+    g.add(fl);
+  }
+  stageGroup.add(g);
+}
+
+// 🌳 大自然用：多層ジャングル巨木（つる＆豊かな葉冠）
+function addRainforestTree(x, z, scale = 1.0) {
+  const g = new THREE.Group();
+  g.position.set(x, 0, z);
+  g.scale.setScalar(scale);
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.9, 17, 8), new THREE.MeshStandardMaterial({ color: 0x6f4518, roughness: 0.9 }));
+  trunk.position.y = 8.5; g.add(trunk);
+  [[0, 18.5, 0, 8.2, 0x1f7a4c], [-4.2, 16.5, 2.5, 5.5, 0x2da662], [4.0, 16.8, -2.5, 5.8, 0x3bc274]].forEach(([cx, cy, cz, r, col]) => {
+    const c = new THREE.Mesh(new THREE.DodecahedronGeometry(r, 1), new THREE.MeshStandardMaterial({ color: col, roughness: 0.8 }));
+    c.scale.set(1.15, 0.72, 1.15); c.position.set(cx, cy, cz); g.add(c);
+  });
+  // 垂れ下がるつる
+  for (let i = 0; i < 3; i++) {
+    const a = i * 2.1;
+    const vine = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 9, 5), new THREE.MeshStandardMaterial({ color: 0x4ad66d }));
+    vine.position.set(Math.cos(a) * 5.2, 11.5, Math.sin(a) * 5.2); g.add(vine);
+  }
+  stageGroup.add(g);
+}
+
+// 🪷 アマゾン川のスイレン（大きな葉＋ピンクの蓮の花）
+function addWaterLily(x, z, scale = 1.0) {
+  const g = new THREE.Group();
+  g.position.set(x, 0.3, z);
+  g.scale.setScalar(scale);
+  const pad = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.2, 0.1, 14), new THREE.MeshStandardMaterial({ color: 0x38b000, roughness: 0.6 }));
+  g.add(pad);
+  const flower = new THREE.Mesh(new THREE.ConeGeometry(0.75, 0.9, 7), new THREE.MeshStandardMaterial({ color: 0xff8fab }));
+  flower.position.y = 0.5; flower.rotation.x = Math.PI; g.add(flower);
+  stageGroup.add(g);
+}
+
+// 🪨 苔むした自然の岩＆遠景の山々
+function addMossyBoulder(x, z, r = 4.0) {
+  const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(r, 1), new THREE.MeshStandardMaterial({ color: 0x6c7a72, roughness: 0.9 }));
+  rock.scale.set(1.3, 0.75, 1.1); rock.position.set(x, r * 0.45, z); stageGroup.add(rock);
+  const moss = new THREE.Mesh(new THREE.DodecahedronGeometry(r * 0.85, 1), new THREE.MeshStandardMaterial({ color: 0x4ea854, roughness: 0.85 }));
+  moss.scale.set(1.25, 0.4, 1.05); moss.position.set(x, r * 0.82, z); stageGroup.add(moss);
+}
+
+function addDistantMountain(x, z, radius, height, color) {
+  const m = new THREE.Mesh(new THREE.ConeGeometry(radius, height, 7), new THREE.MeshStandardMaterial({ color, roughness: 0.92 }));
+  m.position.set(x, height / 2 - 2, z);
+  stageGroup.add(m);
+}
+
 // 🌋 海底火山（噴火口＆マグマ発光！）
 const volcanoPos = { x: -115, z: -115 };
 function addUnderwaterVolcano(x, z) {
@@ -802,14 +899,37 @@ function buildOpenWorld() {
     const stallColors = [0xff4f94, 0x00ccff, 0xffbe0b, 0x4ff27c, 0xff7714, 0xb565f2];
     for (let i = 0; i < 6; i++) addFoodStall(-110 + i * 44, -155, stallColors[i]);
 
-    // 5. 巨大螺旋ウォータースライダー＆リゾートホテル＆ヤシの木＆観戦ウーパー
+    // 5. 巨大螺旋ウォータースライダー＆リゾートホテル＆ビーチパラソル＆カバナ＆ヤシの木＆観戦ウーパー
     const slidePts = [];
     for (let i = 0; i <= 32; i++) {
       const t = i / 32, a = t * Math.PI * 3.5;
       slidePts.push(new THREE.Vector3(-185 + Math.cos(a) * 14, 38 - t * 36, -155 + Math.sin(a) * 14));
     }
     stageGroup.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(slidePts), 48, 2.2, 10, false), new THREE.MeshStandardMaterial({ color: 0xff597b, roughness: 0.25 })));
-    [[-180, -60], [-180, 60], [190, -80], [190, 80], [-140, 175], [140, 175], [0, -210]].forEach(([px, pz]) => addPalmTree(px, pz, 1.5));
+
+    // ⛱️ ビーチパラソル＆デッキチェア（リゾート感たっぷり！）
+    const uCols = [0xff6b9d, 0x4cc9f0, 0xffe066, 0x4ff27c, 0xff9f43, 0xc79bff];
+    [
+      [-168, -20, 0.5], [-168, 20, 0.3], [-20, -45, 0], [-20, 20, 0],
+      [170, -45, -0.5], [170, 5, -0.3], [170, 50, -0.2],
+      [-65, 115, 0.8], [65, 115, -0.8], [-65, 155, 0.4], [65, 155, -0.4],
+    ].forEach(([ux, uz, rot], i) => addBeachUmbrella(ux, uz, uCols[i % uCols.length], rot));
+
+    // 🏕️ リゾートガゼボ＆お花畑＆ビーチボール＆お祭りフラッグ
+    [[-165, -95, 0xff8fab], [165, -95, 0x72efdd], [-135, 130, 0xffe066], [135, 130, 0xc79bff]].forEach(([cx, cz, col]) => addResortCabana(cx, cz, col));
+    [[-125, -138], [-65, -138], [0, -138], [65, -138], [125, -138], [-90, 75], [90, 75]].forEach(([fx, fz]) => addFlowerCluster(fx, fz, 7));
+    for (let i = 0; i < 18; i++) {
+      const flag = new THREE.Mesh(new THREE.ConeGeometry(1.1, 2.2, 3), new THREE.MeshBasicMaterial({ color: uCols[i % uCols.length] }));
+      flag.rotation.x = Math.PI;
+      flag.position.set(-110 + i * 13, 8.2 + Math.sin(i * 0.7) * 0.6, -145);
+      stageGroup.add(flag);
+    }
+    [[-15, 55, 0xff6b9d], [18, 45, 0x4cc9f0], [-140, 80, 0xffe066], [140, 85, 0x4ff27c]].forEach(([bx, bz, col]) => {
+      const ball = new THREE.Mesh(new THREE.SphereGeometry(2.0, 14, 12), new THREE.MeshStandardMaterial({ color: col, roughness: 0.25 }));
+      ball.position.set(bx, 2.0, bz); stageGroup.add(ball);
+    });
+
+    [[-180, -60], [-180, 60], [190, -80], [190, 80], [-140, 175], [140, 175], [0, -210], [-95, -185], [95, -185], [-170, 120], [170, 120]].forEach(([px, pz]) => addPalmTree(px, pz, 1.55));
     [[-210, 0, 26, 36, 70, 0xfff8ec], [210, 0, 26, 32, 70, 0xffe8d6]].forEach(([hx, hz, w, h, d, col]) => {
       const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ color: col }));
       b.position.set(hx, h / 2, hz); stageGroup.add(b);
@@ -820,7 +940,7 @@ function buildOpenWorld() {
       spectators.push({ mesh: sp.root, baseY: 0.2, phase: i });
     }
   } else if (config.stageId === "amazon_brazil") {
-    // ===== ② 🌿 アマゾン川・ブラジル（大河・ジャングル・畑・ブラジルの村） =====
+    // ===== ② 🌿 アマゾン川・ブラジル（大自然ジャングル・大河・畑・ブラジルの村） =====
     // 1. 雄大なアマゾン川（中央を南北に貫く！）
     const riverTex = createWaterTexture("rgba(18, 128, 122, 0.56)", "rgba(170, 245, 225, 0.5)", "rgba(255, 255, 255, 0.35)");
     riverTex.repeat.set(5, 16);
@@ -829,48 +949,50 @@ function buildOpenWorld() {
     const riverMesh = new THREE.Mesh(riverGeo, new THREE.MeshStandardMaterial({ map: riverTex, color: 0x26b5a9, transparent: true, opacity: 0.58, roughness: 0.1, depthWrite: false }));
     riverMesh.position.set(0, 0.25, 0); stageGroup.add(riverMesh);
     animatedWaters.push({ type: "plane", mesh: riverMesh, geo: riverGeo, tex: riverTex, vx: 0, vy: 0.18 });
-    // 北の崖の大滝
+    // 北の崖の大滝＆雄大な大自然の山々
     const fallTex = createWaterTexture("#36c2d6", "rgba(255,255,255,0.75)", "rgba(255,255,255,0.85)");
     fallTex.repeat.set(3, 3);
     const wf = new THREE.Mesh(new THREE.PlaneGeometry(58, 48), new THREE.MeshStandardMaterial({ map: fallTex, transparent: true, opacity: 0.88 }));
     wf.position.set(0, 22, -252); stageGroup.add(wf);
     animatedWaters.push({ type: "scroll", tex: fallTex, vx: 0, vy: 0.95 });
-    // 川をまたぐ丸太橋＆ハスの葉
+    [[-160, -290, 95, 95, 0x2d6a4f], [160, -290, 105, 105, 0x40916c], [-290, -80, 90, 88, 0x2b6e4e], [-290, 120, 95, 82, 0x388e5c], [290, 0, 85, 76, 0x52b788]].forEach(([mx, mz, r, h, c]) => addDistantMountain(mx, mz, r, h, c));
+    // スイレンの葉＆花を川面にたっぷり浮かべる！
+    for (let i = 0; i < 16; i++) addWaterLily(-26 + (i % 5) * 13, -195 + i * 25, 0.9 + (i % 3) * 0.25);
+    // 川をまたぐ丸太橋
     addSteppedPlatform(0, -65, 24, 2.2, 10, 0x8d5524, 0x74c69d);
     addSteppedPlatform(0, 65, 24, 2.2, 10, 0x8d5524, 0x74c69d);
 
-    // 2. 西側：深いジャングル（熱帯樹・苔の丘・ジャングル遺跡段差）
+    // 2. 西側：深い大自然ジャングル（多層巨木・苔の丘・苔岩・お花畑・遺跡段差）
     addHillMound(-115, -90, 24, 8.5, 0x2d6a4f);
     addHillMound(-125, 85, 26, 9.0, 0x40916c);
     addSteppedPlatform(-145, 0, 26, 4.2, 22, 0x7f8c7d, 0x95d5b2); // 遺跡ピラミッド！
-    for (let i = 0; i < 20; i++) {
-      const tx = -65 - (i % 5) * 38, tz = -180 + Math.floor(i / 5) * 115 + (i % 2) * 25;
-      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.5, 16, 8), new THREE.MeshStandardMaterial({ color: 0x6f4518 }));
-      trunk.position.set(tx, 8, tz); stageGroup.add(trunk);
-      const canopy = new THREE.Mesh(new THREE.DodecahedronGeometry(8.5), new THREE.MeshStandardMaterial({ color: 0x1f6e43 }));
-      canopy.position.set(tx, 18, tz); stageGroup.add(canopy);
+    for (let i = 0; i < 24; i++) {
+      const tx = -60 - (i % 6) * 34, tz = -195 + Math.floor(i / 6) * 120 + (i % 2) * 28;
+      addRainforestTree(tx, tz, 0.9 + (i % 3) * 0.22);
     }
+    [[-52, -120, 4.5], [-55, 25, 5.2], [-95, 160, 6.0], [50, -145, 4.2], [50, 145, 4.8]].forEach(([rx, rz, r]) => addMossyBoulder(rx, rz, r));
+    [[-50, -40], [-52, 40], [52, -45], [52, 45], [96, -20], [96, 20], [-95, -20]].forEach(([fx, fz]) => addFlowerCluster(fx, fz, 7));
 
-    // 3. 北東側：ブラジルの広大な畑（作物の畝＆納屋＆見張り台）
+    // 3. 北東側：ブラジルの広大な畑（作物の畝＆納屋）
     for (let row = 0; row < 8; row++) {
-      const crop = new THREE.Mesh(new THREE.BoxGeometry(110, 1.6, 4.2), new THREE.MeshStandardMaterial({ color: row % 2 === 0 ? 0x52b788 : 0x74c69d }));
-      crop.position.set(130, 0.8, -175 + row * 17); stageGroup.add(crop);
+      const crop = new THREE.Mesh(new THREE.BoxGeometry(92, 1.6, 4.2), new THREE.MeshStandardMaterial({ color: row % 2 === 0 ? 0x52b788 : 0x74c69d }));
+      crop.position.set(148, 0.8, -175 + row * 17); stageGroup.add(crop);
     }
-    addVillageHouse(195, -135, 0xd4a373, 0x9b2226, -Math.PI / 2); // 農家の納屋
+    addVillageHouse(205, -135, 0xd4a373, 0x9b2226, -Math.PI / 2); // 農家の納屋
 
     // 4. 南東側：カラフルなブラジルの村（家々＋村の広場＋応援ウーパー！）
     const hCols = [[0xffd166, 0xe63946], [0x8ecae6, 0xfb8500], [0xffafcc, 0x219ebc], [0xcaffbf, 0xff595e], [0xfde4cf, 0x8338ec], [0xfff1d0, 0xe76f51]];
     [
-      [95, 75], [145, 75], [190, 95], [95, 145], [145, 155], [190, 160],
+      [110, 75], [155, 75], [198, 95], [110, 145], [155, 155], [198, 160],
     ].forEach(([hx, hz], idx) => addVillageHouse(hx, hz, hCols[idx][0], hCols[idx][1], (idx % 3) * 0.4));
-    addSteppedPlatform(135, 115, 16, 2.2, 14, 0xd4a373, 0xffe866);
+    addSteppedPlatform(145, 115, 16, 2.2, 14, 0xd4a373, 0xffe866);
     for (let i = 0; i < 6; i++) {
       const sp = createAxolotlMesh(AXOLOTL_SKINS[i % AXOLOTL_SKINS.length], true);
-      sp.root.position.set(120 + i * 6, 2.3, 115); stageGroup.add(sp.root);
+      sp.root.position.set(130 + i * 6, 2.3, 115); stageGroup.add(sp.root);
       spectators.push({ mesh: sp.root, baseY: 2.3, phase: i });
     }
   } else {
-    // ===== ③ 🌺 南国・太平洋（南国の島・地殻プレート段差・海底火山・マリアナ海溝） =====
+    // ===== ③ 🌺 南国・太平洋（南国リゾート島・地殻プレート段差・海底火山・マリアナ海溝） =====
     // 1. 太平洋の海面
     const pacTex = createWaterTexture("rgba(10, 132, 195, 0.52)", "rgba(180, 245, 255, 0.6)", "rgba(255, 255, 255, 0.45)");
     pacTex.repeat.set(16, 16);
@@ -879,12 +1001,13 @@ function buildOpenWorld() {
     animatedWaters.push({ type: "scroll", tex: pacTex, vx: 0.07, vy: 0.05 });
 
     // 2. 地殻プレートの巨大段差（太平洋プレートの境界テラス！）
-    addSteppedPlatform(-30, -30, 56, 3.6, 22, 0x5c6b73, 0xffb703);
-    addSteppedPlatform(35, 15, 48, 2.8, 20, 0x6d7d87, 0x4cc9f0);
+    addSteppedPlatform(-30, -36, 54, 3.6, 20, 0x5c6b73, 0xffb703);
+    addSteppedPlatform(35, 34, 48, 2.8, 20, 0x6d7d87, 0x4cc9f0);
     addSteppedPlatform(-95, 55, 34, 3.2, 24, 0x5c6b73, 0x4ff27c);
 
-    // 3. 海底火山（北西にそびえるマグマ火口！）
+    // 3. 海底火山（北西にそびえるマグマ火口！）＆遠景の南国火山島
     addUnderwaterVolcano(volcanoPos.x, volcanoPos.z);
+    [[-280, -240, 85, 78, 0x3b6e5c], [280, -230, 90, 82, 0x48826b], [290, 220, 80, 68, 0x3c7361]].forEach(([mx, mz, r, h, c]) => addDistantMountain(mx, mz, r, h, c));
 
     // 4. マリアナ海溝（南東に口を開ける超深海 -8.5m ＆ 観測ブリッジ！）
     const trenchRimMat = new THREE.MeshStandardMaterial({ color: 0x16263b, roughness: 0.85 });
@@ -895,16 +1018,23 @@ function buildOpenWorld() {
     // 海溝の上を跨ぐ観測ブリッジ
     addSteppedPlatform(105, 120, 18, 2.6, 130, 0x2b3b52, 0x00ccff);
 
-    // 5. 南国の島々（ヤシの木・わらぶき南国コテージ・応援ウーパー）
+    // 5. 南国のリゾート島々（ヤシの木・パラソル・カバナ・ハイビスカス・コテージ・応援ウーパー）
+    const pCols = [0xff6b9d, 0xffe066, 0x4cc9f0];
     [[0, 0], [125, -125], [-125, 125]].forEach(([ix, iz], idx) => {
       addHillMound(ix, iz, 28, 3.2, 0xf4dc9e);
-      addPalmTree(ix - 18, iz - 14, 1.5);
-      addPalmTree(ix + 18, iz + 14, 1.4);
-      addVillageHouse(ix + 14, iz - 14, 0xf7e1b5, 0xd4a373, idx);
+      addPalmTree(ix - 22, iz - 18, 1.55);
+      addPalmTree(ix + 22, iz + 18, 1.45);
+      addPalmTree(ix - 20, iz + 22, 1.3);
+      addBeachUmbrella(ix - 34, iz + 16, pCols[idx % 3], idx);
+      addBeachUmbrella(ix + 32, iz - 22, pCols[(idx + 1) % 3], -idx);
+      addFlowerCluster(ix - 12, iz + 28, 7);
+      addFlowerCluster(ix + 16, iz - 28, 7);
+      if (idx > 0) addResortCabana(ix - 16, iz - 20, pCols[idx % 3]);
+      addVillageHouse(ix + 24, iz - 26, 0xf7e1b5, 0xd4a373, idx);
     });
     for (let i = 0; i < 6; i++) {
       const sp = createAxolotlMesh(AXOLOTL_SKINS[i % AXOLOTL_SKINS.length], true);
-      sp.root.position.set(-45 + i * 6, 3.65, -30); stageGroup.add(sp.root);
+      sp.root.position.set(-45 + i * 6, 3.65, -36); stageGroup.add(sp.root);
       spectators.push({ mesh: sp.root, baseY: 3.65, phase: i });
     }
   }
@@ -936,13 +1066,26 @@ function setupRing() {
   scene.add(ringState.mesh);
 }
 
-// ===== 🗼 ガチヤグラ（うねうねS字カーブレール・地形＆水面自動追従！） =====
+// ===== 🚃 手漕ぎトロッコ（全マップ必ず地面の上を通るうねうね線路！） =====
 const towerGroup = new THREE.Group();
 scene.add(towerGroup);
-const towerState = { active: false, progress: 0, x: 0, y: 0, z: 0, bestTeam0: 0, bestTeam1: 0, riderTeam: -1, idleTimer: 0, mover: null, beaconMesh: null };
+const towerState = {
+  active: false, progress: 0, x: 0, y: 0, z: 0, yaw: 0,
+  bestTeam0: 0, bestTeam1: 0, riderTeam: -1, idleTimer: 0,
+  mover: null, beaconMesh: null, rimMesh: null, leverGroup: null, wheels: [], pumpPhase: 0,
+};
 
 function getTowerCurvePos(prog) {
-  return { x: prog * TOWER_GOAL_X, z: Math.sin(prog * Math.PI * 2.0) * 16 };
+  if (config.stageId === "resort_pool") {
+    // 🌊 リゾートプール：北側の屋台通り＆プール沿いの広い陸地プロムナード（100%地面の上！）
+    return { x: prog * 92, z: -116 + Math.sin(prog * Math.PI * 2.0) * 11 };
+  }
+  if (config.stageId === "amazon_brazil") {
+    // 🌿 アマゾン川：東岸の草原トレイル（川のすぐ横・畑と村の間を通る100%地面の上！）
+    return { x: 74 + Math.sin(prog * Math.PI * 2.0) * 11, z: prog * 90 };
+  }
+  // 🌺 南国・太平洋：中央の南国リゾート島の上（海に入らない100%地面の上！）
+  return { x: prog * 64, z: Math.sin(prog * Math.PI * 2.0) * 11 };
 }
 
 function getTowerSurfaceY(x, z) {
@@ -953,80 +1096,120 @@ function getTowerSurfaceY(x, z) {
   for (const h of hits) {
     if (h.point.y > surfY) surfY = h.point.y;
   }
-  const w = getWaterInfoAt(x, z);
-  if (w.inWater) surfY = Math.max(surfY, w.surfaceY + 0.15);
   return surfY;
 }
 
 function setupTowerForMatch() {
   while (towerGroup.children.length > 0) towerGroup.remove(towerGroup.children[0]);
   towerState.active = config.rule === "tower";
-  towerState.progress = 0; towerState.x = 0; towerState.y = 0; towerState.z = 0;
-  towerState.bestTeam0 = 0; towerState.bestTeam1 = 0; towerState.riderTeam = -1; towerState.idleTimer = 0;
+  towerState.progress = 0; towerState.bestTeam0 = 0; towerState.bestTeam1 = 0;
+  towerState.riderTeam = -1; towerState.idleTimer = 0; towerState.wheels = []; towerState.pumpPhase = 0;
   if (!towerState.active) return;
 
   scene.updateMatrixWorld(true);
 
-  const railPts = [];
-  for (let i = 0; i <= 48; i++) {
-    const pt = getTowerCurvePos(-1 + (i / 48) * 2);
-    railPts.push(new THREE.Vector3(pt.x, getTowerSurfaceY(pt.x, pt.z) + 0.28, pt.z));
+  // 🛤️ 2本の鉄レール＋木の枕木を地面の上に敷設！
+  const leftRailPts = [], rightRailPts = [];
+  const sleeperMat = new THREE.MeshStandardMaterial({ color: 0x8b5a2b, roughness: 0.85 });
+  const steps = 54;
+  for (let i = 0; i <= steps; i++) {
+    const p = -1 + (i / steps) * 2;
+    const pt = getTowerCurvePos(p);
+    const ptNext = getTowerCurvePos(Math.min(1, p + 0.02));
+    const sy = getTowerSurfaceY(pt.x, pt.z);
+    const dx = ptNext.x - pt.x, dz = ptNext.z - pt.z;
+    const len = Math.max(0.001, Math.hypot(dx, dz));
+    const nx = -dz / len, nz = dx / len;
+    leftRailPts.push(new THREE.Vector3(pt.x + nx * 1.15, sy + 0.2, pt.z + nz * 1.15));
+    rightRailPts.push(new THREE.Vector3(pt.x - nx * 1.15, sy + 0.2, pt.z - nz * 1.15));
+    if (i % 1 === 0) {
+      const sl = new THREE.Mesh(new THREE.BoxGeometry(3.1, 0.14, 0.55), sleeperMat);
+      sl.position.set(pt.x, sy + 0.08, pt.z);
+      sl.rotation.y = Math.atan2(dx, dz);
+      towerGroup.add(sl);
+    }
   }
-  towerGroup.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(railPts), 64, 0.35, 8, false), new THREE.MeshBasicMaterial({ color: 0xffe866 })));
+  const railMat = new THREE.MeshStandardMaterial({ color: 0xdbe4ee, metalness: 0.65, roughness: 0.3 });
+  towerGroup.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(leftRailPts), 64, 0.13, 6, false), railMat));
+  towerGroup.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rightRailPts), 64, 0.13, 6, false), railMat));
 
+  // 🚃 手漕ぎトロッコ本体！
   const mover = new THREE.Group();
-  // 大きくて超乗りやすいパステル可愛いヤグラ台座（7.2×7.2＋水中まで届く土台＋四方ワイド階段！）
-  const underBase = new THREE.Mesh(new THREE.BoxGeometry(6.6, 2.6, 6.6), new THREE.MeshStandardMaterial({ color: 0xe6d5b8, roughness: 0.6 }));
-  underBase.position.y = -1.3;
-  mover.add(underBase);
-  const base = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.85, 7.2), new THREE.MeshStandardMaterial({ color: 0xfff2cc, roughness: 0.4 }));
-  base.position.y = 0.42;
-  mover.add(base);
-  const rim = new THREE.Mesh(new THREE.BoxGeometry(7.5, 0.24, 7.5), new THREE.MeshStandardMaterial({ color: 0xff8fab, emissive: 0xff8fab, emissiveIntensity: 0.25 }));
+  const woodMat = new THREE.MeshStandardMaterial({ color: 0xd99b52, roughness: 0.6 });
+  const darkIron = new THREE.MeshStandardMaterial({ color: 0x3b4252, metalness: 0.6, roughness: 0.35 });
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.42, 5.2), woodMat);
+  deck.position.y = 0.62;
+  mover.add(deck);
+  const rim = new THREE.Mesh(new THREE.BoxGeometry(3.85, 0.22, 5.45), new THREE.MeshStandardMaterial({ color: 0xffe866, emissive: 0xffe866, emissiveIntensity: 0.25 }));
   rim.position.y = 0.84;
   mover.add(rim);
-  // 四方の登りやすいワイドステップ階段
-  [[0, 4.0], [0, -4.0], [4.0, 0], [-4.0, 0]].forEach(([sx, sz]) => {
-    const stp = new THREE.Mesh(new THREE.BoxGeometry(sx === 0 ? 4.6 : 1.1, 0.44, sz === 0 ? 4.6 : 1.1), new THREE.MeshStandardMaterial({ color: 0x8ae3ff }));
-    stp.position.set(sx, 0.22, sz);
-    mover.add(stp);
+  // 4つの鉄の車輪
+  const wheels = [];
+  [[-1.25, -1.6], [1.25, -1.6], [-1.25, 1.6], [1.25, 1.6]].forEach(([wx, wz]) => {
+    const wh = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.22, 12), darkIron);
+    wh.rotation.z = Math.PI / 2;
+    wh.position.set(wx, 0.42, wz);
+    mover.add(wh);
+    wheels.push(wh);
   });
-  const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.52, 2.5, 12), new THREE.MeshStandardMaterial({ color: 0xffffff }));
-  pillar.position.y = 2.08;
-  mover.add(pillar);
-  const beacon = new THREE.Mesh(new THREE.OctahedronGeometry(0.95), new THREE.MeshStandardMaterial({ color: 0xffe866, emissive: 0xffe866, emissiveIntensity: 0.75 }));
-  beacon.position.y = 3.95;
+
+  // 真ん中の手漕ぎシーソーレバー台座！
+  const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.42, 1.25, 10), darkIron);
+  stand.position.set(0, 1.4, 0);
+  mover.add(stand);
+
+  const leverGroup = new THREE.Group();
+  leverGroup.position.set(0, 1.98, 0);
+  const beam = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.2, 2.3), new THREE.MeshStandardMaterial({ color: 0xff597b, roughness: 0.35 }));
+  leverGroup.add(beam);
+  [-1.1, 1.1].forEach((hz) => {
+    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 1.35, 10), new THREE.MeshStandardMaterial({ color: 0xffe866 }));
+    handle.rotation.z = Math.PI / 2;
+    handle.position.set(0, 0.08, hz);
+    leverGroup.add(handle);
+  });
+  mover.add(leverGroup);
+
+  const beacon = new THREE.Mesh(new THREE.OctahedronGeometry(0.62), new THREE.MeshStandardMaterial({ color: 0xffe866, emissive: 0xffe866, emissiveIntensity: 0.75 }));
+  beacon.position.y = 3.15;
   mover.add(beacon);
 
-  towerState.y = getTowerSurfaceY(0, 0);
-  mover.position.set(0, towerState.y, 0);
+  const startPt = getTowerCurvePos(0);
+  const nextPt = getTowerCurvePos(0.02);
+  towerState.x = startPt.x;
+  towerState.z = startPt.z;
+  towerState.y = getTowerSurfaceY(startPt.x, startPt.z);
+  towerState.yaw = Math.atan2(nextPt.x - startPt.x, nextPt.z - startPt.z);
+  mover.position.set(towerState.x, towerState.y, towerState.z);
+  mover.rotation.y = towerState.yaw;
   towerGroup.add(mover);
   towerState.mover = mover;
   towerState.beaconMesh = beacon;
   towerState.rimMesh = rim;
+  towerState.leverGroup = leverGroup;
+  towerState.wheels = wheels;
 }
 
 function updateTower(dt) {
   if (!towerState.active || state !== "playing") return;
   let c0 = 0, c1 = 0;
-  const riders = [];
-  const deckY = towerState.y + 0.88;
   for (const f of fighters) {
     if (!f.alive) continue;
-    if (Math.abs(f.pos.x - towerState.x) < 4.3 && Math.abs(f.pos.z - towerState.z) < 4.3 && f.pos.y >= deckY - 0.65 && f.pos.y <= deckY + 2.8) {
+    if (f.isPumpingCart) {
       if (f.team === 0) c0++; else c1++;
-      riders.push(f);
     }
   }
+  // 手漕ぎトロッコはゆっくり着実に進む！
   let dp = 0;
   if (c0 > 0 && c1 > 0) { towerState.riderTeam = 2; towerState.idleTimer = 0; }
-  else if (c0 > 0) { towerState.riderTeam = 0; towerState.idleTimer = 0; dp = 0.13 * dt; }
-  else if (c1 > 0) { towerState.riderTeam = 1; towerState.idleTimer = 0; dp = -0.13 * dt; }
+  else if (c0 > 0) { towerState.riderTeam = 0; towerState.idleTimer = 0; dp = 0.048 * dt; }
+  else if (c1 > 0) { towerState.riderTeam = 1; towerState.idleTimer = 0; dp = -0.048 * dt; }
   else {
     towerState.riderTeam = -1; towerState.idleTimer += dt;
-    if (towerState.idleTimer > 2.5 && Math.abs(towerState.progress) > 0.005) dp = -Math.sign(towerState.progress) * 0.05 * dt;
+    if (towerState.idleTimer > 3.0 && Math.abs(towerState.progress) > 0.005) dp = -Math.sign(towerState.progress) * 0.022 * dt;
   }
-  // 乗車チームの色でヤグラのクリスタルとフチを光らせる！
+
+  // 乗車チームの色でトロッコを光らせる
   if (towerState.beaconMesh && towerState.rimMesh) {
     const col = towerState.riderTeam === 0 ? AXOLOTL_SKINS[config.p1Skin].accentHex
       : towerState.riderTeam === 1 ? AXOLOTL_SKINS[config.p2Skin].accentHex
@@ -1037,22 +1220,32 @@ function updateTower(dt) {
     towerState.rimMesh.material.color.setHex(col);
     towerState.rimMesh.material.emissive.setHex(col);
   }
-  const px = towerState.x, py = towerState.y, pz = towerState.z;
+
   towerState.progress = Math.max(-1, Math.min(1, towerState.progress + dp));
   const pt = getTowerCurvePos(towerState.progress);
+  const ptAhead = getTowerCurvePos(Math.min(1, towerState.progress + 0.02));
   const nextY = getTowerSurfaceY(pt.x, pt.z);
+  const moveDist = Math.hypot(pt.x - towerState.x, pt.z - towerState.z);
   towerState.x = pt.x; towerState.y = nextY; towerState.z = pt.z;
+  towerState.yaw = Math.atan2(ptAhead.x - pt.x, ptAhead.z - pt.z);
   towerState.mover.position.set(pt.x, nextY, pt.z);
-  towerState.beaconMesh.rotation.y += dt * (dp !== 0 ? 7.5 : 3.0);
-  for (const r of riders) {
-    r.pos.x += pt.x - px;
-    r.pos.z += pt.z - pz;
-    r.pos.y += nextY - py;
+  towerState.mover.rotation.y = towerState.yaw;
+  towerState.beaconMesh.rotation.y += dt * (dp !== 0 ? 6.0 : 2.5);
+
+  // 手漕ぎシーソーレバー＆車輪アニメ！
+  if (c0 > 0 || c1 > 0) {
+    towerState.pumpPhase += dt * 7.5;
+    if (towerState.leverGroup) towerState.leverGroup.rotation.x = Math.sin(towerState.pumpPhase) * 0.45;
+  } else if (towerState.leverGroup) {
+    towerState.leverGroup.rotation.x *= Math.pow(0.05, dt);
   }
+  const wheelSpin = Math.sign(dp || 1) * moveDist * 2.2;
+  for (const wh of towerState.wheels) wh.rotation.x += wheelSpin;
+
   if (towerState.progress > 0) towerState.bestTeam0 = Math.max(towerState.bestTeam0, towerState.progress * 100);
   else towerState.bestTeam1 = Math.max(towerState.bestTeam1, -towerState.progress * 100);
   if (towerState.bestTeam0 >= 99.5 || towerState.bestTeam1 >= 99.5) {
-    state = "finish"; stateTimer = 1.6; showBanner("ガチヤグラ", "KNOCKOUT!!"); window.soundFX?.win();
+    state = "finish"; stateTimer = 1.6; showBanner("手漕ぎトロッコ", "KNOCKOUT!!"); window.soundFX?.win();
   }
 }
 
@@ -1166,6 +1359,8 @@ class Fighter {
     this.dualToggle = 1;
     this.wasInWater = false;
     this.wasOnTower = false;
+    this.isPumpingCart = false;
+    this.cartLeaveCd = 0;
 
     this.kills = 0;
     this.deaths = 0;
@@ -1202,6 +1397,8 @@ class Fighter {
     this.reloading = false;
     this.alive = true;
     this.invulnTimer = 2.0;
+    this.isPumpingCart = false;
+    this.cartLeaveCd = 0;
     this.streak = 0; this.awakeLevel = 0; this.awakeTimer = 0;
     this.meshObj.root.visible = true;
   }
@@ -1475,6 +1672,7 @@ class Fighter {
     this.sniperLockTimer = Math.max(0, this.sniperLockTimer - dt);
     this.slideTimer = Math.max(0, this.slideTimer - dt);
     this.slideCd = Math.max(0, this.slideCd - dt);
+    this.cartLeaveCd = Math.max(0, this.cartLeaveCd - dt);
     this.sushiCooldown = Math.max(0, this.sushiCooldown - dt);
     this.special = Math.min(100, this.special + 2.2 * dt * this.buffs.sp); // 時間経過でもウルト少しずつ溜まる
 
@@ -1540,6 +1738,28 @@ class Fighter {
         this.reloading = false;
         this.ammo = this.weapon.magSize;
         if (this.isPlayer) window.soundFX?.reloadDone();
+      }
+    }
+
+    // 🚃 手漕ぎトロッコ運転中：真ん中の手漕ぎを操作！動けなくなり撃てなくなる（Spaceで降りる！）
+    if (this.isPumpingCart) {
+      if (!towerState.active || wantJump) {
+        this.isPumpingCart = false;
+        this.cartLeaveCd = 0.85;
+        this.vel.y = 9.5;
+        this.onGround = false;
+        if (this.isPlayer) window.soundFX?.jump();
+      } else {
+        this.isCharging = false; this.chargeRatio = 0;
+        const sideSign = this.team === 0 ? -1.25 : 1.25;
+        const fwdX = Math.sin(towerState.yaw), fwdZ = Math.cos(towerState.yaw);
+        this.pos.set(towerState.x + fwdX * sideSign, towerState.y + 0.86, towerState.z + fwdZ * sideSign);
+        this.vel.set(0, 0, 0);
+        this.onGround = true;
+        this.wasOnTower = true;
+        if (!this.isPlayer) this.yaw = Math.atan2(towerState.x - this.pos.x, towerState.z - this.pos.z);
+        this.syncMesh();
+        return;
       }
     }
 
@@ -1641,13 +1861,18 @@ class Fighter {
       }
     }
 
-    // 🗼 ガチヤグラの台座の上には、歩いてでもジャンプしながらでも川底からでも確実にスッと着地して乗れる！
-    const jumpingOffTower = this.wasOnTower && wantJump && this.vel.y > 4.0;
-    if (onTowerDeck && this.pos.y <= towerDeckY + 1.85 && !jumpingOffTower) {
-      this.pos.y = towerDeckY;
-      this.vel.y = 0;
+    // 🚃 トロッコに乗ったら真ん中の手漕ぎを掴んで運転開始！（動けない＆撃てない／Spaceで降りる）
+    if (onTowerDeck && this.cartLeaveCd <= 0 && this.pos.y <= towerDeckY + 1.85) {
+      this.isPumpingCart = true;
+      this.isCharging = false;
+      this.chargeRatio = 0;
+      this.vel.set(0, 0, 0);
       this.onGround = true;
       this.wasOnTower = true;
+      if (this.isPlayer) {
+        window.soundFX?.chargeReady();
+        showTempBanner("🚃 手漕ぎトロッコ運転中！", "動けない＆撃てない ／ Spaceで降りる！");
+      }
     } else {
       this.wasOnTower = false;
       raycaster.set(new THREE.Vector3(this.pos.x, this.pos.y + 1.15, this.pos.z), DOWN_VEC);
@@ -1690,17 +1915,30 @@ class Fighter {
     const targetOp = this.stealthTimer > 0 ? 0.22 : 1.0;
     for (const mat of this.meshObj.stealthMats) if (mat.opacity !== targetOp) mat.opacity = targetOp;
 
-    // もちもち弾むスクワッシュ＆ストレッチ（おもちがぽよんぽよんする感じ！）
+    // もちもち弾むスクワッシュ＆ストレッチ（手漕ぎ中はレバーに合わせて上下にぷにぷに！）
     const spd = Math.hypot(this.vel.x, this.vel.z);
-    const squish = this.onGround
-      ? Math.sin(elapsed * (spd > 0.6 ? 12 : 4.2)) * (spd > 0.6 ? 0.095 : 0.04)
-      : -0.1; // ジャンプ中は縦にびよんと伸びる！
-    this.meshObj.bodyGroup.scale.set(1 + squish, 1 - squish, 1 + squish);
-    this.meshObj.bodyGroup.rotation.x = this.slideTimer > 0 ? -0.45 : 0;
-    this.meshObj.bodyGroup.position.y = this.slideTimer > 0 ? -0.35 : Math.abs(Math.sin(elapsed * 8) * (spd > 0.5 ? 0.08 : 0.02));
-    const walkSwing = spd > 0.6 && this.slideTimer <= 0 ? Math.sin(elapsed * 13) * 0.55 : 0;
-    this.meshObj.leftLeg.rotation.x = walkSwing;
-    this.meshObj.rightLeg.rotation.x = -walkSwing;
+    if (this.isPumpingCart) {
+      const pump = Math.sin(towerState.pumpPhase);
+      this.meshObj.bodyGroup.scale.set(1 + pump * 0.08, 1 - pump * 0.1, 1 + pump * 0.08);
+      this.meshObj.bodyGroup.rotation.x = 0.18 + pump * 0.22;
+      this.meshObj.bodyGroup.position.y = Math.max(0, -pump * 0.12);
+      this.meshObj.leftArm.rotation.x = Math.PI / 2 - 0.35 + pump * 0.45;
+      this.meshObj.rightArm.rotation.x = Math.PI / 2 - 0.35 + pump * 0.45;
+      this.meshObj.leftLeg.rotation.x = 0;
+      this.meshObj.rightLeg.rotation.x = 0;
+    } else {
+      const squish = this.onGround
+        ? Math.sin(elapsed * (spd > 0.6 ? 12 : 4.2)) * (spd > 0.6 ? 0.095 : 0.04)
+        : -0.1; // ジャンプ中は縦にびよんと伸びる！
+      this.meshObj.bodyGroup.scale.set(1 + squish, 1 - squish, 1 + squish);
+      this.meshObj.bodyGroup.rotation.x = this.slideTimer > 0 ? -0.45 : 0;
+      this.meshObj.bodyGroup.position.y = this.slideTimer > 0 ? -0.35 : Math.abs(Math.sin(elapsed * 8) * (spd > 0.5 ? 0.08 : 0.02));
+      this.meshObj.leftArm.rotation.x = Math.PI / 2;
+      this.meshObj.rightArm.rotation.x = Math.PI / 2;
+      const walkSwing = spd > 0.6 && this.slideTimer <= 0 ? Math.sin(elapsed * 13) * 0.55 : 0;
+      this.meshObj.leftLeg.rotation.x = walkSwing;
+      this.meshObj.rightLeg.rotation.x = -walkSwing;
+    }
     this.meshObj.tail.rotation.y = Math.sin(elapsed * 8) * 0.32;
 
     // 修正した6本の外鰓（ヒレ）がふわふわ揺れる！
@@ -1746,11 +1984,16 @@ function computeAI3D(me, dt) {
   const engageRange = Math.max(22, me.weapon.maxDist + 4);
 
   if (towerState.active) {
+    // トロッコ運転中のAIは敵がすぐ近くに来たら降りて戦う！
+    if (me.isPumpingCart) {
+      const jumpOff = Boolean(nearest && bestD < 8.5 && Math.random() < 0.04);
+      return { moveX: 0, moveZ: 0, yaw: me.yaw, jump: jumpOff, shoot: false, bomb: false, special: false, aimDir: new THREE.Vector3(0, 0, 1) };
+    }
     const towerPos = new THREE.Vector3(towerState.x, towerState.y + 1.0, towerState.z);
     const dTower = Math.hypot(me.pos.x - towerState.x, me.pos.z - towerState.z);
-    // ヤグラ担当AI（偶数ID）のみ直接乗り込み、残りは周囲から護衛・妨害（全員が団子になって止まるのを防止！）
+    // トロッコ担当AI（偶数ID）のみ直接手漕ぎに乗り込み、残りは周囲から護衛・妨害！
     const isTowerRiderAI = me.id % 2 === 0;
-    if (isTowerRiderAI && towerState.riderTeam !== me.team && dTower < 85) {
+    if (isTowerRiderAI && towerState.riderTeam !== me.team && dTower < 95) {
       const dirT = new THREE.Vector3(towerState.x - me.pos.x, 0, towerState.z - me.pos.z).normalize();
       const aimD = (nearest && bestD < engageRange ? nearest.pos : towerPos).clone().sub(me.pos).normalize();
       return {
@@ -1832,12 +2075,20 @@ function startMatch() {
 
   const s1 = AXOLOTL_SKINS[config.p1Skin];
   const s2 = AXOLOTL_SKINS[config.p2Skin];
-  const ruleLabel = config.rule === "br" ? "👑 バトロワ" : config.rule === "tower" ? "🗼 ガチヤグラ" : "⚔️ チーム戦";
+  const ruleLabel = config.rule === "br" ? "👑 バトロワ" : config.rule === "tower" ? "🚃 手漕ぎトロッコ" : "⚔️ チーム戦";
   matchTimer = config.rule === "br" ? 150 : 120;
   hudModeTag.textContent = ruleLabel;
 
-  const sp1 = config.rule === "br" ? new THREE.Vector3(-82, 1.5, -22) : new THREE.Vector3(-68, 2.0, 0);
-  const sp2 = config.rule === "br" ? new THREE.Vector3(78, 1.5, 45) : new THREE.Vector3(68, 2.0, 0);
+  let sp1, sp2;
+  if (config.rule === "tower") {
+    const tEnd0 = getTowerCurvePos(-0.78);
+    const tEnd1 = getTowerCurvePos(0.78);
+    sp1 = new THREE.Vector3(tEnd0.x, getTowerSurfaceY(tEnd0.x, tEnd0.z) + 1.5, tEnd0.z);
+    sp2 = new THREE.Vector3(tEnd1.x, getTowerSurfaceY(tEnd1.x, tEnd1.z) + 1.5, tEnd1.z);
+  } else {
+    sp1 = config.rule === "br" ? new THREE.Vector3(-82, 1.5, -22) : new THREE.Vector3(-68, 2.0, 0);
+    sp2 = config.rule === "br" ? new THREE.Vector3(78, 1.5, 45) : new THREE.Vector3(68, 2.0, 0);
+  }
 
   fighters.push(
     new Fighter({ id: 0, team: 0, name: "YOU", shortTag: "YOU", isPlayer: true, skin: s1, weaponId: config.p1Weapon, spawnPos: sp1 }),
@@ -1845,10 +2096,14 @@ function startMatch() {
     new Fighter({ id: 2, team: 0, name: "ALLY-2", shortTag: "A2", isPlayer: false, skin: s1, weaponId: "smg", spawnPos: sp1.clone().add(new THREE.Vector3(6, 0, 6)) }),
     new Fighter({ id: 3, team: 0, name: "ALLY-3", shortTag: "A3", isPlayer: false, skin: s1, weaponId: "sniper", spawnPos: sp1.clone().add(new THREE.Vector3(-4, 0, 8)) }),
     new Fighter({ id: 4, team: 1, name: "ENEMY-1", shortTag: "E1", isPlayer: false, skin: s2, weaponId: "ar", spawnPos: sp2 }),
-    new Fighter({ id: 5, team: 1, name: "ENEMY-2", shortTag: "E2", isPlayer: false, skin: s2, weaponId: "sniper", spawnPos: new THREE.Vector3(65, 1.5, -65) }),
-    new Fighter({ id: 6, team: 1, name: "ENEMY-3", shortTag: "E3", isPlayer: false, skin: s2, weaponId: "shotgun", spawnPos: new THREE.Vector3(-55, 1.5, 78) }),
-    new Fighter({ id: 7, team: 1, name: "ENEMY-4", shortTag: "E4", isPlayer: false, skin: s2, weaponId: "smg", spawnPos: new THREE.Vector3(55, 1.5, 78) })
+    new Fighter({ id: 5, team: 1, name: "ENEMY-2", shortTag: "E2", isPlayer: false, skin: s2, weaponId: "sniper", spawnPos: config.rule === "tower" ? sp2.clone().add(new THREE.Vector3(6, 0, -6)) : new THREE.Vector3(65, 1.5, -65) }),
+    new Fighter({ id: 6, team: 1, name: "ENEMY-3", shortTag: "E3", isPlayer: false, skin: s2, weaponId: "shotgun", spawnPos: config.rule === "tower" ? sp2.clone().add(new THREE.Vector3(-6, 0, 6)) : new THREE.Vector3(-55, 1.5, 78) }),
+    new Fighter({ id: 7, team: 1, name: "ENEMY-4", shortTag: "E4", isPlayer: false, skin: s2, weaponId: "smg", spawnPos: config.rule === "tower" ? sp2.clone().add(new THREE.Vector3(4, 0, 8)) : new THREE.Vector3(55, 1.5, 78) })
   );
+  if (config.rule === "tower") {
+    fighters[0].yaw = Math.atan2(-(towerState.x - sp1.x), -(towerState.z - sp1.z));
+    fighters[0].syncMesh();
+  }
 
   turfP1Bar.style.background = s1.accent;
   turfP2Bar.style.background = s2.accent;
@@ -2019,11 +2274,11 @@ function updateHud() {
     turfP1Bar.style.width = `${pct}%`; turfP2Bar.style.width = `${100 - pct}%`;
     turfP1Text.textContent = `残り ${Math.max(0, Math.round(100 - towerState.bestTeam0))}`;
     turfP2Text.textContent = `残り ${Math.max(0, Math.round(100 - towerState.bestTeam1))}`;
-    if (p1.wasOnTower && towerState.riderTeam === 0) hudModeTag.textContent = "🗼 ヤグラ乗車中！前進！";
-    else if (p1.wasOnTower && towerState.riderTeam === 2) hudModeTag.textContent = "⚔️ 競合中！敵を倒せ！";
-    else if (towerState.riderTeam === 0) hudModeTag.textContent = "🗼 味方が進行中！";
-    else if (towerState.riderTeam === 1) hudModeTag.textContent = "⚠️ 敵が進行中！";
-    else hudModeTag.textContent = "🗼 ヤグラに乗ろう！";
+    if (p1.isPumpingCart && towerState.riderTeam === 0) hudModeTag.textContent = "🚃 手漕ぎ運転中！(Spaceで降りる)";
+    else if (p1.isPumpingCart && towerState.riderTeam === 2) hudModeTag.textContent = "⚔️ 競合中！Spaceで降りて倒せ！";
+    else if (towerState.riderTeam === 0) hudModeTag.textContent = "🚃 味方がトロッコ手漕ぎ中！";
+    else if (towerState.riderTeam === 1) hudModeTag.textContent = "⚠️ 敵がトロッコ手漕ぎ中！";
+    else hudModeTag.textContent = "🚃 トロッコに乗ろう！";
     ringWarning.classList.add("hidden");
   } else {
     const k0 = fighters.filter((f) => f.team === 0).reduce((s, f) => s + f.kills, 0);
