@@ -7,7 +7,7 @@ const HALF_WORLD = WORLD_SIZE / 2;
 const TOWER_GOAL_X = 95;
 const AXO_LEN = 2.2;
 const BASE_HP = 100;
-const CURRENT_VERSION = "7.8";
+const CURRENT_VERSION = "7.9";
 const CENTER_RADIUS = 214; // 中央山脈と外周9世界の面積が10等分（各10%）で完全均等になる半径！
 const TEAM_COUNT = 5;
 const PER_TEAM = 20; // 全5種類 × 各20人 = 合計100人！
@@ -2822,10 +2822,11 @@ function setupUI() {
   document.getElementById("btnRematch").addEventListener("click", startMatch);
 
   const backTitle = () => {
-    state = "title"; window.soundFX?.stopBgm(); document.exitPointerLock?.();
+    state = "title"; document.exitPointerLock?.();
     [hud, killFeed, weaponBar, crosshair, lockHint, miniMapCanvas, ringWarning, pauseOverlay, resultOverlay].forEach((e) => e.classList.add("hidden"));
     hideBanner(); titleOverlay.classList.remove("hidden");
     setupTitleDemo();
+    if (!window.soundFX?.muted) window.soundFX?.startTitleBgm();
   };
   document.getElementById("btnBackTitlePause").addEventListener("click", backTitle);
   document.getElementById("btnBackTitleResult").addEventListener("click", backTitle);
@@ -2882,7 +2883,10 @@ function setupUI() {
     if (audioUnlocked) return;
     audioUnlocked = true;
     window.soundFX?.ensureContext();
-    if (!window.soundFX?.muted) window.soundFX?.startBgm();
+    if (!window.soundFX?.muted) {
+      if (state === "title") window.soundFX?.startTitleBgm();
+      else window.soundFX?.startBgm();
+    }
     syncSoundBtns();
   };
   window.addEventListener("pointerdown", unlockAudioOnce, { once: true });
@@ -2893,10 +2897,10 @@ function setupUI() {
     if (!audioUnlocked) {
       audioUnlocked = true;
       if (window.soundFX?.muted) window.soundFX.toggleMute();
-      window.soundFX?.startBgm();
+      window.soundFX?.startTitleBgm();
     } else {
       const muted = window.soundFX?.toggleMute();
-      if (!muted) window.soundFX?.startBgm();
+      if (!muted) window.soundFX?.startTitleBgm();
     }
     syncSoundBtns();
   });
@@ -3015,10 +3019,6 @@ function updateTitleDemo(dt) {
     df.fireCd -= dt;
     if (target && df.fireCd <= 0 && bestD < 58 && demoBullets.length < 70) {
       df.fireCd = df.wId === "sniper" ? 1.5 : df.wId === "shotgun" ? 0.95 : 0.35 + Math.random() * 0.25;
-      if (demoSfxCd <= 0 && window.soundFX && !window.soundFX.muted && window.soundFX.ctx?.state === "running") {
-        window.soundFX.shoot(df.wId);
-        demoSfxCd = 0.28 + Math.random() * 0.35;
-      }
       const origin = df.pos.clone().add(new THREE.Vector3(0, 1.3, 0));
       const dir = target.pos.clone().add(new THREE.Vector3(0, 1.2, 0)).sub(origin).normalize();
       if (df.wId === "sniper") {

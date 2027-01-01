@@ -28,9 +28,11 @@ class SoundFX {
   }
 
   startBgm() {
-    if (this.muted || this.bgmTimer) return;
+    if (this.muted) return;
+    this.stopBgm();
     const bass = [130.8, 130.8, 164.8, 196.0, 146.8, 146.8, 196.0, 220.0];
     const lead = [523.2, 659.2, 784.0, 659.2, 880.0, 784.0, 659.2, 587.3];
+    this.bgmStep = 0;
     this.bgmTimer = setInterval(() => {
       if (this.muted) return;
       const idx = this.bgmStep % bass.length;
@@ -41,6 +43,43 @@ class SoundFX {
       }
       this.bgmStep++;
     }, 185);
+  }
+
+  // 🎵 タイトル画面用のゆるかわ＆のんびり癒しBGM（マリンバ＆オルゴール風！）
+  startTitleBgm() {
+    if (this.muted) return;
+    this.stopBgm();
+    // ゆるいテンポの可愛いペンタトニック＆メジャー7th進行
+    const chords = [
+      [174.6, 261.6, 329.6], // Fmaj
+      [196.0, 293.7, 392.0], // G6
+      [164.8, 246.9, 329.6], // Em
+      [220.0, 261.6, 329.6], // Am
+    ];
+    const melody = [
+      523.2, 0, 659.2, 587.3,  784.0, 0, 659.2, 0,
+      659.2, 587.3, 523.2, 0,  440.0, 523.2, 587.3, 0,
+      523.2, 0, 784.0, 880.0,  784.0, 0, 659.2, 587.3,
+      523.2, 0, 659.2, 0,      523.2, 0, 0, 0,
+    ];
+    this.bgmStep = 0;
+    this.bgmTimer = setInterval(() => {
+      if (this.muted) return;
+      const step = this.bgmStep % melody.length;
+      if (step % 8 === 0) {
+        const ch = chords[Math.floor(step / 8) % chords.length];
+        ch.forEach((f, i) => {
+          this.playTone({ freqStart: f, freqEnd: f, duration: 1.45, type: "sine", gain: 0.032, delay: i * 0.04 });
+        });
+      }
+      const m = melody[step];
+      if (m > 0) {
+        // ぽよんと丸いマリンバ風の音色
+        this.playTone({ freqStart: m, freqEnd: m * 1.004, duration: 0.36, type: "sine", gain: 0.065 });
+        this.playTone({ freqStart: m * 2, freqEnd: m * 2, duration: 0.14, type: "triangle", gain: 0.015 });
+      }
+      this.bgmStep++;
+    }, 340);
   }
 
   stopBgm() {
