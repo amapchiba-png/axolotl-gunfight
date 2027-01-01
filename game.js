@@ -7,7 +7,7 @@ const HALF_WORLD = WORLD_SIZE / 2;
 const TOWER_GOAL_X = 95;
 const AXO_LEN = 2.2;
 const BASE_HP = 100;
-const CURRENT_VERSION = "7.5";
+const CURRENT_VERSION = "7.6";
 const CENTER_RADIUS = 214; // 中央山脈と外周9世界の面積が10等分（各10%）で完全均等になる半径！
 const TEAM_COUNT = 5;
 const PER_TEAM = 20; // 全5種類 × 各20人 = 合計100人！
@@ -1932,7 +1932,7 @@ class Fighter {
       if (keys.has("ArrowDown")) this.pitch = Math.max(-1.15, this.pitch - 1.6 * dt);
 
       wantJump = keys.has("Space");
-      wantSlide = keys.has("ShiftLeft") || keys.has("ShiftRight") || keys.has("KeyC");
+      wantSlide = keys.has("ShiftLeft") || keys.has("ShiftRight");
       wantFireHeld = rightMouseDown;
       wantBomb = mouseDown;
       wantHeal = keys.has("KeyE");
@@ -2635,10 +2635,11 @@ function updateCamera() {
   camera.rotation.x = p1.pitch;
   camera.rotation.z = 0;
 
-  // ADSズーム（ライフル・散乱銃チャージ時にスコープズーム！）
-  const targetFov = p1.isCharging ? (p1.weapon.id === "sniper" ? 38 : 54) : 68;
+  // Cキーで拡大ズーム（望遠3倍ズーム！）＆ライフル・散乱銃チャージ時にADSズーム！
+  const isZooming = keys.has("KeyC");
+  const targetFov = isZooming ? 24 : (p1.isCharging ? (p1.weapon.id === "sniper" ? 38 : 54) : 68);
   if (Math.abs(camera.fov - targetFov) > 0.1) {
-    camera.fov += (targetFov - camera.fov) * 0.22;
+    camera.fov += (targetFov - camera.fov) * 0.24;
     camera.updateProjectionMatrix();
   }
 
@@ -2743,8 +2744,9 @@ renderer.domElement.addEventListener("contextmenu", (e) => e.preventDefault());
 window.addEventListener("mousemove", (e) => {
   if (state !== "playing" || !fighters[0]) return;
   if (document.pointerLockElement === renderer.domElement || rightMouseDown || mouseDown) {
-    fighters[0].yaw -= e.movementX * 0.0026;
-    fighters[0].pitch = Math.max(-1.15, Math.min(1.15, fighters[0].pitch - e.movementY * 0.0022));
+    const sens = keys.has("KeyC") ? 0.4 : 1.0; // C拡大中はエイムしやすく感度を自動調整！
+    fighters[0].yaw -= e.movementX * 0.0026 * sens;
+    fighters[0].pitch = Math.max(-1.15, Math.min(1.15, fighters[0].pitch - e.movementY * 0.0022 * sens));
   }
 });
 
