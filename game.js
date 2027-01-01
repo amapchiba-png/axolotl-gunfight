@@ -7,9 +7,26 @@ const HALF_WORLD = WORLD_SIZE / 2;
 const TOWER_GOAL_X = 95;
 const AXO_LEN = 2.2;
 const BASE_HP = 100;
-const CURRENT_VERSION = "8.1";
+const CURRENT_VERSION = "9.0";
 const CENTER_RADIUS = 214; // 中央山脈と外周9世界の面積が10等分（各10%）で完全均等になる半径！
 const SKY_CENTER_RADIUS = 165; // 空の世界：中央の神殿の孤島半径！
+const UNDERGROUND_CENTER_RADIUS = 212; // 地下の世界：中央の苔むした広大な洞窟の半径！
+
+// 🕳️ 地下の世界：中心は「苔むした広々とした洞窟」＋外周7世界！
+const UNDERGROUND_BIOMES = [
+  { id: "ug_onsen",    name: "♨️ 地下温泉の世界",                   color: "#5fa8a0", accent: 0x72efdd }, // 0
+  { id: "ug_channel",  name: "🏛️ 首都圏外郭放水路",                 color: "#6b7785", accent: 0x8ecae6 }, // 1
+  { id: "ug_pitmaze",  name: "🕳️ 穴の迷路の世界",                   color: "#5c4d42", accent: 0xd4a373 }, // 2
+  { id: "ug_ruins",    name: "🗿 古代遺跡の世界",                   color: "#7a7262", accent: 0xffe866 }, // 3
+  { id: "ug_pipes",    name: "🔧 排水管の迷路の世界",               color: "#4a635d", accent: 0x52b788 }, // 4
+  { id: "ug_cave",     name: "🪨 洞窟の世界",                       color: "#3f4252", accent: 0xc79bff }, // 5
+  { id: "ug_sunspring",name: "✨ 光が差す苔むした古代遺跡と泉の世界", color: "#4d8b5a", accent: 0xffe866 }, // 6 (特殊台座50個!)
+];
+const SUNSPRING_CENTER = (() => {
+  const deg = -105 + 6 * (360 / 7) + (180 / 7);
+  const rad = (deg * Math.PI) / 180;
+  return { x: Math.cos(rad) * 380, z: Math.sin(rad) * 380, rad };
+})();
 
 // ☁️ 空の世界：中央の神殿＋周囲6つの浮かぶ孤島！
 const SKY_ISLANDS = [
@@ -73,6 +90,14 @@ const SKY_BIOMES = [
 ];
 
 function getBiomeAt(x, z) {
+  if (config.stageId === "underground_world") {
+    if (Math.hypot(x, z) < UNDERGROUND_CENTER_RADIUS) {
+      return { id: "ug_moss_cave", name: "🌿 苔むした広々とした洞窟の世界", color: "#3d6b4c", accent: 0x74c69d };
+    }
+    const deg = (Math.atan2(z, x) * 180) / Math.PI;
+    const shifted = (deg + 105 + 360) % 360;
+    return UNDERGROUND_BIOMES[Math.floor(shifted / (360 / 7)) % 7];
+  }
   if (config.stageId === "sky_world") {
     let best = SKY_ISLANDS[0], bd = Infinity;
     for (const isl of SKY_ISLANDS) {
@@ -96,8 +121,13 @@ const MAP_META = {
   },
   sky_world: {
     name: "☁️ 空の世界（7世界・牛乳集め）",
-    desc: "空の世界：神殿・木影・雷雨・遊び場・高台・縄文・温泉の7世界！コーヒー牛乳を集めてビーカーに入れ、レアハンマーで敵のビーカーを壊せ！",
+    desc: "空の世界：神殿を中心に浮かぶ7つの孤島！コーヒー牛乳を集めてビーカーに入れ、レアハンマーで敵のビーカーを壊せ！",
     sky: 0xbce6ff, fog: 0xd8f1ff,
+  },
+  underground_world: {
+    name: "🕳️ 地下の世界（8世界・遺跡の破片集め）",
+    desc: "地下の世界：苔むした広大な洞窟を中心に8世界！300個の台座に破片を置いて+1pt、変化した特殊破片を光の泉の50個特殊台座へ運んで+10pt！",
+    sky: 0x242d3d, fog: 0x2b3648,
   },
 };
 
@@ -262,7 +292,7 @@ const fpsRig = new THREE.Group();
 camera.add(fpsRig);
 const fpsWeaponModels = {};
 let fpsDamageMarks = [];
-let fpsMilkMesh = null, fpsHammerMesh = null;
+let fpsMilkMesh = null, fpsHammerMesh = null, fpsShardMesh = null, fpsSpecialShardMesh = null;
 let fpsRecoil = 0;
 
 function buildFpsViewmodel(skin) {
@@ -339,6 +369,24 @@ function buildFpsViewmodel(skin) {
   fhHead.rotation.x = Math.PI / 2; fhHead.position.set(-0.24, -0.05, -0.55); fpsHammerMesh.add(fhHead);
   fpsHammerMesh.visible = false;
   fpsRig.add(fpsHammerMesh);
+
+  // 🏺 地下の世界で運搬中の「遺跡の破片」（一人称手元表示！）
+  fpsShardMesh = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.16, 0),
+    new THREE.MeshStandardMaterial({ color: 0x56cfe1, emissive: 0x00b4d8, emissiveIntensity: 0.45, roughness: 0.3 })
+  );
+  fpsShardMesh.position.set(0, -0.22, -0.56);
+  fpsShardMesh.visible = false;
+  fpsRig.add(fpsShardMesh);
+
+  // ✨ 地下の世界で運搬中の「特殊な破片」（黄金クリスタル・一人称手元表示！）
+  fpsSpecialShardMesh = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.2, 0),
+    new THREE.MeshStandardMaterial({ color: 0xffe866, emissive: 0xffaa00, emissiveIntensity: 0.85, roughness: 0.2 })
+  );
+  fpsSpecialShardMesh.position.set(0, -0.2, -0.56);
+  fpsSpecialShardMesh.visible = false;
+  fpsRig.add(fpsSpecialShardMesh);
 }
 
 function updateFpsWeaponVisibility(weaponId) {
@@ -375,6 +423,30 @@ function createGroundTextureForMap() {
   const g = c.getContext("2d");
   const cx = 512, cy = 512, rad = 760;
   const toC = (v) => ((v + HALF_WORLD) / WORLD_SIZE) * 1024;
+
+  if (config.stageId === "underground_world") {
+    // 🕳️ 地下の世界：外周7世界＋中央「苔むした広々とした洞窟」！
+    const stepDeg = 360 / 7;
+    for (let i = 0; i < 7; i++) {
+      const a0 = ((-105 + i * stepDeg) * Math.PI) / 180;
+      const a1 = ((-105 + (i + 1) * stepDeg) * Math.PI) / 180;
+      g.fillStyle = UNDERGROUND_BIOMES[i].color;
+      g.beginPath(); g.moveTo(cx, cy); g.arc(cx, cy, rad, a0, a1); g.closePath(); g.fill();
+    }
+    // 光の泉の澄んだ水面
+    g.fillStyle = "#56cfe1";
+    g.beginPath(); g.arc(toC(SUNSPRING_CENTER.x), toC(SUNSPRING_CENTER.z), (64 / WORLD_SIZE) * 1024, 0, Math.PI * 2); g.fill();
+    // 地下温泉の水面
+    g.fillStyle = "#72efdd";
+    g.beginPath(); g.arc(toC(25), toC(-380), (58 / WORLD_SIZE) * 1024, 0, Math.PI * 2); g.fill();
+    // 中心：苔むした広々とした洞窟
+    g.fillStyle = "#3d6b4c";
+    g.beginPath(); g.arc(cx, cy, (UNDERGROUND_CENTER_RADIUS / WORLD_SIZE) * 1024, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = "#74c69d"; g.lineWidth = 6; g.stroke();
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
 
   if (config.stageId === "sky_world") {
     // ☁️ 空の世界：外周6世界＋中央神殿のパズルピース！
@@ -657,6 +729,12 @@ function createAxolotlMesh(skin, isSpectator = false, isPlayerModel = false) {
 const POOL_CENTER = { x: 375, z: 0 };
 function getWaterInfoAt(wx, wz) {
   if (customGLTFScene) return { inWater: false, bottomY: 0, surfaceY: 0, biome: "custom" };
+  if (config.stageId === "underground_world") {
+    // ♨️ 地下温泉（北 25, -380）＆ ✨ 光の泉（SUNSPRING_CENTER）
+    if (Math.hypot(wx - 25, wz + 380) < 58) return { inWater: true, bottomY: -1.3, surfaceY: 0.28, biome: "onsen" };
+    if (Math.hypot(wx - SUNSPRING_CENTER.x, wz - SUNSPRING_CENTER.z) < 62) return { inWater: true, bottomY: -1.2, surfaceY: 0.26, biome: "spring" };
+    return { inWater: false, bottomY: 0, surfaceY: 0, biome: "land" };
+  }
   if (config.stageId === "sky_world") {
     // ♨️ 温泉の孤島の露天風呂（北西孤島 -342, -198、半径 56）
     if (Math.hypot(wx + 342, wz + 198) < 56) return { inWater: true, bottomY: -1.4, surfaceY: 0.3, biome: "onsen" };
@@ -1072,6 +1150,117 @@ function buildOpenWorld() {
 
   hudStageName.textContent = meta.name;
 
+  if (config.stageId === "underground_world") {
+    // ===== 🕳️ 地下の世界（中心：苔むした広々とした洞窟 ＋ 外周7世界！） =====
+    floorMesh.visible = true;
+
+    const roofMat = new THREE.MeshStandardMaterial({ color: 0x262e3d, roughness: 0.95, side: THREE.BackSide });
+    const roof = new THREE.Mesh(new THREE.SphereGeometry(620, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), roofMat);
+    roof.scale.set(1, 0.28, 1); roof.position.y = 0; stageGroup.add(roof);
+
+    // ① 🌿 中心：苔むした広々とした洞窟の世界（r < 212・巨大な苔岩柱＆光るクリスタル！）
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2;
+      const px = Math.cos(a) * 145, pz = Math.sin(a) * 145;
+      const pil = new THREE.Mesh(new THREE.CylinderGeometry(7, 10, 82, 8), new THREE.MeshStandardMaterial({ color: 0x45594c, roughness: 0.9 }));
+      pil.position.set(px, 41, pz); stageGroup.add(pil);
+      addMossyBoulder(px + 12, pz - 10, 6.5);
+    }
+    for (let i = 0; i < 14; i++) {
+      const a = (i / 14) * Math.PI * 2 + 0.2, r = 45 + (i % 3) * 48;
+      const cry = new THREE.Mesh(new THREE.OctahedronGeometry(3.2, 0), new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? 0x74c69d : 0x56cfe1 }));
+      cry.position.set(Math.cos(a) * r, 3.2, Math.sin(a) * r); stageGroup.add(cry);
+    }
+    addSteppedPlatform(0, 0, 32, 3.2, 32, 0x4a7856, 0x74c69d);
+
+    const sectorPos = (idx, r) => {
+      const deg = -105 + idx * (360 / 7) + (180 / 7);
+      const rad = (deg * Math.PI) / 180;
+      return { x: Math.cos(rad) * r, z: Math.sin(rad) * r, rad };
+    };
+
+    // ② ♨️ 温泉の世界（セクター0：地下露天風呂＆屋台！）
+    const uOnsenTex = createWaterTexture("rgba(100, 220, 235, 0.72)", "rgba(255,255,255,0.8)", "rgba(255,255,255,0.6)");
+    uOnsenTex.repeat.set(8, 8);
+    const uOnsen = new THREE.Mesh(new THREE.CircleGeometry(58, 28), new THREE.MeshStandardMaterial({ map: uOnsenTex, transparent: true, opacity: 0.78, depthWrite: false }));
+    uOnsen.rotation.x = -Math.PI / 2; uOnsen.position.set(25, 0.28, -380); stageGroup.add(uOnsen);
+    animatedWaters.push({ type: "scroll", tex: uOnsenTex, vx: 0.03, vy: 0.03 });
+    addFoodStall(-50, -380, 0xff597b); addFoodStall(100, -380, 0xffb703);
+
+    // ③ 🏛️ 首都圏外郭放水路（セクター1：地下神殿風の巨大コンクリート柱群！）
+    const chPos = sectorPos(1, 380);
+    const concMat = new THREE.MeshStandardMaterial({ color: 0x7c8794, roughness: 0.85 });
+    for (let r = -2; r <= 2; r++) {
+      for (let c = -2; c <= 2; c++) {
+        const px = chPos.x + c * 42, pz = chPos.z + r * 42;
+        const p = new THREE.Mesh(new THREE.BoxGeometry(8, 64, 12), concMat);
+        p.position.set(px, 32, pz); stageGroup.add(p);
+        stageBoxes.push({ box: new THREE.Box3().setFromObject(p), topY: 64 });
+      }
+    }
+
+    // ④ 🕳️ 穴の迷路の世界（セクター2：石壁と縦穴の迷路！）
+    const pmPos = sectorPos(2, 380);
+    for (let i = 0; i < 12; i++) {
+      const wx = pmPos.x + ((i % 4) - 1.5) * 48, wz = pmPos.z + (Math.floor(i / 4) - 1) * 52;
+      addStageBox(wx, 5.5, wz, i % 2 === 0 ? 34 : 7, 11, i % 2 === 0 ? 7 : 34, 0x6b5b4e, false);
+    }
+
+    // ⑤ 🗿 古代遺跡の世界（セクター3：崩れた神殿柱＆黄金ルーン段差！）
+    const ruPos = sectorPos(3, 380);
+    addSteppedPlatform(ruPos.x, ruPos.z, 42, 4.5, 42, 0x8a8171, 0xffe866);
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2;
+      const col = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 2.8, 18 + (i % 3) * 8, 8), new THREE.MeshStandardMaterial({ color: 0x9c927d }));
+      col.position.set(ruPos.x + Math.cos(a) * 58, 10, ruPos.z + Math.sin(a) * 58); stageGroup.add(col);
+    }
+
+    // ⑥ 🔧 排水管の迷路の世界（セクター4：巨大排水管の迷路！）
+    const dpPos = sectorPos(4, 380);
+    const pipeMat = new THREE.MeshStandardMaterial({ color: 0x3a7d68, metalness: 0.25, roughness: 0.55 });
+    for (let i = 0; i < 10; i++) {
+      const px = dpPos.x + ((i % 3) - 1) * 58, pz = dpPos.z + (Math.floor(i / 3) - 1.5) * 52;
+      const pipe = new THREE.Mesh(new THREE.CylinderGeometry(7.5, 7.5, 42, 12, 1, true), pipeMat);
+      pipe.rotation.z = Math.PI / 2;
+      pipe.rotation.y = (i % 2) * (Math.PI / 2);
+      pipe.position.set(px, 7.5, pz); stageGroup.add(pipe);
+    }
+
+    // ⑦ 🪨 洞窟の世界（セクター5：紫のアメジスト結晶が輝く大洞窟！）
+    const cvPos = sectorPos(5, 380);
+    for (let i = 0; i < 14; i++) {
+      const a = (i / 14) * Math.PI * 2, r = 40 + (i % 3) * 42;
+      const sp = new THREE.Mesh(new THREE.ConeGeometry(4.5, 18 + (i % 3) * 8, 6), new THREE.MeshStandardMaterial({ color: i % 2 === 0 ? 0x9d4edd : 0x4b4e6d, emissive: i % 2 === 0 ? 0x5a189a : 0x000000, emissiveIntensity: 0.45 }));
+      sp.position.set(cvPos.x + Math.cos(a) * r, 9, cvPos.z + Math.sin(a) * r); stageGroup.add(sp);
+    }
+
+    // ⑧ ✨ 光が差す苔むした古代遺跡と泉の世界（セクター6：光の柱＋澄んだ泉＋50個の特殊台座！）
+    const spTex = createWaterTexture("rgba(86, 207, 225, 0.72)", "rgba(255, 250, 200, 0.85)", "rgba(255, 255, 255, 0.7)");
+    spTex.repeat.set(8, 8);
+    const spPool = new THREE.Mesh(new THREE.CircleGeometry(62, 32), new THREE.MeshStandardMaterial({ map: spTex, transparent: true, opacity: 0.76, depthWrite: false }));
+    spPool.rotation.x = -Math.PI / 2; spPool.position.set(SUNSPRING_CENTER.x, 0.26, SUNSPRING_CENTER.z); stageGroup.add(spPool);
+    animatedWaters.push({ type: "scroll", tex: spTex, vx: 0.03, vy: 0.02 });
+    const beamMat = new THREE.MeshBasicMaterial({ color: 0xfff3b0, transparent: true, opacity: 0.2, side: THREE.DoubleSide, depthWrite: false });
+    [[0, 0, 26], [-45, -35, 16], [48, 30, 18]].forEach(([ox, oz, r]) => {
+      const bm = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.65, r * 1.15, 130, 16, 1, true), beamMat);
+      bm.position.set(SUNSPRING_CENTER.x + ox, 65, SUNSPRING_CENTER.z + oz); stageGroup.add(bm);
+    });
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      addMossyBoulder(SUNSPRING_CENTER.x + Math.cos(a) * 82, SUNSPRING_CENTER.z + Math.sin(a) * 82, 7.0);
+    }
+
+    for (let i = 0; i < 20; i++) {
+      const a = (i / 20) * Math.PI * 2, r = i % 2 === 0 ? 190 : 410;
+      addSupplyBin(Math.cos(a) * r, Math.sin(a) * r);
+    }
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2, r = i % 2 === 0 ? 150 : 460;
+      addJumpTower(Math.cos(a) * r, Math.sin(a) * r);
+    }
+    return;
+  }
+
   if (config.stageId === "sky_world") {
     // ===== ☁️ 空の世界：神殿を中心に7つの世界がそれぞれ浮かぶ「孤島」！ =====
     floorMesh.visible = false; // 孤島のあいだは本物の空＆雲海が見える！
@@ -1443,8 +1632,8 @@ function getTowerSurfaceY(x, z) {
 
 function setupTowerForMatch() {
   while (towerGroup.children.length > 0) towerGroup.remove(towerGroup.children[0]);
-  // 空の世界ではトロッコは不可！陸の世界のときのみトロッコを生成
-  towerState.active = config.rule === "tower" && config.stageId !== "sky_world";
+  // 陸の世界のときのみトロッコを生成
+  towerState.active = config.rule === "tower" && config.stageId === "land_world";
   towerState.carts = [];
   towerState.teamScores = [0, 0, 0, 0, 0];
   const activeDefs = RAILWAY_DEFS.slice(0, Math.max(1, Math.min(RAILWAY_DEFS.length, config.courseCount || 18)));
@@ -1870,6 +2059,247 @@ function updateCoffeeMilk(dt) {
   }
 }
 
+// ===== 🏺 地下の世界専用：遺跡の破片集め（台座300個・特殊台座50個・ハンマー盗み・特殊破片粉々破壊！） =====
+const relicGroup = new THREE.Group();
+scene.add(relicGroup);
+const relicState = {
+  active: false,
+  teamPoints: [0, 0, 0, 0, 0],
+  pedestals: [],
+  specialPedestals: [],
+  shards: [],
+  hammers: [],
+  hammerCd: 10,
+  pedGemInst: null,
+  specGemInst: null,
+};
+const TEMP_COLOR = new THREE.Color();
+
+function createRelicShardMesh() {
+  const m = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.82, 0),
+    new THREE.MeshStandardMaterial({ color: 0x56cfe1, emissive: 0x00b4d8, emissiveIntensity: 0.55, roughness: 0.25 })
+  );
+  m.position.y = 1.1;
+  return m;
+}
+
+function spawnRelicShard(x, z) {
+  const sy = getTowerSurfaceY(x, z);
+  const mesh = createRelicShardMesh();
+  mesh.position.set(x, sy + 1.0, z);
+  relicGroup.add(mesh);
+  relicState.shards.push({ x, y: sy + 1.0, z, mesh, phase: Math.random() * 6 });
+}
+
+function spawnUndergroundHammer() {
+  if (relicState.hammers.length >= 3) return;
+  const a = Math.random() * Math.PI * 2, r = 90 + Math.random() * 410;
+  const x = Math.cos(a) * r, z = Math.sin(a) * r;
+  const sy = getTowerSurfaceY(x, z);
+  const mesh = createHammerItemMesh();
+  mesh.position.set(x, sy + 0.6, z);
+  relicGroup.add(mesh);
+  relicState.hammers.push({ x, y: sy + 0.6, z, mesh, phase: Math.random() * 6 });
+}
+
+function setupRelicHuntMode() {
+  while (relicGroup.children.length > 0) relicGroup.remove(relicGroup.children[0]);
+  relicState.active = config.rule === "relic_hunt";
+  relicState.teamPoints = [0, 0, 0, 0, 0];
+  relicState.pedestals = [];
+  relicState.specialPedestals = [];
+  relicState.shards = [];
+  relicState.hammers = [];
+  relicState.hammerCd = 10;
+  relicState.pedGemInst = null;
+  relicState.specGemInst = null;
+  if (!relicState.active) return;
+
+  scene.updateMatrixWorld(true);
+  const dummy = new THREE.Object3D();
+
+  // 1. 全8地下世界に合計300個の「遺跡の台座」を配置（InstancedMeshで超軽量！）
+  const pedBaseInst = new THREE.InstancedMesh(new THREE.CylinderGeometry(1.3, 1.6, 1.2, 8), new THREE.MeshStandardMaterial({ color: 0x8f8a7e, roughness: 0.8 }), 300);
+  const pedGemInst = new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.78, 0), new THREE.MeshBasicMaterial({ color: 0xffffff }), 300);
+
+  for (let i = 0; i < 300; i++) {
+    const golden = i * 2.399963;
+    const r = 42 + Math.sqrt((i + 1) / 300) * 490;
+    const x = Math.cos(golden) * r, z = Math.sin(golden) * r;
+    const sy = getTowerSurfaceY(x, z);
+    dummy.position.set(x, sy + 0.6, z); dummy.scale.set(1, 1, 1); dummy.updateMatrix();
+    pedBaseInst.setMatrixAt(i, dummy.matrix);
+    dummy.position.set(x, sy + 1.85, z); dummy.scale.set(0.001, 0.001, 0.001); dummy.updateMatrix();
+    pedGemInst.setMatrixAt(i, dummy.matrix);
+    pedGemInst.setColorAt(i, TEMP_COLOR.setHex(0x56cfe1));
+    relicState.pedestals.push({ idx: i, x, y: sy, z, placedBy: -1, transformTimer: 0, isSpecialReady: false });
+  }
+  pedBaseInst.instanceMatrix.needsUpdate = true;
+  pedGemInst.instanceMatrix.needsUpdate = true;
+  if (pedGemInst.instanceColor) pedGemInst.instanceColor.needsUpdate = true;
+  relicGroup.add(pedBaseInst, pedGemInst);
+  relicState.pedGemInst = pedGemInst;
+
+  // 2. 「光が差す苔むした古代遺跡と泉の世界」に合計50個の「特殊な遺跡の台座 (+10pt)」！
+  const specBaseInst = new THREE.InstancedMesh(new THREE.CylinderGeometry(1.5, 1.85, 1.5, 8), new THREE.MeshStandardMaterial({ color: 0xffd166, emissive: 0x996515, emissiveIntensity: 0.35, roughness: 0.4 }), 50);
+  const specGemInst = new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.95, 0), new THREE.MeshBasicMaterial({ color: 0xffffff }), 50);
+
+  for (let i = 0; i < 50; i++) {
+    const ring = i < 20 ? 0 : 1;
+    const countInRing = ring === 0 ? 20 : 30;
+    const ang = ((i - (ring === 0 ? 0 : 20)) / countInRing) * Math.PI * 2;
+    const rad = ring === 0 ? 68 : 98;
+    const x = SUNSPRING_CENTER.x + Math.cos(ang) * rad;
+    const z = SUNSPRING_CENTER.z + Math.sin(ang) * rad;
+    const sy = getTowerSurfaceY(x, z);
+    dummy.position.set(x, sy + 0.75, z); dummy.scale.set(1, 1, 1); dummy.updateMatrix();
+    specBaseInst.setMatrixAt(i, dummy.matrix);
+    dummy.position.set(x, sy + 2.2, z); dummy.scale.set(0.001, 0.001, 0.001); dummy.updateMatrix();
+    specGemInst.setMatrixAt(i, dummy.matrix);
+    specGemInst.setColorAt(i, TEMP_COLOR.setHex(0xffe866));
+    relicState.specialPedestals.push({ idx: i, x, y: sy, z, filledBy: -1 });
+  }
+  specBaseInst.instanceMatrix.needsUpdate = true;
+  specGemInst.instanceMatrix.needsUpdate = true;
+  if (specGemInst.instanceColor) specGemInst.instanceColor.needsUpdate = true;
+  relicGroup.add(specBaseInst, specGemInst);
+  relicState.specGemInst = specGemInst;
+
+  for (let i = 0; i < 55; i++) {
+    const a = (i / 55) * Math.PI * 2, r = 65 + (i % 6) * 80;
+    spawnRelicShard(Math.cos(a) * r, Math.sin(a) * r);
+  }
+  spawnUndergroundHammer();
+  spawnUndergroundHammer();
+}
+
+function updateRelicHunt(dt) {
+  if (!relicState.active || state !== "playing") return;
+  const dummy = new THREE.Object3D();
+
+  relicState.hammerCd -= dt;
+  if (relicState.hammerCd <= 0) {
+    relicState.hammerCd = 14 + Math.random() * 10;
+    if (Math.random() < 0.45) spawnUndergroundHammer();
+  }
+
+  for (let i = relicState.shards.length - 1; i >= 0; i--) {
+    const sh = relicState.shards[i];
+    sh.mesh.rotation.y += dt * 2.5;
+    sh.mesh.position.y = sh.y + Math.sin(elapsed * 3.5 + sh.phase) * 0.25;
+    for (const f of fighters) {
+      if (!f.alive || f.carryingShard || f.carryingSpecialShard) continue;
+      if (Math.hypot(f.pos.x - sh.x, f.pos.z - sh.z) < 2.8) {
+        f.carryingShard = true;
+        relicGroup.remove(sh.mesh);
+        relicState.shards.splice(i, 1);
+        if (f.isPlayer) { window.soundFX?.reloadDone(); showTempBanner("🏺 遺跡の破片を拾った！", "撃てない！近くの遺跡の台座に置いて +1 pt！"); }
+        break;
+      }
+    }
+  }
+  if (relicState.shards.length < 44) {
+    const a = Math.random() * Math.PI * 2, r = 60 + Math.random() * 460;
+    spawnRelicShard(Math.cos(a) * r, Math.sin(a) * r);
+  }
+
+  for (let i = relicState.hammers.length - 1; i >= 0; i--) {
+    const hm = relicState.hammers[i];
+    hm.mesh.rotation.y += dt * 3.2;
+    hm.mesh.position.y = hm.y + Math.sin(elapsed * 4 + hm.phase) * 0.35;
+    for (const f of fighters) {
+      if (!f.alive || f.hasHammer) continue;
+      if (Math.hypot(f.pos.x - hm.x, f.pos.z - hm.z) < 2.8) {
+        f.hasHammer = true;
+        relicGroup.remove(hm.mesh);
+        relicState.hammers.splice(i, 1);
+        if (f.isPlayer) { window.soundFX?.chargeReady(); showTempBanner("🔨 レアハンマーGET！", "敵が置いた台座に近づくと破片を盗める！"); }
+        break;
+      }
+    }
+  }
+
+  let pedDirty = false;
+  for (const ped of relicState.pedestals) {
+    if (ped.placedBy !== -1 && !ped.isSpecialReady) {
+      ped.transformTimer -= dt;
+      if (ped.transformTimer <= 0) {
+        if (Math.random() < 0.7) {
+          ped.isSpecialReady = true;
+          dummy.position.set(ped.x, ped.y + 2.0, ped.z); dummy.scale.set(1.35, 1.35, 1.35); dummy.updateMatrix();
+          relicState.pedGemInst.setMatrixAt(ped.idx, dummy.matrix);
+          relicState.pedGemInst.setColorAt(ped.idx, TEMP_COLOR.setHex(0xffe866));
+          pedDirty = true;
+        } else { ped.transformTimer = 14; }
+      }
+    }
+
+    for (const f of fighters) {
+      if (!f.alive) continue;
+      if (Math.abs(f.pos.x - ped.x) > 3.2 || Math.abs(f.pos.z - ped.z) > 3.2) continue;
+
+      if (ped.placedBy === -1 && f.carryingShard) {
+        f.carryingShard = false; ped.placedBy = f.team; ped.isSpecialReady = false; ped.transformTimer = 9 + Math.random() * 10;
+        relicState.teamPoints[f.team] += 1;
+        dummy.position.set(ped.x, ped.y + 1.85, ped.z); dummy.scale.set(1, 1, 1); dummy.updateMatrix();
+        relicState.pedGemInst.setMatrixAt(ped.idx, dummy.matrix);
+        relicState.pedGemInst.setColorAt(ped.idx, TEMP_COLOR.setHex(AXOLOTL_SKINS[f.team].accentHex));
+        pedDirty = true;
+        if (f.isPlayer) { window.soundFX?.win(); showTempBanner("🏺 遺跡の台座に設置！ +1 pt！", "一定時間たつと特殊な破片に変化するかも！"); }
+        break;
+      }
+
+      if (ped.isSpecialReady && ped.placedBy === f.team && !f.carryingShard && !f.carryingSpecialShard) {
+        f.carryingSpecialShard = true; ped.placedBy = -1; ped.isSpecialReady = false;
+        dummy.position.set(ped.x, ped.y + 1.85, ped.z); dummy.scale.set(0.001, 0.001, 0.001); dummy.updateMatrix();
+        relicState.pedGemInst.setMatrixAt(ped.idx, dummy.matrix);
+        pedDirty = true;
+        if (f.isPlayer) { window.soundFX?.awaken(); showTempBanner("✨ 特殊な破片を回収！！", "光の泉の特殊台座へ運んで +10 pt！（倒されると粉々に！）"); }
+        break;
+      }
+
+      if (ped.placedBy !== -1 && ped.placedBy !== f.team && f.hasHammer && !f.carryingShard && !f.carryingSpecialShard) {
+        f.hasHammer = false;
+        relicState.teamPoints[ped.placedBy] = Math.max(0, relicState.teamPoints[ped.placedBy] - 1);
+        ped.placedBy = -1; ped.isSpecialReady = false; f.carryingShard = true;
+        dummy.position.set(ped.x, ped.y + 1.85, ped.z); dummy.scale.set(0.001, 0.001, 0.001); dummy.updateMatrix();
+        relicState.pedGemInst.setMatrixAt(ped.idx, dummy.matrix);
+        pedDirty = true;
+        spawn3DSplash(new THREE.Vector3(ped.x, ped.y + 2, ped.z), 0xffe866, 12);
+        if (f.isPlayer) { window.soundFX?.bombExplode(); showTempBanner("🔨 敵の台座から破片を盗んだ！", "空き台座に置いて自陣の +1 pt にしよう！"); }
+        break;
+      }
+    }
+  }
+  if (pedDirty) {
+    relicState.pedGemInst.instanceMatrix.needsUpdate = true;
+    if (relicState.pedGemInst.instanceColor) relicState.pedGemInst.instanceColor.needsUpdate = true;
+  }
+
+  let specDirty = false;
+  for (const sp of relicState.specialPedestals) {
+    if (sp.filledBy !== -1) continue;
+    for (const f of fighters) {
+      if (!f.alive || !f.carryingSpecialShard) continue;
+      if (Math.abs(f.pos.x - sp.x) < 3.6 && Math.abs(f.pos.z - sp.z) < 3.6) {
+        f.carryingSpecialShard = false; sp.filledBy = f.team; relicState.teamPoints[f.team] += 10;
+        dummy.position.set(sp.x, sp.y + 2.25, sp.z); dummy.scale.set(1.25, 1.25, 1.25); dummy.updateMatrix();
+        relicState.specGemInst.setMatrixAt(sp.idx, dummy.matrix);
+        relicState.specGemInst.setColorAt(sp.idx, TEMP_COLOR.setHex(AXOLOTL_SKINS[f.team].accentHex));
+        specDirty = true;
+        spawn3DSplash(new THREE.Vector3(sp.x, sp.y + 2.5, sp.z), 0xffe866, 20);
+        if (f.isPlayer) { window.soundFX?.win(); showTempBanner("✨ 特殊台座に設置！！ +10 pt！！", `自陣営ポイント：${relicState.teamPoints[f.team]} pt！`); }
+        break;
+      }
+    }
+  }
+  if (specDirty) {
+    relicState.specGemInst.instanceMatrix.needsUpdate = true;
+    if (relicState.specGemInst.instanceColor) relicState.specGemInst.instanceColor.needsUpdate = true;
+  }
+}
+
 // ===== 5種のカラー別ウルトエンティティ =====
 let fans3D = [], homingBombs3D = [], poisonPools3D = [], sushis3D = [];
 
@@ -1990,6 +2420,8 @@ class Fighter {
     this.assignedCartIdx = id % 4;
     this.cartLeaveCd = 0;
     this.carryingMilk = false;
+    this.carryingShard = false;
+    this.carryingSpecialShard = false;
     this.hasHammer = false;
 
     this.kills = 0;
@@ -2030,6 +2462,8 @@ class Fighter {
     this.pumpingCartIdx = -1;
     this.cartLeaveCd = 0;
     this.carryingMilk = false;
+    this.carryingShard = false;
+    this.carryingSpecialShard = false;
     this.hasHammer = false;
     this.streak = 0; this.awakeLevel = 0; this.awakeTimer = 0;
     this.meshObj.root.visible = true;
@@ -2100,6 +2534,15 @@ class Fighter {
       if (this.carryingMilk && milkState.active) {
         this.carryingMilk = false;
         spawnCoffeeMilkBottle(this.pos.x, this.pos.z);
+      }
+      if (this.carryingShard && relicState.active) {
+        this.carryingShard = false;
+        spawnRelicShard(this.pos.x, this.pos.z);
+      }
+      if (this.carryingSpecialShard && relicState.active) {
+        this.carryingSpecialShard = false;
+        spawn3DSplash(this.pos.clone().add(new THREE.Vector3(0, 1.4, 0)), 0xffe866, 24);
+        if (this.isPlayer) showTempBanner("💔 特殊な破片が粉々に…！", "倒されると特殊な破片は砕け散ってしまう！");
       }
       this.hasHammer = false;
       this.alive = false;
@@ -2414,8 +2857,8 @@ class Fighter {
     }
 
     if (wantHeal) this.useShieldBattery();
-    // 🥛 コーヒー牛乳を持っている間は撃てない＆ボム・スペシャルも使えない！
-    if (this.carryingMilk) {
+    // 🥛 コーヒー牛乳・🏺 遺跡の破片・✨ 特殊な破片を持っている間は撃てない！
+    if (this.carryingMilk || this.carryingShard || this.carryingSpecialShard) {
       this.isCharging = false; this.chargeRatio = 0;
     } else {
       if (wantSpecial) this.fireSpecial(aimDir);
@@ -2675,6 +3118,46 @@ function computeAI3D(me, dt) {
     : 0.04;
   const engageRange = Math.max(22, me.weapon.maxDist + 4);
 
+  // 🏺 地下の世界・遺跡の破片集めAI
+  if (relicState.active) {
+    if (me.carryingSpecialShard) {
+      const sp = relicState.specialPedestals.find((p) => p.filledBy === -1);
+      if (sp) {
+        const dP = new THREE.Vector3(sp.x - me.pos.x, 0, sp.z - me.pos.z).normalize();
+        return { moveX: dP.x, moveZ: dP.z, yaw: Math.atan2(dP.x, dP.z), jump: false, shoot: false, bomb: false, special: false, aimDir: dP };
+      }
+    }
+    if (me.carryingShard) {
+      let bestP = null, bd = Infinity;
+      for (let i = 0; i < relicState.pedestals.length; i += 3) {
+        const p = relicState.pedestals[i];
+        if (p.placedBy !== -1) continue;
+        const d = Math.hypot(p.x - me.pos.x, p.z - me.pos.z);
+        if (d < bd) { bd = d; bestP = p; }
+      }
+      if (bestP) {
+        const dP = new THREE.Vector3(bestP.x - me.pos.x, 0, bestP.z - me.pos.z).normalize();
+        return { moveX: dP.x, moveZ: dP.z, yaw: Math.atan2(dP.x, dP.z), jump: false, shoot: false, bomb: false, special: false, aimDir: dP };
+      }
+    }
+    const readySpec = relicState.pedestals.find((p) => p.isSpecialReady && p.placedBy === me.team);
+    if (readySpec && me.id % 3 === 0) {
+      const dP = new THREE.Vector3(readySpec.x - me.pos.x, 0, readySpec.z - me.pos.z).normalize();
+      return { moveX: dP.x, moveZ: dP.z, yaw: Math.atan2(dP.x, dP.z), jump: false, shoot: nearest && bestD < engageRange && Math.random() < shootProb, bomb: false, special: false, aimDir: dP };
+    }
+    if (me.id % 2 === 0 && relicState.shards.length > 0) {
+      let bestSh = null, bd = Infinity;
+      for (const sh of relicState.shards) {
+        const d = Math.hypot(sh.x - me.pos.x, sh.z - me.pos.z);
+        if (d < bd) { bd = d; bestSh = sh; }
+      }
+      if (bestSh && bd < 260) {
+        const dS = new THREE.Vector3(bestSh.x - me.pos.x, 0, bestSh.z - me.pos.z).normalize();
+        return { moveX: dS.x, moveZ: dS.z, yaw: Math.atan2(dS.x, dS.z), jump: false, shoot: nearest && bestD < engageRange && Math.random() < shootProb, bomb: false, special: me.special >= 100 && bestD < 34, aimDir: nearest ? nearest.pos.clone().sub(me.pos).normalize() : dS };
+      }
+    }
+  }
+
   // 🥛 空の世界・コーヒー牛乳集めAI（牛乳を拾って自陣ビーカーへ運ぶ／レアハンマーで敵ビーカー破壊！）
   if (milkState.active) {
     if (me.hasHammer) {
@@ -2794,9 +3277,10 @@ function clearDynamicEntities() {
 }
 
 function startMatch() {
-  // 空の世界ではトロッコ不可 → 自動でコーヒー牛乳集めに切替！
-  if (config.stageId === "sky_world" && config.rule === "tower") config.rule = "coffee_milk";
+  if (config.stageId === "sky_world" && (config.rule === "tower" || config.rule === "relic_hunt")) config.rule = "coffee_milk";
+  if (config.stageId === "underground_world" && (config.rule === "tower" || config.rule === "coffee_milk")) config.rule = "relic_hunt";
   if (config.stageId === "land_world" && config.rule === "coffee_milk") config.stageId = "sky_world";
+  if (config.stageId === "land_world" && config.rule === "relic_hunt") config.stageId = "underground_world";
 
   clearTitleDemo();
   clearDynamicEntities();
@@ -2804,14 +3288,16 @@ function startMatch() {
   setupRing();
   setupTowerForMatch();
   setupCoffeeMilkMode();
+  setupRelicHuntMode();
 
   const playerTeam = config.p1Skin;
   const s1 = AXOLOTL_SKINS[playerTeam];
   const ruleLabel = config.rule === "br" ? "👑 100人 5陣営バトロワ"
+    : config.rule === "relic_hunt" ? "🏺 遺跡の破片集め(地下)"
     : config.rule === "coffee_milk" ? "🥛 コーヒー牛乳集め(空)"
     : config.rule === "tower" ? `🚃 5陣営×${towerState.totalCarts}路線トロッコ`
     : "⚔️ 100人 5陣営チーム戦";
-  matchTimer = config.rule === "coffee_milk" ? 240 : config.rule === "tower" ? (towerState.totalCarts >= 12 ? 420 : 300) : config.rule === "br" ? 240 : 210;
+  matchTimer = (config.rule === "coffee_milk" || config.rule === "relic_hunt") ? 240 : config.rule === "tower" ? (towerState.totalCarts >= 12 ? 420 : 300) : config.rule === "br" ? 240 : 210;
   hudModeTag.textContent = ruleLabel;
 
   // 全5種類のウーパールーパー × 各20人 ＝ 合計100人の超大規模バトル！
@@ -2930,8 +3416,9 @@ function showResult() {
     const alive = tf.filter((f) => f.alive).length;
     const carts = towerState.teamScores[t] || 0;
     const milk = Math.floor(milkState.teamMilk[t] || 0);
-    const score = config.rule === "coffee_milk" ? milk : config.rule === "tower" ? carts : config.rule === "br" ? alive : kills;
-    return { team: t, skin: sk, score, kills, alive, carts, milk };
+    const relic = relicState.teamPoints[t] || 0;
+    const score = config.rule === "relic_hunt" ? relic : config.rule === "coffee_milk" ? milk : config.rule === "tower" ? carts : config.rule === "br" ? alive : kills;
+    return { team: t, skin: sk, score, kills, alive, carts, milk, relic };
   }).sort((a, b) => b.score - a.score || b.kills - a.kills);
 
   const champ = teamRanks[0];
@@ -2939,7 +3426,7 @@ function showResult() {
   const rivalRank = teamRanks.find((r) => r.team !== playerTeam) || teamRanks[1];
   const win0 = champ.team === playerTeam;
   const v1 = myRank.score + 0.1, v2 = rivalRank.score + 0.1;
-  const unit = config.rule === "coffee_milk" ? "本(牛乳)" : config.rule === "tower" ? "本" : config.rule === "br" ? "人生存" : "キル";
+  const unit = config.rule === "relic_hunt" ? "pt(遺跡)" : config.rule === "coffee_milk" ? "本(牛乳)" : config.rule === "tower" ? "本" : config.rule === "br" ? "人生存" : "キル";
   const label1 = `${myRank.skin.name}団 ${myRank.score}${unit}`;
   const label2 = `${rivalRank.skin.name}団 ${rivalRank.score}${unit}`;
 
@@ -2969,7 +3456,7 @@ function showResult() {
   document.getElementById("resultStats").innerHTML = teamRanks
     .map((r, idx) => `<div style="display:flex;justify-content:space-between;color:${r.skin.accentLight}">
       <span><b>#${idx + 1} ${r.skin.name}団</b>${r.team === playerTeam ? " ★あなた" : ""}</span>
-      <span>${config.rule === "coffee_milk" ? `牛乳 ${r.milk}本` : `トロッコ ${r.carts}本`} / ${r.kills}キル / 生存 ${r.alive}</span>
+      <span>${config.rule === "relic_hunt" ? `遺跡 ${r.relic}pt` : config.rule === "coffee_milk" ? `牛乳 ${r.milk}本` : `トロッコ ${r.carts}本`} / ${r.kills}キル / 生存 ${r.alive}</span>
     </div>`).join("");
   resultOverlay.classList.remove("hidden");
 }
@@ -2980,8 +3467,33 @@ function drawMiniMap() {
   const cx = w / 2, cy = h / 2;
   const toM = (val) => ((val + HALF_WORLD) / WORLD_SIZE) * w;
 
-  // 陸（10世界）＆空（神殿を中心とする7つの浮かぶ孤島！）をミニマップに表示！
-  if (config.stageId === "sky_world") {
+  // 陸（10世界）・空（7孤島）・地下（8世界）をミニマップに表示！
+  if (config.stageId === "underground_world") {
+    const stepDeg = 360 / 7;
+    for (let i = 0; i < 7; i++) {
+      const a0 = ((-105 + i * stepDeg) * Math.PI) / 180;
+      const a1 = ((-105 + (i + 1) * stepDeg) * Math.PI) / 180;
+      miniMapCtx.fillStyle = UNDERGROUND_BIOMES[i].color;
+      miniMapCtx.globalAlpha = 0.65;
+      miniMapCtx.beginPath(); miniMapCtx.moveTo(cx, cy); miniMapCtx.arc(cx, cy, w * 0.72, a0, a1); miniMapCtx.closePath(); miniMapCtx.fill();
+    }
+    miniMapCtx.globalAlpha = 0.88;
+    miniMapCtx.fillStyle = "#3d6b4c";
+    miniMapCtx.beginPath(); miniMapCtx.arc(cx, cy, (UNDERGROUND_CENTER_RADIUS / WORLD_SIZE) * w, 0, Math.PI * 2); miniMapCtx.fill();
+    miniMapCtx.globalAlpha = 1.0;
+    miniMapCtx.strokeStyle = "#ffe866"; miniMapCtx.lineWidth = 2.0;
+    miniMapCtx.beginPath(); miniMapCtx.arc(toM(SUNSPRING_CENTER.x), toM(SUNSPRING_CENTER.z), (98 / WORLD_SIZE) * w, 0, Math.PI * 2); miniMapCtx.stroke();
+    if (relicState.active) {
+      for (const sh of relicState.shards) {
+        miniMapCtx.fillStyle = "#56cfe1";
+        miniMapCtx.fillRect(toM(sh.x) - 1, toM(sh.z) - 1, 2, 2);
+      }
+      for (const hm of relicState.hammers) {
+        miniMapCtx.fillStyle = "#ffe866";
+        miniMapCtx.beginPath(); miniMapCtx.arc(toM(hm.x), toM(hm.z), 3.4, 0, Math.PI * 2); miniMapCtx.fill();
+      }
+    }
+  } else if (config.stageId === "sky_world") {
     miniMapCtx.fillStyle = "#5ba4d6";
     miniMapCtx.fillRect(0, 0, w, h);
     // 6本の虹の空中ブリッジ
@@ -3078,7 +3590,8 @@ function updateHud() {
   const playerTeam = p1.team;
   rosterT1.innerHTML = fighters.filter((f) => f.team === playerTeam).map((f) => `<div class="roster-chip ${f.alive ? "" : "dead"}" style="background:${f.skin.accent}">${f.shortTag}</div>`).join("");
   rosterT2.innerHTML = AXOLOTL_SKINS.map((sk, t) => {
-    const sc = config.rule === "coffee_milk" ? Math.floor(milkState.teamMilk[t])
+    const sc = config.rule === "relic_hunt" ? relicState.teamPoints[t]
+      : config.rule === "coffee_milk" ? Math.floor(milkState.teamMilk[t])
       : config.rule === "tower" ? towerState.teamScores[t]
       : fighters.filter((f) => f.team === t && f.alive).length;
     return `<div class="roster-chip" style="background:${sk.accent};width:auto;padding:0 6px;border-radius:10px;font-size:10px;">${sk.name.slice(0, 1)}:${sc}</div>`;
@@ -3110,6 +3623,19 @@ function updateHud() {
     turfP1Bar.style.width = `${(a0 / tot) * 100}%`; turfP2Bar.style.width = `${(aOther / tot) * 100}%`;
     turfP1Text.textContent = `自陣営 ${a0}`; turfP2Text.textContent = `他4陣営 ${aOther}`;
     ringWarning.classList.toggle("hidden", !(p1.alive && Math.hypot(p1.pos.x, p1.pos.z) > ringState.radius));
+  } else if (config.rule === "relic_hunt") {
+    const myPt = relicState.teamPoints[playerTeam];
+    const bestOther = Math.max(...relicState.teamPoints.filter((_, t) => t !== playerTeam));
+    const tot = Math.max(1, myPt + bestOther);
+    turfP1Bar.style.width = myPt + bestOther === 0 ? "50%" : `${(myPt / tot) * 100}%`;
+    turfP2Bar.style.width = myPt + bestOther === 0 ? "50%" : `${(bestOther / tot) * 100}%`;
+    turfP1Text.textContent = `自陣営 ${myPt} pt`;
+    turfP2Text.textContent = `ライバル最大 ${bestOther} pt`;
+    if (p1.carryingSpecialShard) hudModeTag.textContent = "✨ 特殊破片運搬中！光の泉の特殊台座へ(+10pt)！";
+    else if (p1.carryingShard) hudModeTag.textContent = "🏺 破片運搬中！(撃てない → 遺跡の台座へ+1pt！)";
+    else if (p1.hasHammer) hudModeTag.textContent = "🔨 ハンマー所持！敵の台座から破片を盗め！";
+    else hudModeTag.textContent = "🏺 遺跡の破片を集めて台座に置こう！";
+    ringWarning.classList.add("hidden");
   } else if (config.rule === "coffee_milk") {
     const myMilk = Math.floor(milkState.teamMilk[playerTeam]);
     const bestOther = Math.floor(Math.max(...milkState.teamMilk.filter((_, t) => t !== playerTeam)));
@@ -3165,7 +3691,10 @@ function updateCamera() {
   fpsRig.visible = p1.alive && p1.pumpingCartIdx < 0;
   if (fpsMilkMesh) fpsMilkMesh.visible = Boolean(p1.carryingMilk);
   if (fpsHammerMesh) fpsHammerMesh.visible = Boolean(p1.hasHammer);
-  for (const [wid, m] of Object.entries(fpsWeaponModels)) m.visible = !p1.carryingMilk && wid === p1.weapon.id;
+  if (fpsShardMesh) fpsShardMesh.visible = Boolean(p1.carryingShard);
+  if (fpsSpecialShardMesh) fpsSpecialShardMesh.visible = Boolean(p1.carryingSpecialShard);
+  const holdingObj = p1.carryingMilk || p1.carryingShard || p1.carryingSpecialShard;
+  for (const [wid, m] of Object.entries(fpsWeaponModels)) m.visible = !holdingObj && wid === p1.weapon.id;
 
   const spd = Math.hypot(p1.vel.x, p1.vel.z);
   const walkBob = p1.onGround && spd > 0.6 && p1.slideTimer <= 0 ? Math.sin(elapsed * 12) * 0.08 : 0;
@@ -3330,11 +3859,13 @@ function setupUI() {
     customStageStatus.textContent = "ここに .glb ファイルをドロップ、またはクリックして選択";
     btnClearStage.classList.add("hidden");
     document.querySelectorAll("#stageGroup .choice-btn").forEach((x) => x.classList.toggle("active", x === b));
-    // 空の世界ではトロッコ不可 → コーヒー牛乳集めに自動切替！陸の世界ではトロッコへ
-    if (config.stageId === "sky_world" && config.rule === "tower") {
+    if (config.stageId === "sky_world" && (config.rule === "tower" || config.rule === "relic_hunt")) {
       config.rule = "coffee_milk";
       document.querySelectorAll("#ruleGroup .choice-btn").forEach((x) => x.classList.toggle("active", x.dataset.rule === "coffee_milk"));
-    } else if (config.stageId === "land_world" && config.rule === "coffee_milk") {
+    } else if (config.stageId === "underground_world" && (config.rule === "tower" || config.rule === "coffee_milk")) {
+      config.rule = "relic_hunt";
+      document.querySelectorAll("#ruleGroup .choice-btn").forEach((x) => x.classList.toggle("active", x.dataset.rule === "relic_hunt"));
+    } else if (config.stageId === "land_world" && (config.rule === "coffee_milk" || config.rule === "relic_hunt")) {
       config.rule = "tower";
       document.querySelectorAll("#ruleGroup .choice-btn").forEach((x) => x.classList.toggle("active", x.dataset.rule === "tower"));
     }
@@ -3349,7 +3880,12 @@ function setupUI() {
       stageDesc.textContent = MAP_META.sky_world.desc;
       document.querySelectorAll("#stageGroup .choice-btn").forEach((x) => x.classList.toggle("active", x.dataset.stage === "sky_world"));
       buildOpenWorld();
-    } else if (config.rule === "tower" && config.stageId === "sky_world") {
+    } else if (config.rule === "relic_hunt" && config.stageId !== "underground_world") {
+      config.stageId = "underground_world";
+      stageDesc.textContent = MAP_META.underground_world.desc;
+      document.querySelectorAll("#stageGroup .choice-btn").forEach((x) => x.classList.toggle("active", x.dataset.stage === "underground_world"));
+      buildOpenWorld();
+    } else if (config.rule === "tower" && config.stageId !== "land_world") {
       config.stageId = "land_world";
       stageDesc.textContent = MAP_META.land_world.desc;
       document.querySelectorAll("#stageGroup .choice-btn").forEach((x) => x.classList.toggle("active", x.dataset.stage === "land_world"));
@@ -3701,6 +4237,7 @@ function animate(now) {
     for (const f of fighters) f.update(dt);
     updateTower(dt);
     updateCoffeeMilk(dt);
+    updateRelicHunt(dt);
 
     // 3D弾丸更新（線分ヒット判定・インクなし！）
     for (let i = bullets3D.length - 1; i >= 0; i--) {
