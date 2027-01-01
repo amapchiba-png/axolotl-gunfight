@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>AXOLOTL LEGENDS 3D — オープンワールド・ウーパールーパー銃撃戦</title>
-  <link rel="stylesheet" href="style.css?v=6.1" />
+  <link rel="stylesheet" href="style.css?v=6.2" />
   <script type="importmap">
     {
       "imports": {
@@ -137,6 +137,15 @@
             </div>
 
             <div class="sub-setting">
+              <h4>トロッコのコース数（各世界に1〜2個・最大18コース！）</h4>
+              <div class="btn-group" id="courseCountGroup">
+                <button class="choice-btn small" data-courses="4">4コース</button>
+                <button class="choice-btn small" data-courses="10">10コース</button>
+                <button class="choice-btn small active" data-courses="18">18コース(最大)</button>
+              </div>
+            </div>
+
+            <div class="sub-setting">
               <h4>AIの強さ</h4>
               <div class="btn-group" id="diffGroup">
                 <button class="choice-btn small" data-diff="easy">ゆるめ</button>
@@ -262,7 +271,7 @@
     </div>
   </div>
 
-  <script src="audio.js?v=6.1"></script>
-  <script type="module" src="game.js?v=6.1"></script>
+  <script src="audio.js?v=6.2"></script>
+  <script type="module" src="game.js?v=6.2"></script>
 </body>
 </html>

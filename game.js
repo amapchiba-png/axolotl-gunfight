@@ -7,7 +7,7 @@ const HALF_WORLD = WORLD_SIZE / 2;
 const TOWER_GOAL_X = 95;
 const AXO_LEN = 2.2;
 const BASE_HP = 100;
-const CURRENT_VERSION = "6.1";
+const CURRENT_VERSION = "6.2";
 
 const PUZZLE_BIOMES = [
   { id: "autumn",    name: "🍁 紅葉の世界",         color: "#d96b38", accent: 0xe85d2a }, // 0: 北 (-80°)
@@ -175,6 +175,7 @@ const btnUpdateApp = document.getElementById("btnUpdateApp");
 const config = {
   rule: "tower", // 'tower' | 'tdm' | 'br'
   stageId: "puzzle_world",
+  courseCount: 18, // 4 | 10 | 18 (最大18コース！)
   difficulty: "normal",
   p1Skin: 0,
   p2Skin: 1,
@@ -997,22 +998,34 @@ const towerState = {
 };
 
 const RAILWAY_DEFS = [
-  {
-    name: "1号線（紅葉→山脈→都市）", color: 0xff6b9d, hexStr: "#ff6b9d",
-    pts: [[-110, -325], [-45, -230], [-20, -135], [-18, -35], [-15, 65], [15, 165], [55, 255], [90, 325]],
-  },
-  {
-    name: "2号線（砂漠→桜→南国→プール南）", color: 0xffe866, hexStr: "#ffe866",
-    pts: [[-325, -95], [-235, -35], [-185, 65], [-115, 145], [-20, 140], [115, 130], [235, 115], [325, 85]],
-  },
-  {
-    name: "3号線（ジャングル→プール外周→南国→雪）", color: 0x4cc9f0, hexStr: "#4cc9f0",
-    pts: [[155, -325], [185, -225], [295, -135], [305, 5], [265, 135], [155, 225], [5, 265], [-145, 315]],
-  },
-  {
-    name: "4号線（荒野→紅葉→ジャングル→山脈→桜）", color: 0x4ff27c, hexStr: "#4ff27c",
-    pts: [[-295, -225], [-210, -275], [-65, -295], [75, -285], [175, -150], [115, -45], [55, 60], [-145, 175], [-275, 235]],
-  },
+  // 🍁 紅葉の世界 (2コース)
+  { name: "1号線（紅葉・西縦断）", color: 0xe63946, hexStr: "#e63946", pts: [[-110, -325], [-55, -245], [-20, -145], [-18, -35], [-15, 65], [15, 165], [55, 255], [90, 325]] },
+  { name: "2号線（紅葉・鳥居エクスプレス）", color: 0xf77f00, hexStr: "#f77f00", pts: [[-155, -305], [-75, -265], [5, -230], [75, -210], [145, -155], [215, -95], [305, -55]] },
+  // 🌿 ジャングルの世界 (2コース)
+  { name: "3号線（ジャングル・巨木横断）", color: 0x2ec46b, hexStr: "#2ec46b", pts: [[155, -325], [185, -225], [295, -135], [305, 5], [265, 135], [155, 225], [5, 265], [-145, 315]] },
+  { name: "4号線（ジャングル遺跡→雪）", color: 0x52b788, hexStr: "#52b788", pts: [[95, -325], [135, -220], [110, -110], [55, -20], [15, 85], [-45, 185], [-115, 285]] },
+  // 🌊 プールリゾートの世界 (2コース)
+  { name: "5号線（プール北・屋台通り）", color: 0x3ad6ff, hexStr: "#3ad6ff", pts: [[-315, -120], [-200, -115], [-95, -105], [35, -100], [155, -88], [265, -82], [328, -70]] },
+  { name: "6号線（プール外周グランド）", color: 0x00b4d8, hexStr: "#00b4d8", pts: [[245, -275], [295, -175], [318, -55], [322, 45], [285, 155], [215, 245], [135, 310]] },
+  // 🌺 南国リゾートの世界 (2コース)
+  { name: "7号線（南国ビーチ→砂漠）", color: 0xff8fab, hexStr: "#ff8fab", pts: [[-325, -95], [-235, -35], [-185, 65], [-115, 145], [-20, 140], [115, 130], [235, 115], [325, 85]] },
+  { name: "8号線（南国コテージ→紅葉）", color: 0xffb703, hexStr: "#ffb703", pts: [[295, 215], [225, 195], [145, 110], [95, 10], [85, -105], [55, -215], [15, -320]] },
+  // 🏙️ 都市の世界 (2コース)
+  { name: "9号線（都市メインストリート）", color: 0x8ecae6, hexStr: "#8ecae6", pts: [[-195, 285], [-95, 235], [-5, 215], [85, 225], [175, 245], [255, 255]] },
+  { name: "10号線（都市ビル街→北山脈）", color: 0xc79bff, hexStr: "#c79bff", pts: [[135, 325], [85, 225], [40, 125], [25, 20], [15, -85], [-25, -195], [-65, -315]] },
+  // ❄️ 雪の世界 (2コース)
+  { name: "11号線（雪山ゲレンデ横断）", color: 0xa8e0ff, hexStr: "#a8e0ff", pts: [[-265, 245], [-175, 215], [-95, 195], [-5, 170], [95, 165], [195, 185], [285, 165]] },
+  { name: "12号線（雪だるま→ジャングル）", color: 0x72efdd, hexStr: "#72efdd", pts: [[-185, 315], [-135, 215], [-85, 115], [-45, 15], [35, -75], [125, -165], [215, -265]] },
+  // 🌸 桜の世界 (2コース)
+  { name: "13号線（満開桜並木ライン）", color: 0xff9ec4, hexStr: "#ff9ec4", pts: [[-325, 115], [-235, 95], [-145, 75], [-55, 75], [45, 80], [155, 75], [295, 65]] },
+  { name: "14号線（桜あずまや→東リゾート）", color: 0xff6b9d, hexStr: "#ff6b9d", pts: [[-315, 175], [-215, 125], [-125, 55], [-65, -25], [25, -65], [135, -65], [295, -45]] },
+  // 🏜️ 砂漠の世界 (2コース)
+  { name: "15号線（黄金ピラミッド横断）", color: 0xffe866, hexStr: "#ffe866", pts: [[-325, -35], [-235, -20], [-145, -10], [-65, 10], [45, 15], [150, 25], [315, 25]] },
+  { name: "16号線（オアシス→南都市）", color: 0xf4a261, hexStr: "#f4a261", pts: [[-315, -165], [-225, -95], [-155, 5], [-95, 105], [-35, 205], [25, 315]] },
+  // 🤠 荒野の世界 (1コース)
+  { name: "17号線（荒野・赤岩メサ横断）", color: 0xd96b38, hexStr: "#d96b38", pts: [[-295, -225], [-210, -275], [-65, -295], [75, -285], [175, -150], [115, -45], [55, 60], [-145, 175], [-275, 235]] },
+  // 🏔️ 中央大山脈の世界 (1コース)
+  { name: "18号線（中央大山脈エクスプレス）", color: 0x4ff27c, hexStr: "#4ff27c", pts: [[-295, -285], [-185, -175], [-85, -85], [0, 0], [85, 85], [185, 175], [285, 285]] },
 ];
 const GATE_PROGS = [-0.72, -0.44, -0.16, 0.16, 0.44, 0.72]; // 各路線に6つの関門（次の線路への移り変わりゲート！）
 
@@ -1039,38 +1052,39 @@ function setupTowerForMatch() {
   towerState.carts = [];
   towerState.completedTeam0 = 0;
   towerState.completedTeam1 = 0;
-  towerState.totalCarts = RAILWAY_DEFS.length;
+  const activeDefs = RAILWAY_DEFS.slice(0, Math.max(1, Math.min(RAILWAY_DEFS.length, config.courseCount || 18)));
+  towerState.totalCarts = activeDefs.length;
   if (!towerState.active) return;
 
   scene.updateMatrixWorld(true);
   const sleeperMat = new THREE.MeshStandardMaterial({ color: 0x8b5a2b, roughness: 0.85 });
   const woodMat = new THREE.MeshStandardMaterial({ color: 0xd99b52, roughness: 0.6 });
   const darkIron = new THREE.MeshStandardMaterial({ color: 0x3b4252, metalness: 0.6, roughness: 0.35 });
+  const sleeperMatrices = [];
+  const dummy = new THREE.Object3D();
 
-  RAILWAY_DEFS.forEach((def, idx) => {
+  activeDefs.forEach((def, idx) => {
     const curve = new THREE.CatmullRomCurve3(def.pts.map(([x, z]) => new THREE.Vector3(x, 0, z)));
     const leftPts = [], rightPts = [];
-    const steps = 120;
+    const steps = 44;
     for (let i = 0; i <= steps; i++) {
       const t = i / steps;
       const p = curve.getPoint(t);
-      const pNext = curve.getPoint(Math.min(1, t + 0.008));
+      const pNext = curve.getPoint(Math.min(1, t + 0.015));
       const sy = getTowerSurfaceY(p.x, p.z);
       const dx = pNext.x - p.x, dz = pNext.z - p.z;
       const len = Math.max(0.001, Math.hypot(dx, dz));
       const nx = -dz / len, nz = dx / len;
       leftPts.push(new THREE.Vector3(p.x + nx * 1.15, sy + 0.2, p.z + nz * 1.15));
       rightPts.push(new THREE.Vector3(p.x - nx * 1.15, sy + 0.2, p.z - nz * 1.15));
-      if (i % 2 === 0) {
-        const sl = new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.14, 0.55), sleeperMat);
-        sl.position.set(p.x, sy + 0.08, p.z);
-        sl.rotation.y = Math.atan2(dx, dz);
-        towerGroup.add(sl);
-      }
+      dummy.position.set(p.x, sy + 0.08, p.z);
+      dummy.rotation.set(0, Math.atan2(dx, dz), 0);
+      dummy.updateMatrix();
+      sleeperMatrices.push(dummy.matrix.clone());
     }
-    const railMat = new THREE.MeshStandardMaterial({ color: def.color, metalness: 0.45, roughness: 0.35 });
-    towerGroup.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(leftPts), 140, 0.14, 5, false), railMat));
-    towerGroup.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rightPts), 140, 0.14, 5, false), railMat));
+    const railMat = new THREE.MeshStandardMaterial({ color: def.color, metalness: 0.4, roughness: 0.38 });
+    towerGroup.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(leftPts), 54, 0.14, 4, false), railMat));
+    towerGroup.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rightPts), 54, 0.14, 4, false), railMat));
 
     // 🚧 6つの関門（次の線路へ移り替わるポイント切替アーチ！）
     const gates = GATE_PROGS.map((gp, gIdx) => {
@@ -1135,6 +1149,14 @@ function setupTowerForMatch() {
       mover, beaconMesh: beacon, rimMesh: rim, leverGroup, wheels, pumpPhase: 0,
     });
   });
+
+  // 全コースの枕木を1つのInstancedMeshにまとめて超軽量60FPS描画！
+  if (sleeperMatrices.length > 0) {
+    const inst = new THREE.InstancedMesh(new THREE.BoxGeometry(3.0, 0.14, 0.55), sleeperMat, sleeperMatrices.length);
+    sleeperMatrices.forEach((m, i) => inst.setMatrixAt(i, m));
+    inst.instanceMatrix.needsUpdate = true;
+    towerGroup.add(inst);
+  }
 }
 
 function updateTower(dt) {
@@ -2067,8 +2089,8 @@ function startMatch() {
 
   const s1 = AXOLOTL_SKINS[config.p1Skin];
   const s2 = AXOLOTL_SKINS[config.p2Skin];
-  const ruleLabel = config.rule === "br" ? "👑 40人バトロワ" : config.rule === "tower" ? "🚃 4路線トロッコ大横断" : "⚔️ 20v20 チーム戦";
-  matchTimer = config.rule === "tower" ? 300 : config.rule === "br" ? 210 : 180;
+  const ruleLabel = config.rule === "br" ? "👑 40人バトロワ" : config.rule === "tower" ? `🚃 ${towerState.totalCarts}路線トロッコ大横断` : "⚔️ 20v20 チーム戦";
+  matchTimer = config.rule === "tower" ? (towerState.totalCarts >= 12 ? 360 : 300) : config.rule === "br" ? 210 : 180;
   hudModeTag.textContent = ruleLabel;
 
   // 1グループ 20人 × 2チーム = 計40体のウーパーを全10世界＆4路線へ配置！
@@ -2484,6 +2506,10 @@ function setupUI() {
   document.querySelectorAll("#ruleGroup .choice-btn").forEach((b) => b.addEventListener("click", () => {
     config.rule = b.dataset.rule;
     document.querySelectorAll("#ruleGroup .choice-btn").forEach((x) => x.classList.toggle("active", x === b));
+  }));
+  document.querySelectorAll("#courseCountGroup .choice-btn").forEach((b) => b.addEventListener("click", () => {
+    config.courseCount = Number(b.dataset.courses) || 18;
+    document.querySelectorAll("#courseCountGroup .choice-btn").forEach((x) => x.classList.toggle("active", x === b));
   }));
   document.querySelectorAll("#diffGroup .choice-btn").forEach((b) => b.addEventListener("click", () => {
     config.difficulty = b.dataset.diff;
