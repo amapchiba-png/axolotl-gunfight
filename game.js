@@ -7,7 +7,7 @@ const HALF_WORLD = WORLD_SIZE / 2;
 const TOWER_GOAL_X = 95;
 const AXO_LEN = 2.2;
 const BASE_HP = 100;
-const CURRENT_VERSION = "7.6";
+const CURRENT_VERSION = "7.7";
 const CENTER_RADIUS = 214; // 中央山脈と外周9世界の面積が10等分（各10%）で完全均等になる半径！
 const TEAM_COUNT = 5;
 const PER_TEAM = 20; // 全5種類 × 各20人 = 合計100人！
@@ -2322,6 +2322,7 @@ function clearDynamicEntities() {
 }
 
 function startMatch() {
+  clearTitleDemo();
   clearDynamicEntities();
   buildOpenWorld();
   setupRing();
@@ -2613,9 +2614,9 @@ function updateHud() {
 function updateCamera() {
   if (state === "title") {
     fpsRig.visible = false;
-    const a = elapsed * 0.14;
-    camera.position.set(Math.cos(a) * 280, 115, Math.sin(a) * 280);
-    camera.lookAt(0, 12, 0);
+    const a = elapsed * 0.22;
+    camera.position.set(Math.cos(a) * 76, 26 + Math.sin(elapsed * 0.45) * 6, Math.sin(a) * 76);
+    camera.lookAt(0, 3.5, 0);
     return;
   }
   const p1 = fighters[0];
@@ -2824,6 +2825,7 @@ function setupUI() {
     state = "title"; window.soundFX?.stopBgm(); document.exitPointerLock?.();
     [hud, killFeed, weaponBar, crosshair, lockHint, miniMapCanvas, ringWarning, pauseOverlay, resultOverlay].forEach((e) => e.classList.add("hidden"));
     hideBanner(); titleOverlay.classList.remove("hidden");
+    setupTitleDemo();
   };
   document.getElementById("btnBackTitlePause").addEventListener("click", backTitle);
   document.getElementById("btnBackTitleResult").addEventListener("click", backTitle);
@@ -2886,9 +2888,125 @@ function togglePause() {
   else if (state === "paused") { state = "playing"; pauseOverlay.classList.add("hidden"); safePointerLock(); }
 }
 
+// ===== 🎬 タイトル背景：ライブ・バトロワ観戦デモ（5陣営25体＋収縮リング＋銃撃戦！） =====
+const titleDemoGroup = new THREE.Group();
+scene.add(titleDemoGroup);
+let demoFighters = [], demoBullets = [], demoBeams = [], demoRingMesh = null, demoRingRadius = 64;
+
+function clearTitleDemo() {
+  while (titleDemoGroup.children.length > 0) titleDemoGroup.remove(titleDemoGroup.children[0]);
+  demoFighters = []; demoBullets = []; demoBeams = []; demoRingMesh = null;
+}
+
+function setupTitleDemo() {
+  clearTitleDemo();
+  const rGeo = new THREE.CylinderGeometry(1, 1, 32, 48, 1, true);
+  const rMat = new THREE.MeshBasicMaterial({ color: 0xff2e55, transparent: true, opacity: 0.34, side: THREE.DoubleSide, depthWrite: false });
+  demoRingMesh = new THREE.Mesh(rGeo, rMat);
+  demoRingMesh.position.y = 16;
+  demoRingRadius = 64;
+  demoRingMesh.scale.set(demoRingRadius, 1, demoRingRadius);
+  titleDemoGroup.add(demoRingMesh);
+
+  const wIds = ["ar", "shotgun", "sniper", "smg"];
+  for (let i = 0; i < 25; i++) {
+    const team = i % 5;
+    const skin = AXOLOTL_SKINS[team];
+    const m = createAxolotlMesh(skin, false, false);
+    const wId = wIds[i % 4];
+    for (const [k, gm] of Object.entries(m.gunModels)) gm.visible = k === wId;
+    const a = (i / 25) * Math.PI * 2;
+    const r = 16 + (i % 4) * 10;
+    const pos = new THREE.Vector3(Math.cos(a) * r, 0, Math.sin(a) * r);
+    m.root.position.copy(pos);
+    titleDemoGroup.add(m.root);
+    demoFighters.push({
+      team, skin, wId, mesh: m, pos,
+      yaw: a + Math.PI, velY: 0, strafe: i % 2 === 0 ? 1 : -1,
+      fireCd: Math.random() * 0.9, jumpCd: 1 + Math.random() * 3,
+    });
+  }
+}
+
+function updateTitleDemo(dt) {
+  if (!demoRingMesh) return;
+  demoRingRadius -= 2.2 * dt;
+  if (demoRingRadius < 24) demoRingRadius = 64;
+  demoRingMesh.scale.set(demoRingRadius, 1, demoRingRadius);
+
+  for (const df of demoFighters) {
+    let target = null, bestD = Infinity;
+    for (const o of demoFighters) {
+      if (o.team === df.team) continue;
+      const d = df.pos.distanceTo(o.pos);
+      if (d < bestD) { bestD = d; target = o; }
+    }
+    const distC = Math.hypot(df.pos.x, df.pos.z);
+    let mx = 0, mz = 0;
+    if (distC > demoRingRadius - 5) {
+      mx = -df.pos.x / distC; mz = -df.pos.z / distC;
+    } else if (target) {
+      const dx = target.pos.x - df.pos.x, dz = target.pos.z - df.pos.z;
+      const d = Math.max(0.1, Math.hypot(dx, dz));
+      df.yaw = Math.atan2(dx, dz);
+      mx = (-dz / d) * df.strafe + (d > 22 ? dx / d * 0.6 : -dx / d * 0.4);
+      mz = (dx / d) * df.strafe + (d > 22 ? dz / d * 0.6 : -dz / d * 0.4);
+    }
+    const ml = Math.hypot(mx, mz);
+    if (ml > 0.01) { df.pos.x += (mx / ml) * 11 * dt; df.pos.z += (mz / ml) * 11 * dt; }
+
+    df.jumpCd -= dt;
+    if (df.jumpCd <= 0 && df.pos.y <= 0.05) { df.velY = 8.5; df.jumpCd = 1.8 + Math.random() * 2.5; }
+    df.velY -= 22 * dt;
+    df.pos.y = Math.max(0, df.pos.y + df.velY * dt);
+    if (df.pos.y === 0) df.velY = 0;
+
+    df.mesh.root.position.copy(df.pos);
+    df.mesh.root.rotation.y = df.yaw;
+    const sq = Math.sin(elapsed * 11 + df.team) * 0.08;
+    df.mesh.bodyGroup.scale.set(1 + sq, 1 - sq, 1 + sq);
+    df.mesh.leftLeg.rotation.x = Math.sin(elapsed * 12) * 0.5;
+    df.mesh.rightLeg.rotation.x = -Math.sin(elapsed * 12) * 0.5;
+
+    df.fireCd -= dt;
+    if (target && df.fireCd <= 0 && bestD < 58 && demoBullets.length < 70) {
+      df.fireCd = df.wId === "sniper" ? 1.5 : df.wId === "shotgun" ? 0.95 : 0.35 + Math.random() * 0.25;
+      const origin = df.pos.clone().add(new THREE.Vector3(0, 1.3, 0));
+      const dir = target.pos.clone().add(new THREE.Vector3(0, 1.2, 0)).sub(origin).normalize();
+      if (df.wId === "sniper") {
+        const bm = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, bestD, 5), new THREE.MeshBasicMaterial({ color: df.skin.accentHex, transparent: true, opacity: 0.9 }));
+        bm.position.copy(origin.clone().addScaledVector(dir, bestD / 2));
+        bm.quaternion.setFromUnitVectors(UP_VEC, dir);
+        titleDemoGroup.add(bm);
+        demoBeams.push({ mesh: bm, life: 0.16 });
+      } else {
+        const bMesh = createBulletMesh(df.wId, df.skin.accentHex);
+        bMesh.position.copy(origin);
+        bMesh.quaternion.setFromUnitVectors(UP_VEC, dir);
+        titleDemoGroup.add(bMesh);
+        demoBullets.push({ pos: origin, vel: dir.multiplyScalar(55), life: 1.0, color: df.skin.accentHex, mesh: bMesh });
+      }
+    }
+  }
+
+  for (let i = demoBullets.length - 1; i >= 0; i--) {
+    const b = demoBullets[i]; b.life -= dt;
+    b.pos.addScaledVector(b.vel, dt); b.mesh.position.copy(b.pos);
+    if (b.life <= 0) {
+      spawn3DSplash(b.pos, b.color, 3);
+      titleDemoGroup.remove(b.mesh); demoBullets.splice(i, 1);
+    }
+  }
+  for (let i = demoBeams.length - 1; i >= 0; i--) {
+    const l = demoBeams[i]; l.life -= dt; l.mesh.material.opacity = Math.max(0, l.life / 0.16);
+    if (l.life <= 0) { titleDemoGroup.remove(l.mesh); demoBeams.splice(i, 1); }
+  }
+}
+
 // ===== メインループ =====
 buildOpenWorld();
 setupUI();
+setupTitleDemo();
 
 let lastTime = performance.now();
 function animate(now) {
@@ -2933,7 +3051,13 @@ function animate(now) {
   damageFlash = Math.max(0, damageFlash - dt * 2.0);
   damageOverlay.style.opacity = damageFlash.toFixed(2);
 
-  if (state === "intro") {
+  if (state === "title") {
+    updateTitleDemo(dt);
+    for (let i = splashes3D.length - 1; i >= 0; i--) {
+      const s = splashes3D[i]; s.life -= dt; s.vel.y -= 22 * dt; s.mesh.position.addScaledVector(s.vel, dt);
+      if (s.life <= 0) { scene.remove(s.mesh); splashes3D.splice(i, 1); }
+    }
+  } else if (state === "intro") {
     stateTimer -= dt;
     if (stateTimer <= 0.45 && bannerMain.textContent === "DROP IN!!") { showBanner("BATTLE START!", "GO!!"); window.soundFX?.countdown(true); }
     if (stateTimer <= 0) { state = "playing"; hideBanner(); }
