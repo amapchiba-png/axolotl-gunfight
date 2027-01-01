@@ -7,7 +7,7 @@ const HALF_WORLD = WORLD_SIZE / 2;
 const TOWER_GOAL_X = 95;
 const AXO_LEN = 2.2;
 const BASE_HP = 100;
-const CURRENT_VERSION = "9.0";
+const CURRENT_VERSION = "9.1";
 const CENTER_RADIUS = 214; // 中央山脈と外周9世界の面積が10等分（各10%）で完全均等になる半径！
 const SKY_CENTER_RADIUS = 165; // 空の世界：中央の神殿の孤島半径！
 const UNDERGROUND_CENTER_RADIUS = 212; // 地下の世界：中央の苔むした広大な洞窟の半径！
@@ -243,7 +243,6 @@ const bootError = document.getElementById("bootError");
 const rosterT1 = document.getElementById("rosterT1");
 const rosterT2 = document.getElementById("rosterT2");
 const hudP1Name = document.getElementById("hudP1Name");
-const hudAwakeBadge = document.getElementById("hudAwakeBadge");
 const hudP1Ammo = document.getElementById("hudP1Ammo");
 const hudP1Shield = document.getElementById("hudP1Shield");
 const hudP1ShieldText = document.getElementById("hudP1ShieldText");
@@ -2391,8 +2390,6 @@ class Fighter {
     this.respawnTimer = 0;
     this.invulnTimer = 2.0;
     this.streak = 0;
-    this.awakeLevel = 0;
-    this.awakeTimer = 0;
 
     this.weapon = WEAPONS[weaponId] || WEAPONS.ar;
     this.ammo = this.weapon.magSize;
@@ -2465,7 +2462,7 @@ class Fighter {
     this.carryingShard = false;
     this.carryingSpecialShard = false;
     this.hasHammer = false;
-    this.streak = 0; this.awakeLevel = 0; this.awakeTimer = 0;
+    this.streak = 0;
     this.meshObj.root.visible = true;
   }
 
@@ -2552,13 +2549,6 @@ class Fighter {
       if (attacker && attacker !== this) {
         attacker.kills++;
         attacker.streak++;
-        if (attacker.streak >= 3) {
-          attacker.awakeLevel = Math.max(attacker.awakeLevel + 1, this.awakeLevel);
-          attacker.awakeTimer = 15.0;
-          attacker.hp = attacker.maxHp;
-          attacker.shield = attacker.maxShield;
-          if (attacker.isPlayer) { showTempBanner(`⚡ 覚醒 Lv.${attacker.awakeLevel}!!`, "全ステータスUP＆全回復！"); window.soundFX?.awaken(); }
-        }
         attacker.spKills = Math.min(6, attacker.spKills + 1);
         attacker.special = (attacker.spKills / 6) * 100;
         if (attacker.isPlayer && attacker.spKills === 6) {
@@ -2603,13 +2593,12 @@ class Fighter {
     if (this.ammo <= 0) { this.startReload(); return; }
 
     const w = this.weapon;
-    const awakeBoost = this.awakeTimer > 0 ? (1 + 0.14 * Math.min(this.awakeLevel, 5)) : 1.0;
     const isEnemyAI = !this.isPlayer && this.team === 1;
     const aiRateMult = isEnemyAI ? (config.difficulty === "easy" ? 1.7 : config.difficulty === "hard" ? 1.15 : 1.4) : 1.0;
     const aiDmgMult = isEnemyAI ? (config.difficulty === "easy" ? 0.5 : config.difficulty === "hard" ? 0.82 : 0.68) : 1.0;
     const aiExtraSpread = isEnemyAI ? (config.difficulty === "easy" ? 0.24 : config.difficulty === "hard" ? 0.08 : 0.16) : 0;
 
-    this.fireCooldown = (w.fireRate / awakeBoost) * aiRateMult;
+    this.fireCooldown = w.fireRate * aiRateMult;
     this.ammo--;
 
     const aimDir = this.applyAimAssist(rawAimDir);
@@ -2619,7 +2608,7 @@ class Fighter {
 
     const powerScale = w.chargeable ? (0.45 + 0.55 * chargePower) : 1.0;
     const shotDist = w.maxDist * powerScale;
-    const shotDmg = w.damage * powerScale * this.buffs.atk * awakeBoost * aiDmgMult;
+    const shotDmg = w.damage * powerScale * this.buffs.atk * aiDmgMult;
     const pellets = w.chargeable && w.id === "shotgun" ? Math.max(4, Math.round(w.count * powerScale)) : w.count;
     const totalSpread = w.spread + aiExtraSpread;
 
@@ -2763,10 +2752,6 @@ class Fighter {
     this.cartLeaveCd = Math.max(0, this.cartLeaveCd - dt);
     this.sushiCooldown = Math.max(0, this.sushiCooldown - dt);
 
-    if (this.awakeTimer > 0) {
-      this.awakeTimer = Math.max(0, this.awakeTimer - dt);
-      if (this.awakeTimer <= 0) this.awakeLevel = 0;
-    }
     if (this.stealthDelay > 0) {
       this.stealthDelay -= dt;
       if (this.stealthDelay <= 0) { this.stealthTimer = 10.0; if (this.isPlayer) { showTempBanner("💚 ステルス発動！", "10秒間 半透明！"); window.soundFX?.chargeReady(); } }
@@ -2905,7 +2890,7 @@ class Fighter {
       if (this.isPlayer) window.soundFX?.dash(false);
     }
 
-    let speed = 18.0 * this.buffs.spd * (this.awakeTimer > 0 ? 1.18 : 1.0);
+    let speed = 18.0 * this.buffs.spd;
     if (this.carryingMilk) speed *= 0.80; // コーヒー牛乳を持っている間は少し遅くなる！
     if (this.slideTimer > 0) speed *= 1.55;
     else if (inPoolWater) speed *= 0.78;
@@ -3598,8 +3583,6 @@ function updateHud() {
   }).join("");
 
   hudP1Name.textContent = `${p1.name} (${p1.weapon.name})`;
-  if (p1.awakeTimer > 0) { hudAwakeBadge.textContent = `⚡ 覚醒Lv.${p1.awakeLevel} (${Math.ceil(p1.awakeTimer)}s)`; hudAwakeBadge.classList.remove("hidden"); }
-  else hudAwakeBadge.classList.add("hidden");
 
   hudP1Ammo.textContent = p1.reloading ? "RELOAD" : `${p1.ammo} / ${p1.weapon.magSize}`;
   hudP1Shield.style.width = `${(p1.shield / p1.maxShield) * 100}%`;
