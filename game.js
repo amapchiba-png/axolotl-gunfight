@@ -1,13 +1,21 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 
-// ===== 超巨大10世界合体パズルワールド定数（720x720・20v20・4路線6関門トロッコ！） =====
-const WORLD_SIZE = 720;
+// ===== パルデア級 超広大10世界パズルワールド定数（1200x1200・5種類×20人=100人バトル！） =====
+const WORLD_SIZE = 1200;
 const HALF_WORLD = WORLD_SIZE / 2;
 const TOWER_GOAL_X = 95;
 const AXO_LEN = 2.2;
 const BASE_HP = 100;
-const CURRENT_VERSION = "6.2";
+const CURRENT_VERSION = "7.0";
+const TEAM_COUNT = 5;
+const PER_TEAM = 20; // 全5種類 × 各20人 = 合計100人！
+
+// 5陣営それぞれのホーム拠点（外周5方向：一番遠い線路の端をゴール判定に使用！）
+const TEAM_HOMES = [0, 1, 2, 3, 4].map((t) => {
+  const a = (-Math.PI / 2) + (t / 5) * Math.PI * 2;
+  return { x: Math.cos(a) * 440, z: Math.sin(a) * 440 };
+});
 
 const PUZZLE_BIOMES = [
   { id: "autumn",    name: "🍁 紅葉の世界",         color: "#d96b38", accent: 0xe85d2a }, // 0: 北 (-80°)
@@ -22,7 +30,7 @@ const PUZZLE_BIOMES = [
 ];
 
 function getBiomeAt(x, z) {
-  if (Math.hypot(x, z) < 92) return { id: "mountains", name: "🏔️ 中央大山脈の世界", color: "#8ba699", accent: 0xffffff };
+  if (Math.hypot(x, z) < 155) return { id: "mountains", name: "🏔️ 中央大山脈の世界", color: "#8ba699", accent: 0xffffff };
   const deg = (Math.atan2(z, x) * 180) / Math.PI;
   const shifted = (deg + 100 + 360) % 360;
   return PUZZLE_BIOMES[Math.floor(shifted / 40) % 9];
@@ -188,7 +196,7 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x74cbff);
 scene.fog = new THREE.Fog(0x74cbff, 180, 540);
 
-const camera = new THREE.PerspectiveCamera(64, window.innerWidth / window.innerHeight, 0.2, 1200);
+const camera = new THREE.PerspectiveCamera(64, window.innerWidth / window.innerHeight, 0.2, 1750);
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -238,23 +246,23 @@ function createGroundTextureForMap() {
     g.fill();
   }
 
-  // プールリゾートの流れるプール底（東側 x=225, z=0）
+  // プールリゾートの流れるプール底（東側 x=375, z=0）
   const toC = (v) => ((v + HALF_WORLD) / WORLD_SIZE) * 1024;
   g.fillStyle = "#1792cc";
-  g.beginPath(); g.arc(toC(225), toC(0), (42 / WORLD_SIZE) * 1024, 0, Math.PI * 2); g.fill();
+  g.beginPath(); g.arc(toC(375), toC(0), (58 / WORLD_SIZE) * 1024, 0, Math.PI * 2); g.fill();
   g.fillStyle = "#f2e7d3";
-  g.beginPath(); g.arc(toC(225), toC(0), (18 / WORLD_SIZE) * 1024, 0, Math.PI * 2); g.fill();
+  g.beginPath(); g.arc(toC(375), toC(0), (24 / WORLD_SIZE) * 1024, 0, Math.PI * 2); g.fill();
 
   // 都市の道路グリッド（南側）
   g.strokeStyle = "rgba(255,255,255,0.22)";
-  g.lineWidth = 5;
-  for (let ux = -80; ux <= 160; ux += 48) {
-    g.beginPath(); g.moveTo(toC(ux), toC(140)); g.lineTo(toC(ux), toC(340)); g.stroke();
+  g.lineWidth = 4;
+  for (let ux = -140; ux <= 240; ux += 64) {
+    g.beginPath(); g.moveTo(toC(ux), toC(210)); g.lineTo(toC(ux), toC(560)); g.stroke();
   }
 
-  // 中央に大きな山脈のベース
+  // 中央に大きな山脈のベース（パルデアの大穴・大山脈スケール！）
   g.fillStyle = "#8ba699";
-  g.beginPath(); g.arc(cx, cy, (92 / WORLD_SIZE) * 1024, 0, Math.PI * 2); g.fill();
+  g.beginPath(); g.arc(cx, cy, (155 / WORLD_SIZE) * 1024, 0, Math.PI * 2); g.fill();
   g.strokeStyle = "rgba(255,255,255,0.35)";
   g.lineWidth = 6;
   g.stroke();
@@ -300,10 +308,27 @@ function createWaterTexture(bgCol, causticCol, foamCol) {
   return tex;
 }
 
+// 100体同時描画でも超軽量60FPSを保つための共有ジオメトリ！
+const AXO_GEO = {
+  leg: new THREE.SphereGeometry(0.24, 8, 6),
+  torso: new THREE.SphereGeometry(0.82, 12, 10),
+  belly: new THREE.SphereGeometry(0.6, 10, 8),
+  arm: new THREE.SphereGeometry(0.22, 8, 6),
+  head: new THREE.SphereGeometry(0.84, 12, 10),
+  stem: new THREE.CapsuleGeometry(0.085, 0.42, 4, 6),
+  fluff: new THREE.SphereGeometry(0.11, 6, 6),
+  eye: new THREE.SphereGeometry(0.165, 8, 6),
+  hl1: new THREE.SphereGeometry(0.068, 6, 6),
+  cheek: new THREE.SphereGeometry(0.145, 6, 6),
+  mouth: new THREE.TorusGeometry(0.09, 0.026, 5, 8, Math.PI),
+  tail: new THREE.ConeGeometry(0.28, 0.95, 8),
+  fin: new THREE.PlaneGeometry(0.92, 0.5),
+  marker: new THREE.ConeGeometry(0.35, 0.58, 4),
+};
+
 // ===== もちもち大福フォルムのゆるキャラ・ウーパールーパー モデル =====
-function createAxolotlMesh(skin, isSpectator = false) {
+function createAxolotlMesh(skin, isSpectator = false, isPlayerModel = false) {
   const root = new THREE.Group();
-  // つるんと柔らかいおもち質感（ほんのりパステル発光で可愛さ倍増！）
   const bodyMat = new THREE.MeshStandardMaterial({ color: skin.body, roughness: 0.28, metalness: 0.02, emissive: skin.body, emissiveIntensity: 0.08, transparent: true, opacity: 1 });
   const bellyMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3, emissive: 0xffffff, emissiveIntensity: 0.05, transparent: true, opacity: 1 });
   const gillMat = new THREE.MeshStandardMaterial({ color: skin.gill, roughness: 0.32, emissive: skin.gill, emissiveIntensity: 0.08, transparent: true, opacity: 1 });
@@ -316,111 +341,63 @@ function createAxolotlMesh(skin, isSpectator = false) {
   const bodyGroup = new THREE.Group();
   root.add(bodyGroup);
 
-  // ちょこんと短いおもちあんよ
-  const leftLeg = new THREE.Mesh(new THREE.SphereGeometry(0.24, 14, 12), bodyMat);
-  leftLeg.scale.set(1.0, 0.85, 1.25);
-  leftLeg.position.set(-0.34, 0.22, 0.06);
-  bodyGroup.add(leftLeg);
-  const rightLeg = new THREE.Mesh(new THREE.SphereGeometry(0.24, 14, 12), bodyMat);
-  rightLeg.scale.set(1.0, 0.85, 1.25);
-  rightLeg.position.set(0.34, 0.22, 0.06);
-  bodyGroup.add(rightLeg);
+  const leftLeg = new THREE.Mesh(AXO_GEO.leg, bodyMat);
+  leftLeg.scale.set(1.0, 0.85, 1.25); leftLeg.position.set(-0.34, 0.22, 0.06); bodyGroup.add(leftLeg);
+  const rightLeg = new THREE.Mesh(AXO_GEO.leg, bodyMat);
+  rightLeg.scale.set(1.0, 0.85, 1.25); rightLeg.position.set(0.34, 0.22, 0.06); bodyGroup.add(rightLeg);
 
-  // ぽてっと丸く広がる大福もちボディ！
-  const torso = new THREE.Mesh(new THREE.SphereGeometry(0.82, 22, 18), bodyMat);
-  torso.scale.set(1.06, 0.92, 1.02);
-  torso.position.y = 0.95;
-  torso.castShadow = !isSpectator;
-  bodyGroup.add(torso);
+  const torso = new THREE.Mesh(AXO_GEO.torso, bodyMat);
+  torso.scale.set(1.06, 0.92, 1.02); torso.position.y = 0.95; torso.castShadow = isPlayerModel; bodyGroup.add(torso);
 
-  // ぷっくり白いおもちお腹
-  const belly = new THREE.Mesh(new THREE.SphereGeometry(0.6, 16, 14), bellyMat);
-  belly.scale.set(0.96, 0.95, 0.55);
-  belly.position.set(0, 0.92, 0.48);
-  bodyGroup.add(belly);
+  const belly = new THREE.Mesh(AXO_GEO.belly, bellyMat);
+  belly.scale.set(0.96, 0.95, 0.55); belly.position.set(0, 0.92, 0.48); bodyGroup.add(belly);
 
-  // もちもち両腕
-  const leftArm = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 10), bodyMat);
-  leftArm.scale.set(0.9, 0.9, 1.5);
-  leftArm.position.set(-0.68, 1.06, 0.36);
-  bodyGroup.add(leftArm);
-  const rightArm = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 10), bodyMat);
-  rightArm.scale.set(0.9, 0.9, 1.5);
-  rightArm.position.set(0.68, 1.06, 0.36);
-  bodyGroup.add(rightArm);
+  const leftArm = new THREE.Mesh(AXO_GEO.arm, bodyMat);
+  leftArm.scale.set(0.9, 0.9, 1.5); leftArm.position.set(-0.68, 1.06, 0.36); bodyGroup.add(leftArm);
+  const rightArm = new THREE.Mesh(AXO_GEO.arm, bodyMat);
+  rightArm.scale.set(0.9, 0.9, 1.5); rightArm.position.set(0.68, 1.06, 0.36); bodyGroup.add(rightArm);
 
-  // 頭と体がなめらかにつながる大きなぷにぷに頭！
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.84, 22, 18), bodyMat);
-  head.scale.set(1.16, 0.9, 1.02);
-  head.position.set(0, 1.78, 0.08);
-  head.castShadow = !isSpectator;
-  bodyGroup.add(head);
+  const head = new THREE.Mesh(AXO_GEO.head, bodyMat);
+  head.scale.set(1.16, 0.9, 1.02); head.position.set(0, 1.78, 0.08); head.castShadow = isPlayerModel; bodyGroup.add(head);
 
-  // 頭の両脇から綺麗に広がるもちもち6本外鰓（ヒレ）
   const gillPivots = [];
   [-1, 1].forEach((side) => {
     const fanAngles = [0.5, 0.0, -0.48];
     fanAngles.forEach((angZ, idx) => {
       const pivot = new THREE.Group();
       pivot.position.set(side * 0.82, 1.78 + (1 - idx) * 0.16, 0.02);
-      pivot.rotation.z = side * angZ;
-      pivot.rotation.y = side * -0.15;
-
-      const stem = new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.42, 8, 10), gillMat);
-      stem.rotation.z = Math.PI / 2;
-      stem.position.x = side * 0.25;
-      pivot.add(stem);
-
-      for (let f = 0; f < 3; f++) {
-        const fx = side * (0.16 + f * 0.13);
-        const fluff = new THREE.Mesh(new THREE.SphereGeometry(0.115 - f * 0.01, 10, 10), gillMat);
-        fluff.scale.set(0.85, 1.35, 0.7);
-        fluff.position.set(fx, 0.06, 0);
-        pivot.add(fluff);
+      pivot.rotation.z = side * angZ; pivot.rotation.y = side * -0.15;
+      const stem = new THREE.Mesh(AXO_GEO.stem, gillMat);
+      stem.rotation.z = Math.PI / 2; stem.position.x = side * 0.25; pivot.add(stem);
+      if (isPlayerModel || isSpectator) {
+        for (let f = 0; f < 2; f++) {
+          const fluff = new THREE.Mesh(AXO_GEO.fluff, gillMat);
+          fluff.scale.set(0.85, 1.35, 0.7); fluff.position.set(side * (0.2 + f * 0.18), 0.06, 0); pivot.add(fluff);
+        }
       }
-
       bodyGroup.add(pivot);
       gillPivots.push({ pivot, side, baseZ: side * angZ, phase: idx * 0.9 });
     });
   });
 
-  // 大きくてうるうるキラキラ黒目＆ぷっくりピンクほっぺ
   [-0.34, 0.34].forEach((ex) => {
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.165, 14, 14), darkMat);
-    eye.position.set(ex, 1.84, 0.8);
-    bodyGroup.add(eye);
-    const hl1 = new THREE.Mesh(new THREE.SphereGeometry(0.068, 10, 10), whiteMat);
-    hl1.position.set(ex + 0.05, 1.9, 0.92);
-    bodyGroup.add(hl1);
-    const hl2 = new THREE.Mesh(new THREE.SphereGeometry(0.032, 8, 8), whiteMat);
-    hl2.position.set(ex - 0.04, 1.79, 0.93);
-    bodyGroup.add(hl2);
-
-    const cheek = new THREE.Mesh(new THREE.SphereGeometry(0.145, 10, 10), gillMat);
-    cheek.scale.set(1.35, 0.68, 0.5);
-    cheek.position.set(ex * 1.48, 1.66, 0.75);
-    bodyGroup.add(cheek);
+    const eye = new THREE.Mesh(AXO_GEO.eye, darkMat); eye.position.set(ex, 1.84, 0.8); bodyGroup.add(eye);
+    const hl1 = new THREE.Mesh(AXO_GEO.hl1, whiteMat); hl1.position.set(ex + 0.05, 1.9, 0.92); bodyGroup.add(hl1);
+    const cheek = new THREE.Mesh(AXO_GEO.cheek, gillMat);
+    cheek.scale.set(1.35, 0.68, 0.5); cheek.position.set(ex * 1.48, 1.66, 0.75); bodyGroup.add(cheek);
   });
 
-  // ゆるかわ「ω」スマイル口
   [-0.085, 0.085].forEach((mx) => {
-    const mArc = new THREE.Mesh(new THREE.TorusGeometry(0.09, 0.026, 6, 10, Math.PI), darkMat);
-    mArc.rotation.z = Math.PI;
-    mArc.position.set(mx, 1.68, 0.87);
-    bodyGroup.add(mArc);
+    const mArc = new THREE.Mesh(AXO_GEO.mouth, darkMat);
+    mArc.rotation.z = Math.PI; mArc.position.set(mx, 1.68, 0.87); bodyGroup.add(mArc);
   });
 
-  // ぷりぷりもちもち尻尾＋可愛い半透明尾びれ
   const tailGroup = new THREE.Group();
   tailGroup.position.set(0, 0.7, -0.6);
-  const tailCore = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.95, 12), bodyMat);
-  tailCore.rotation.x = -Math.PI / 2.2;
-  tailCore.position.set(0, -0.05, -0.45);
-  tailGroup.add(tailCore);
-  const tailFin = new THREE.Mesh(new THREE.PlaneGeometry(0.92, 0.5), finMat);
-  tailFin.rotation.y = Math.PI / 2;
-  tailFin.position.set(0, 0.05, -0.48);
-  tailGroup.add(tailFin);
+  const tailCore = new THREE.Mesh(AXO_GEO.tail, bodyMat);
+  tailCore.rotation.x = -Math.PI / 2.2; tailCore.position.set(0, -0.05, -0.45); tailGroup.add(tailCore);
+  const tailFin = new THREE.Mesh(AXO_GEO.fin, finMat);
+  tailFin.rotation.y = Math.PI / 2; tailFin.position.set(0, 0.05, -0.48); tailGroup.add(tailFin);
   bodyGroup.add(tailGroup);
 
   if (isSpectator) return { root, bodyGroup, tail: tailGroup, gillPivots };
@@ -475,17 +452,17 @@ function createAxolotlMesh(skin, isSpectator = false) {
   return { root, bodyGroup, tail: tailGroup, gillPivots, leftLeg, rightLeg, leftArm, rightArm, gunModels, marker, stealthMats };
 }
 
-// ===== 10世界パズルワールドの水深判定（プールリゾートの流れるプール＆南国ラグーン！） =====
-const POOL_CENTER = { x: 225, z: 0 };
+// ===== パルデア級 10世界パズルワールドの水深判定 =====
+const POOL_CENTER = { x: 375, z: 0 };
 function getWaterInfoAt(wx, wz) {
   if (customGLTFScene) return { inWater: false, bottomY: 0, surfaceY: 0, biome: "custom" };
-  // プールリゾートの流れるプール（東側 x=225, z=0、半径 18〜42）
+  // プールリゾートの流れるプール（東側 x=375, z=0、半径 24〜58）
   const pr = Math.hypot(wx - POOL_CENTER.x, wz - POOL_CENTER.z);
-  if (pr > 18.0 && pr < 42.0) return { inWater: true, bottomY: -1.5, surfaceY: 0.28, biome: "pool" };
-  // 南国リゾートのラグーン（南東 x=185, z=155、半径 28）
-  if (Math.hypot(wx - 185, wz - 155) < 28) return { inWater: true, bottomY: -1.6, surfaceY: 0.25, biome: "ocean" };
-  // 砂漠のオアシス（西 x=-255, z=-105、半径 20）
-  if (Math.hypot(wx + 255, wz + 105) < 20) return { inWater: true, bottomY: -1.2, surfaceY: 0.22, biome: "ocean" };
+  if (pr > 24.0 && pr < 58.0) return { inWater: true, bottomY: -1.5, surfaceY: 0.28, biome: "pool" };
+  // 南国リゾートのラグーン（南東 x=310, z=260、半径 42）
+  if (Math.hypot(wx - 310, wz - 260) < 42) return { inWater: true, bottomY: -1.6, surfaceY: 0.25, biome: "ocean" };
+  // 砂漠のオアシス（西 x=-425, z=-175、半径 30）
+  if (Math.hypot(wx + 425, wz + 175) < 30) return { inWater: true, bottomY: -1.2, surfaceY: 0.22, biome: "ocean" };
   return { inWater: false, bottomY: 0, surfaceY: 0, biome: "land" };
 }
 
@@ -780,33 +757,33 @@ function buildOpenWorld() {
   clearStageObjects();
   const meta = MAP_META.puzzle_world;
   scene.background = new THREE.Color(meta.sky);
-  scene.fog = new THREE.Fog(meta.fog, 240, 820);
+  scene.fog = new THREE.Fog(meta.fog, 340, 1280);
   floorMesh.material.map = createGroundTextureForMap();
   floorMesh.material.needsUpdate = true;
 
-  // 周囲の海＆太陽＆パステル虹＆マシュマロ雲
+  // 水平線まで広がる海＆太陽＆巨大な虹＆マシュマロ雲（パルデア級の壮大な空！）
   const oceanTex = createWaterTexture("#008ec2", "rgba(180,245,255,0.4)", "rgba(255,255,255,0.3)");
-  oceanTex.repeat.set(42, 42);
-  const ocean = new THREE.Mesh(new THREE.PlaneGeometry(1800, 1800), new THREE.MeshStandardMaterial({ map: oceanTex, roughness: 0.15 }));
+  oceanTex.repeat.set(56, 56);
+  const ocean = new THREE.Mesh(new THREE.PlaneGeometry(2600, 2600), new THREE.MeshStandardMaterial({ map: oceanTex, roughness: 0.15 }));
   ocean.rotation.x = -Math.PI / 2; ocean.position.y = -1.5; stageGroup.add(ocean);
   animatedWaters.push({ type: "scroll", tex: oceanTex, vx: 0.05, vy: 0.04 });
 
-  const sun = new THREE.Mesh(new THREE.SphereGeometry(18, 14, 14), new THREE.MeshBasicMaterial({ color: 0xfff5b8 }));
-  sun.position.set(260, 190, -290); stageGroup.add(sun);
+  const sun = new THREE.Mesh(new THREE.SphereGeometry(26, 14, 14), new THREE.MeshBasicMaterial({ color: 0xfff5b8 }));
+  sun.position.set(420, 290, -480); stageGroup.add(sun);
 
   const rainbowCols = [0xff8fab, 0xffc875, 0xfff085, 0x8ef5a8, 0x8ae3ff, 0xc79bff];
   rainbowCols.forEach((col, i) => {
-    const arc = new THREE.Mesh(new THREE.TorusGeometry(280 - i * 5.5, 2.8, 6, 42, Math.PI), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.5 }));
-    arc.position.set(0, 0, -330); stageGroup.add(arc);
+    const arc = new THREE.Mesh(new THREE.TorusGeometry(460 - i * 8, 4.0, 6, 44, Math.PI), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.48 }));
+    arc.position.set(0, 0, -540); stageGroup.add(arc);
   });
   const cloudMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.88 });
-  for (let i = 0; i < 16; i++) {
+  for (let i = 0; i < 20; i++) {
     const cg = new THREE.Group();
-    const ang = (i / 16) * Math.PI * 2;
-    cg.position.set(Math.cos(ang) * 290, 74 + (i % 4) * 16, Math.sin(ang) * 290);
+    const ang = (i / 20) * Math.PI * 2;
+    cg.position.set(Math.cos(ang) * 460, 105 + (i % 4) * 22, Math.sin(ang) * 460);
     for (let j = 0; j < 3; j++) {
-      const m = new THREE.Mesh(new THREE.SphereGeometry(11 + j * 3, 10, 8), cloudMat);
-      m.position.set((j - 1) * 11, (j % 2) * 3.5, 0); cg.add(m);
+      const m = new THREE.Mesh(new THREE.SphereGeometry(16 + j * 4, 8, 6), cloudMat);
+      m.position.set((j - 1) * 16, (j % 2) * 5, 0); cg.add(m);
     }
     stageGroup.add(cg);
   }
@@ -821,213 +798,226 @@ function buildOpenWorld() {
 
   hudStageName.textContent = meta.name;
 
-  // ===== ① 🏔️ 中央に大きな山脈の世界（中心 r < 92・冠雪アルプス連峰＋峠道！） =====
-  [[42, -32, 34, 42], [-56, -24, 30, 38], [50, 42, 32, 36], [-48, 48, 28, 34], [24, 6, 22, 26]].forEach(([mx, mz, r, h]) => {
-    const peak = new THREE.Mesh(new THREE.ConeGeometry(r, h, 7), new THREE.MeshStandardMaterial({ color: 0x6b7f78, roughness: 0.88 }));
+  // ===== ① 🏔️ 中央に大きな山脈の世界（パルデア大穴風の壮大な冠雪アルプス連峰！） =====
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * Math.PI * 2 + 0.18;
+    const r = 82 + (i % 2) * 32;
+    const h = 48 + (i % 3) * 18;
+    const mr = 34 + (i % 2) * 10;
+    const mx = Math.cos(a) * r, mz = Math.sin(a) * r;
+    const peak = new THREE.Mesh(new THREE.ConeGeometry(mr, h, 7), new THREE.MeshStandardMaterial({ color: 0x6b7f78, roughness: 0.88 }));
     peak.position.set(mx, h / 2, mz); stageGroup.add(peak);
-    const cap = new THREE.Mesh(new THREE.ConeGeometry(r * 0.44, h * 0.42, 7), new THREE.MeshStandardMaterial({ color: 0xf4fbff, roughness: 0.5 }));
+    const cap = new THREE.Mesh(new THREE.ConeGeometry(mr * 0.44, h * 0.42, 7), new THREE.MeshStandardMaterial({ color: 0xf4fbff, roughness: 0.5 }));
     cap.position.set(mx, h * 0.8, mz); stageGroup.add(cap);
-  });
-  addSteppedPlatform(0, 0, 22, 3.0, 22, 0x8ea39a, 0xffe866);
+  }
+  addSteppedPlatform(0, 0, 34, 4.2, 34, 0x8ea39a, 0xffe866);
+  addSteppedPlatform(0, 0, 18, 7.2, 18, 0xc79bff, 0x72efdd); // 中央山頂クリスタル展望台！
 
-  // ===== ② 🍁 紅葉の世界（北：もみじ林＆朱色の鳥居！） =====
+  // ===== ② 🍁 紅葉の世界（北：千本鳥居風ゲート＆もみじ大森林＆五重の塔風パゴダ！） =====
   const mapleCols = [0xe63946, 0xf77f00, 0xfcbf49, 0xd62828];
-  for (let i = 0; i < 16; i++) {
-    const mx = -95 + (i % 4) * 58 + (i % 2) * 14, mz = -145 - Math.floor(i / 4) * 48;
-    const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.3, 10, 6), new THREE.MeshStandardMaterial({ color: 0x5c3a21 }));
-    tr.position.set(mx, 5, mz); stageGroup.add(tr);
-    const lf = new THREE.Mesh(new THREE.DodecahedronGeometry(6.5, 0), new THREE.MeshStandardMaterial({ color: mapleCols[i % 4], roughness: 0.7 }));
-    lf.position.set(mx, 12, mz); stageGroup.add(lf);
+  for (let i = 0; i < 28; i++) {
+    const mx = -175 + (i % 7) * 58 + (i % 2) * 16, mz = -225 - Math.floor(i / 7) * 85;
+    const tr = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.4, 12, 6), new THREE.MeshStandardMaterial({ color: 0x5c3a21 }));
+    tr.position.set(mx, 6, mz); stageGroup.add(tr);
+    const lf = new THREE.Mesh(new THREE.DodecahedronGeometry(8.2, 0), new THREE.MeshStandardMaterial({ color: mapleCols[i % 4], roughness: 0.7 }));
+    lf.position.set(mx, 14.5, mz); stageGroup.add(lf);
   }
-  // 朱色の鳥居ゲート
-  [[-35, -210], [20, -270]].forEach(([tx, tz]) => {
-    const tMat = new THREE.MeshStandardMaterial({ color: 0xd62828 });
-    [-6, 6].forEach((ox) => { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.75, 13, 8), tMat); p.position.set(tx + ox, 6.5, tz); stageGroup.add(p); });
-    const bar = new THREE.Mesh(new THREE.BoxGeometry(16.5, 1.5, 1.6), tMat); bar.position.set(tx, 12.8, tz); stageGroup.add(bar);
+  const tMat = new THREE.MeshStandardMaterial({ color: 0xd62828 });
+  [[-45, -260], [-45, -330], [-45, -400], [-45, -470], [45, -360]].forEach(([tx, tz]) => {
+    [-7, 7].forEach((ox) => { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.85, 15, 7), tMat); p.position.set(tx + ox, 7.5, tz); stageGroup.add(p); });
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(19, 1.8, 1.8), tMat); bar.position.set(tx, 14.8, tz); stageGroup.add(bar);
   });
+  addSteppedPlatform(55, -420, 26, 5.0, 26, 0xd62828, 0xfcbf49);
+  addHillMound(-110, -440, 38, 10, 0xc8553d);
 
-  // ===== ③ 🌿 ジャングルの世界（北北東：多層ジャングル巨木・遺跡・苔岩） =====
-  for (let i = 0; i < 14; i++) {
-    const a = ((-58 + (i % 5) * 8.5) * Math.PI) / 180;
-    const r = 135 + Math.floor(i / 5) * 68;
-    addRainforestTree(Math.cos(a) * r, Math.sin(a) * r, 0.95 + (i % 3) * 0.2);
+  // ===== ③ 🌿 ジャングルの世界（北北東：大自然ジャングル巨木・巨大マヤ遺跡・苔岩・お花畑） =====
+  for (let i = 0; i < 24; i++) {
+    const a = ((-58 + (i % 6) * 7) * Math.PI) / 180;
+    const r = 215 + Math.floor(i / 6) * 92;
+    addRainforestTree(Math.cos(a) * r, Math.sin(a) * r, 1.05 + (i % 3) * 0.25);
   }
-  addSteppedPlatform(165, -175, 24, 4.5, 22, 0x7b8a78, 0x95d5b2);
-  addMossyBoulder(125, -135, 5.5); addMossyBoulder(210, -225, 6.5);
+  addSteppedPlatform(275, -285, 36, 6.2, 34, 0x7b8a78, 0x95d5b2);
+  addSteppedPlatform(185, -385, 24, 4.5, 24, 0x6c7a6b, 0xffe866);
+  [[210, -210, 6.5], [340, -350, 8.0], [260, -450, 7.0], [160, -260, 5.5]].forEach(([rx, rz, r]) => addMossyBoulder(rx, rz, r));
+  [[220, -250], [310, -310], [240, -390]].forEach(([fx, fz]) => addFlowerCluster(fx, fz, 7));
 
-  // ===== ④ 🌊 プールリゾートの世界（東：流れるプール・浮き輪・屋台・パラソル・スライダー） =====
+  // ===== ④ 🌊 プールリゾートの世界（東：巨大流れるプール・浮き輪・屋台通り・リゾートホテル・スライダー） =====
   const poolTex = createWaterTexture("rgba(12, 168, 224, 0.55)", "rgba(215, 252, 255, 0.78)", "rgba(255, 255, 255, 0.6)");
-  poolTex.repeat.set(10, 10);
-  const poolGeo = new THREE.RingGeometry(18.0, 42.0, 48, 8);
+  poolTex.repeat.set(12, 12);
+  const poolGeo = new THREE.RingGeometry(24.0, 58.0, 48, 8);
   poolGeo.rotateX(-Math.PI / 2);
   const poolWater = new THREE.Mesh(poolGeo, new THREE.MeshStandardMaterial({ map: poolTex, color: 0x3ad6ff, transparent: true, opacity: 0.62, roughness: 0.06, depthWrite: false }));
   poolWater.position.set(POOL_CENTER.x, 0.28, POOL_CENTER.z); stageGroup.add(poolWater);
   animatedWaters.push({ type: "ring", mesh: poolWater, geo: poolGeo, speed: -0.1 });
-  addDuckFloat(POOL_CENTER.x - 24, POOL_CENTER.z - 16, 0xffe047, true);
-  addDuckFloat(POOL_CENTER.x + 24, POOL_CENTER.z + 16, 0xff85b8, true);
-  addDuckFloat(POOL_CENTER.x + 26, POOL_CENTER.z - 14, 0x4ff27c, false);
-  addDuckFloat(POOL_CENTER.x - 26, POOL_CENTER.z + 14, 0x4cc9f0, false);
-  addSteppedPlatform(POOL_CENTER.x, POOL_CENTER.z, 12, 2.2, 12, 0xf7d794, 0xff85a2);
-  addFoodStall(225, -62, 0xff4f94); addFoodStall(265, -56, 0x00ccff);
-  addBeachUmbrella(170, -24, 0xff6b9d, 0.3); addBeachUmbrella(170, 24, 0xffe066, -0.3);
-  addResortCabana(272, 48, 0x72efdd);
-  addPalmTree(180, -50, 1.4); addPalmTree(275, -25, 1.5); addPalmTree(265, 65, 1.4);
+  addDuckFloat(POOL_CENTER.x - 34, POOL_CENTER.z - 22, 0xffe047, true);
+  addDuckFloat(POOL_CENTER.x + 34, POOL_CENTER.z + 22, 0xff85b8, true);
+  addDuckFloat(POOL_CENTER.x + 36, POOL_CENTER.z - 20, 0x4ff27c, false);
+  addDuckFloat(POOL_CENTER.x - 36, POOL_CENTER.z + 20, 0x4cc9f0, false);
+  addSteppedPlatform(POOL_CENTER.x, POOL_CENTER.z, 16, 2.8, 16, 0xf7d794, 0xff85a2);
+  [0xff4f94, 0x00ccff, 0xffe066, 0x4ff27c, 0xff9f43].forEach((c, i) => addFoodStall(265 + i * 48, -98, c));
+  [[295, -45, 0.3], [295, 45, -0.3], [455, -45, 0.4], [455, 45, -0.4], [375, 85, 0]].forEach(([ux, uz, r], i) => addBeachUmbrella(ux, uz, [0xff6b9d, 0xffe066, 0x4cc9f0][i % 3], r));
+  [[460, -95, 0x72efdd], [460, 95, 0xff8fab], [275, 85, 0xffe066]].forEach(([cx, cz, col]) => addResortCabana(cx, cz, col));
+  addStageBox(525, 22, 0, 32, 44, 95, 0xfff8ec, true); // 大型リゾートホテル！
+  [[300, -75], [450, -75], [450, 75], [300, 75], [500, -110], [500, 110]].forEach(([px, pz]) => addPalmTree(px, pz, 1.6));
 
-  // ===== ⑤ 🌺 南国リゾートの世界（南東：ラグーン・ヤシの木・パラソル・コテージ・ハイビスカス） =====
+  // ===== ⑤ 🌺 南国リゾートの世界（南東：ラグーン・南国コテージ村・ヤシ林・パラソル・ハイビスカス） =====
   const lagTex = createWaterTexture("rgba(10, 162, 215, 0.55)", "rgba(200, 250, 255, 0.65)", "rgba(255, 255, 255, 0.45)");
-  lagTex.repeat.set(6, 6);
-  const lagMesh = new THREE.Mesh(new THREE.CircleGeometry(28, 28), new THREE.MeshStandardMaterial({ map: lagTex, transparent: true, opacity: 0.62, depthWrite: false }));
-  lagMesh.rotation.x = -Math.PI / 2; lagMesh.position.set(185, 0.25, 155); stageGroup.add(lagMesh);
+  lagTex.repeat.set(8, 8);
+  const lagMesh = new THREE.Mesh(new THREE.CircleGeometry(42, 28), new THREE.MeshStandardMaterial({ map: lagTex, transparent: true, opacity: 0.62, depthWrite: false }));
+  lagMesh.rotation.x = -Math.PI / 2; lagMesh.position.set(310, 0.25, 260); stageGroup.add(lagMesh);
   animatedWaters.push({ type: "scroll", tex: lagTex, vx: 0.05, vy: 0.04 });
-  [[145, 115], [225, 130], [235, 195], [150, 210], [275, 175]].forEach(([px, pz], i) => {
-    addPalmTree(px, pz, 1.45);
-    if (i % 2 === 0) addBeachUmbrella(px + 12, pz - 10, [0xff6b9d, 0xffe066, 0x4cc9f0][i % 3], i);
-    addFlowerCluster(px - 10, pz + 10, 6);
+  [[230, 190], [385, 210], [395, 325], [240, 350], [455, 290], [335, 425], [475, 195]].forEach(([px, pz], i) => {
+    addPalmTree(px, pz, 1.55);
+    addBeachUmbrella(px + 14, pz - 12, [0xff6b9d, 0xffe066, 0x4cc9f0][i % 3], i);
+    addFlowerCluster(px - 12, pz + 12, 7);
   });
-  addResortCabana(145, 175, 0xff8fab);
-  addVillageHouse(230, 215, 0xf7e1b5, 0xd4a373, 0.5);
+  [[245, 280, 0xff8fab], [395, 380, 0x72efdd], [460, 240, 0xffe066]].forEach(([cx, cz, c]) => addResortCabana(cx, cz, c));
+  [[375, 345], [285, 410], [445, 350]].forEach(([hx, hz], i) => addVillageHouse(hx, hz, 0xf7e1b5, 0xd4a373, i * 0.5));
 
-  // ===== ⑥ 🏙️ 都市の世界（南：カラフルパステル高層ビル群＆ネオン広場！） =====
+  // ===== ⑥ 🏙️ 都市の世界（南：テーブルシティ風の壮大なパステル大都市＆高層ビル街！） =====
   const bCols = [0x8ecae6, 0xffafcc, 0xc79bff, 0xffe066, 0x72efdd, 0xb8c4d4];
   [
-    [-40, 185, 16, 28, 16], [10, 195, 18, 36, 18], [62, 180, 16, 24, 16],
-    [-25, 255, 20, 42, 18], [35, 265, 18, 32, 18], [92, 245, 16, 38, 16],
-    [-5, 315, 22, 48, 20], [55, 315, 18, 34, 18],
+    [-75, 255, 22, 36, 22], [10, 265, 24, 48, 24], [95, 255, 22, 34, 22], [170, 280, 22, 42, 22],
+    [-55, 355, 26, 56, 24], [35, 370, 24, 44, 24], [125, 350, 22, 52, 22],
+    [-85, 465, 26, 62, 24], [10, 485, 28, 72, 26], [105, 465, 24, 48, 24], [185, 440, 22, 40, 22],
   ].forEach(([bx, bz, w, h, d], i) => {
     addStageBox(bx, h / 2, bz, w, h, d, bCols[i % bCols.length], true);
-    const roofGlow = new THREE.Mesh(new THREE.BoxGeometry(w + 0.6, 0.8, d + 0.6), new THREE.MeshBasicMaterial({ color: 0xffe866 }));
-    roofGlow.position.set(bx, h + 0.4, bz); stageGroup.add(roofGlow);
+    const roofGlow = new THREE.Mesh(new THREE.BoxGeometry(w + 0.8, 1.0, d + 0.8), new THREE.MeshBasicMaterial({ color: 0xffe866 }));
+    roofGlow.position.set(bx, h + 0.5, bz); stageGroup.add(roofGlow);
   });
+  addSteppedPlatform(25, 315, 36, 4.0, 32, 0xe8edf5, 0xff8fab); // 大都市の階段広場！
 
-  // ===== ⑦ ❄️ 雪の世界（南南西：雪山・かまくら・雪だるま・雪の針葉樹！） =====
-  addHillMound(-145, 205, 28, 8.5, 0xf2faff);
-  addHillMound(-205, 255, 24, 7.5, 0xe8f6ff);
-  for (let i = 0; i < 12; i++) {
-    const sx = -95 - (i % 4) * 42, sz = 145 + Math.floor(i / 4) * 58;
-    const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.9, 6, 6), new THREE.MeshStandardMaterial({ color: 0x6b4c35 }));
-    tr.position.set(sx, 3, sz); stageGroup.add(tr);
-    const pine = new THREE.Mesh(new THREE.ConeGeometry(4.5, 12, 7), new THREE.MeshStandardMaterial({ color: 0xdff4ff, roughness: 0.5 }));
-    pine.position.set(sx, 10, sz); stageGroup.add(pine);
+  // ===== ⑦ ❄️ 雪の世界（南南西：ナッペ山風の雪山・氷クリスタル塔・雪だるま村・針葉樹林！） =====
+  addHillMound(-225, 310, 48, 14, 0xf2faff);
+  addHillMound(-345, 415, 44, 12, 0xe8f6ff);
+  addHillMound(-155, 445, 38, 11, 0xf2faff);
+  for (let i = 0; i < 20; i++) {
+    const sx = -145 - (i % 5) * 65, sz = 235 + Math.floor(i / 5) * 78;
+    const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 1.0, 7, 6), new THREE.MeshStandardMaterial({ color: 0x6b4c35 }));
+    tr.position.set(sx, 3.5, sz); stageGroup.add(tr);
+    const pine = new THREE.Mesh(new THREE.ConeGeometry(5.5, 15, 7), new THREE.MeshStandardMaterial({ color: 0xdff4ff, roughness: 0.5 }));
+    pine.position.set(sx, 12, sz); stageGroup.add(pine);
   }
-  // 可愛い雪だるま＆かまくら
-  [[-120, 175], [-175, 235]].forEach(([sx, sz]) => {
-    const b1 = new THREE.Mesh(new THREE.SphereGeometry(2.4, 10, 8), new THREE.MeshStandardMaterial({ color: 0xffffff })); b1.position.set(sx, 2.2, sz); stageGroup.add(b1);
-    const b2 = new THREE.Mesh(new THREE.SphereGeometry(1.6, 10, 8), new THREE.MeshStandardMaterial({ color: 0xffffff })); b2.position.set(sx, 5.2, sz); stageGroup.add(b2);
+  [[-195, 275], [-295, 365], [-245, 465], [-385, 325]].forEach(([sx, sz]) => {
+    const b1 = new THREE.Mesh(new THREE.SphereGeometry(2.8, 8, 6), new THREE.MeshStandardMaterial({ color: 0xffffff })); b1.position.set(sx, 2.5, sz); stageGroup.add(b1);
+    const b2 = new THREE.Mesh(new THREE.SphereGeometry(1.9, 8, 6), new THREE.MeshStandardMaterial({ color: 0xffffff })); b2.position.set(sx, 6.0, sz); stageGroup.add(b2);
   });
 
-  // ===== ⑧ 🌸 桜の世界（西南西：満開の桜並木＆和風あずまや＆ピンクのお花畑！） =====
-  for (let i = 0; i < 16; i++) {
-    const a = ((144 + (i % 4) * 9) * Math.PI) / 180;
-    const r = 135 + Math.floor(i / 4) * 52;
+  // ===== ⑧ 🌸 桜の世界（西南西：見渡す限りの満開桜並木・和風あずまや・ピンクの花畑！） =====
+  for (let i = 0; i < 28; i++) {
+    const a = ((142 + (i % 7) * 5.4) * Math.PI) / 180;
+    const r = 210 + Math.floor(i / 7) * 88;
     const sx = Math.cos(a) * r, sz = Math.sin(a) * r;
-    const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 1.2, 9, 6), new THREE.MeshStandardMaterial({ color: 0x6d4c41 }));
-    tr.position.set(sx, 4.5, sz); stageGroup.add(tr);
-    const bl = new THREE.Mesh(new THREE.DodecahedronGeometry(6.8, 0), new THREE.MeshStandardMaterial({ color: i % 2 === 0 ? 0xffb3d1 : 0xff8fab, roughness: 0.6 }));
-    bl.position.set(sx, 11.5, sz); stageGroup.add(bl);
+    const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.3, 10, 6), new THREE.MeshStandardMaterial({ color: 0x6d4c41 }));
+    tr.position.set(sx, 5, sz); stageGroup.add(tr);
+    const bl = new THREE.Mesh(new THREE.DodecahedronGeometry(8.0, 0), new THREE.MeshStandardMaterial({ color: i % 2 === 0 ? 0xffb3d1 : 0xff8fab, roughness: 0.6 }));
+    bl.position.set(sx, 13, sz); stageGroup.add(bl);
   }
-  addResortCabana(-225, 75, 0xff8fab);
-  addFlowerCluster(-175, 55, 7); addFlowerCluster(-255, 110, 7);
+  [[-365, 115], [-465, 185], [-275, 145]].forEach(([cx, cz]) => addResortCabana(cx, cz, 0xff8fab));
+  [[-290, 85], [-410, 145], [-490, 85], [-340, 210]].forEach(([fx, fz]) => addFlowerCluster(fx, fz, 7));
 
-  // ===== ⑨ 🏜️ 砂漠の世界（西北西：黄金ピラミッド・砂丘・サボテン・オアシス！） =====
-  [[-215, -45, 22, 26], [-275, -145, 26, 30]].forEach(([px, pz, r, h]) => {
+  // ===== ⑨ 🏜️ 砂漠の世界（西北西：ロースト砂漠風の巨大ピラミッド群・砂丘・オアシス・サボテン林！） =====
+  [[-345, -65, 32, 38], [-465, -215, 38, 44], [-495, -55, 28, 32], [-315, -205, 24, 28]].forEach(([px, pz, r, h]) => {
     const pyr = new THREE.Mesh(new THREE.ConeGeometry(r, h, 4), new THREE.MeshStandardMaterial({ color: 0xe9c46a, roughness: 0.8 }));
     pyr.rotation.y = Math.PI / 4; pyr.position.set(px, h / 2, pz); stageGroup.add(pyr);
     stageColliders.push(pyr);
   });
-  const oas = new THREE.Mesh(new THREE.CircleGeometry(20, 22), new THREE.MeshStandardMaterial({ color: 0x2ec4b6, transparent: true, opacity: 0.68, depthWrite: false }));
-  oas.rotation.x = -Math.PI / 2; oas.position.set(-255, 0.22, -105); stageGroup.add(oas);
-  addPalmTree(-238, -110, 1.3); addPalmTree(-270, -98, 1.2);
-  for (let i = 0; i < 10; i++) {
-    const cx = -155 - (i % 4) * 44, cz = -25 - Math.floor(i / 4) * 48;
-    const cac = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.0, 6.5, 7), new THREE.MeshStandardMaterial({ color: 0x3a9d5d }));
-    cac.position.set(cx, 3.25, cz); stageGroup.add(cac);
+  const oas = new THREE.Mesh(new THREE.CircleGeometry(30, 24), new THREE.MeshStandardMaterial({ color: 0x2ec4b6, transparent: true, opacity: 0.68, depthWrite: false }));
+  oas.rotation.x = -Math.PI / 2; oas.position.set(-425, 0.22, -175); stageGroup.add(oas);
+  [[-395, -185], [-455, -165], [-425, -142]].forEach(([px, pz]) => addPalmTree(px, pz, 1.4));
+  for (let i = 0; i < 18; i++) {
+    const cx = -235 - (i % 6) * 58, cz = -25 - Math.floor(i / 6) * 65;
+    const cac = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.1, 7.5, 6), new THREE.MeshStandardMaterial({ color: 0x3a9d5d }));
+    cac.position.set(cx, 3.75, cz); stageGroup.add(cac);
   }
 
-  // ===== ⑩ 🤠 荒野の世界（北北西：赤岩メサ・大峡谷の岩山・西部劇ハウス！） =====
-  [[-155, -175, 22, 12, 18], [-215, -235, 28, 16, 22], [-115, -255, 20, 10, 16]].forEach(([mx, mz, w, h, d]) => {
+  // ===== ⑩ 🤠 荒野の世界（北北西：大峡谷メサ台地・岩山・西部劇の町！） =====
+  [[-255, -285, 34, 16, 26], [-365, -395, 42, 22, 32], [-185, -425, 30, 14, 24], [-425, -305, 34, 18, 26]].forEach(([mx, mz, w, h, d]) => {
     addStageBox(mx, h / 2, mz, w, h, d, 0xc25934, true);
   });
-  addVillageHouse(-185, -195, 0xc98a5b, 0x7f4f24, 0.4);
-  addMossyBoulder(-135, -155, 5.5);
+  [[-310, -325], [-245, -395], [-385, -465]].forEach(([hx, hz], i) => addVillageHouse(hx, hz, 0xc98a5b, 0x7f4f24, i * 0.4));
+  [[-215, -245, 7.0], [-335, -355, 8.5], [-445, -385, 7.5]].forEach(([rx, rz, r]) => addMossyBoulder(rx, rz, r));
 
-  // 応援ウーパールーパー（中央山脈テラス）
-  for (let i = 0; i < 6; i++) {
-    const sp = createAxolotlMesh(AXOLOTL_SKINS[i % AXOLOTL_SKINS.length], true);
-    sp.root.position.set(-10 + i * 4, 3.1, 0); stageGroup.add(sp.root);
-    spectators.push({ mesh: sp.root, baseY: 3.1, phase: i });
+  // 応援ウーパールーパー（中央山頂テラス）
+  for (let i = 0; i < 5; i++) {
+    const sp = createAxolotlMesh(AXOLOTL_SKINS[i], true);
+    sp.root.position.set(-8 + i * 4, 7.3, 0); stageGroup.add(sp.root);
+    spectators.push({ mesh: sp.root, baseY: 7.3, phase: i });
   }
 
-  // 📦 サプライビン（16個：全10世界に配置！）
-  [
-    [0, -180], [160, -160], [260, 0], [180, 180], [0, 200],
-    [-160, 180], [-250, 60], [-240, -90], [-160, -190], [60, -60],
-    [-60, 60], [80, 80], [-80, -80], [140, 20], [-140, -20], [20, 130],
-  ].forEach(([bx, bz]) => addSupplyBin(bx, bz));
+  // 📦 サプライビン（24個：パルデア級10世界全域に配置！）
+  for (let i = 0; i < 24; i++) {
+    const a = (i / 24) * Math.PI * 2;
+    const r = i % 2 === 0 ? 240 : 420;
+    addSupplyBin(Math.cos(a) * r, Math.sin(a) * r);
+  }
 
-  // 🛫 ジャンプタワー（10基：各世界から空へ大滑空！）
-  [
-    [0, -280], [220, -220], [310, 0], [230, 220], [0, 290],
-    [-210, 230], [-300, 80], [-290, -110], [-210, -250], [0, 75],
-  ].forEach(([jx, jz]) => addJumpTower(jx, jz));
+  // 🛫 ジャンプタワー（14基：超広大な1200×1200世界を爽快に滑空！）
+  for (let i = 0; i < 14; i++) {
+    const a = (i / 14) * Math.PI * 2;
+    const r = i % 3 === 0 ? 175 : 480;
+    addJumpTower(Math.cos(a) * r, Math.sin(a) * r);
+  }
 }
 
 // ===== 🔴 APEX風 収縮リング =====
-const ringState = { active: false, radius: 345, minRadius: 22, shrinkSpeed: 1.85, mesh: null };
+const ringState = { active: false, radius: 580, minRadius: 28, shrinkSpeed: 2.3, mesh: null };
 function setupRing() {
   if (ringState.mesh) scene.remove(ringState.mesh);
   ringState.active = config.rule === "br";
-  ringState.radius = 345;
+  ringState.radius = 580;
   if (!ringState.active) return;
-  const geo = new THREE.CylinderGeometry(1, 1, 65, 64, 1, true);
+  const geo = new THREE.CylinderGeometry(1, 1, 85, 64, 1, true);
   const mat = new THREE.MeshBasicMaterial({ color: 0xff2e55, transparent: true, opacity: 0.28, side: THREE.DoubleSide, depthWrite: false });
   ringState.mesh = new THREE.Mesh(geo, mat);
-  ringState.mesh.position.y = 32.5;
+  ringState.mesh.position.y = 42.5;
   ringState.mesh.scale.set(ringState.radius, 1, ringState.radius);
   scene.add(ringState.mesh);
 }
 
-// ===== 🚃 マルチ・手漕ぎトロッコ大横断（端から端まで4路線 × 各6関門！） =====
+// ===== 🚃 パルデア級 18路線マルチ・手漕ぎトロッコ（体当たり破壊バリケード関門＆最遠端ゴール！） =====
 const towerGroup = new THREE.Group();
 scene.add(towerGroup);
 const towerState = {
   active: false,
   carts: [],
-  completedTeam0: 0,
-  completedTeam1: 0,
-  totalCarts: 4,
+  teamScores: [0, 0, 0, 0, 0],
+  totalCarts: 18,
 };
 
-const RAILWAY_DEFS = [
-  // 🍁 紅葉の世界 (2コース)
+const WORLD_SCALE = 1.65; // 720 -> 1200 パルデア級スケール！
+const BASE_RAILWAYS = [
   { name: "1号線（紅葉・西縦断）", color: 0xe63946, hexStr: "#e63946", pts: [[-110, -325], [-55, -245], [-20, -145], [-18, -35], [-15, 65], [15, 165], [55, 255], [90, 325]] },
   { name: "2号線（紅葉・鳥居エクスプレス）", color: 0xf77f00, hexStr: "#f77f00", pts: [[-155, -305], [-75, -265], [5, -230], [75, -210], [145, -155], [215, -95], [305, -55]] },
-  // 🌿 ジャングルの世界 (2コース)
   { name: "3号線（ジャングル・巨木横断）", color: 0x2ec46b, hexStr: "#2ec46b", pts: [[155, -325], [185, -225], [295, -135], [305, 5], [265, 135], [155, 225], [5, 265], [-145, 315]] },
   { name: "4号線（ジャングル遺跡→雪）", color: 0x52b788, hexStr: "#52b788", pts: [[95, -325], [135, -220], [110, -110], [55, -20], [15, 85], [-45, 185], [-115, 285]] },
-  // 🌊 プールリゾートの世界 (2コース)
   { name: "5号線（プール北・屋台通り）", color: 0x3ad6ff, hexStr: "#3ad6ff", pts: [[-315, -120], [-200, -115], [-95, -105], [35, -100], [155, -88], [265, -82], [328, -70]] },
   { name: "6号線（プール外周グランド）", color: 0x00b4d8, hexStr: "#00b4d8", pts: [[245, -275], [295, -175], [318, -55], [322, 45], [285, 155], [215, 245], [135, 310]] },
-  // 🌺 南国リゾートの世界 (2コース)
   { name: "7号線（南国ビーチ→砂漠）", color: 0xff8fab, hexStr: "#ff8fab", pts: [[-325, -95], [-235, -35], [-185, 65], [-115, 145], [-20, 140], [115, 130], [235, 115], [325, 85]] },
   { name: "8号線（南国コテージ→紅葉）", color: 0xffb703, hexStr: "#ffb703", pts: [[295, 215], [225, 195], [145, 110], [95, 10], [85, -105], [55, -215], [15, -320]] },
-  // 🏙️ 都市の世界 (2コース)
   { name: "9号線（都市メインストリート）", color: 0x8ecae6, hexStr: "#8ecae6", pts: [[-195, 285], [-95, 235], [-5, 215], [85, 225], [175, 245], [255, 255]] },
   { name: "10号線（都市ビル街→北山脈）", color: 0xc79bff, hexStr: "#c79bff", pts: [[135, 325], [85, 225], [40, 125], [25, 20], [15, -85], [-25, -195], [-65, -315]] },
-  // ❄️ 雪の世界 (2コース)
   { name: "11号線（雪山ゲレンデ横断）", color: 0xa8e0ff, hexStr: "#a8e0ff", pts: [[-265, 245], [-175, 215], [-95, 195], [-5, 170], [95, 165], [195, 185], [285, 165]] },
   { name: "12号線（雪だるま→ジャングル）", color: 0x72efdd, hexStr: "#72efdd", pts: [[-185, 315], [-135, 215], [-85, 115], [-45, 15], [35, -75], [125, -165], [215, -265]] },
-  // 🌸 桜の世界 (2コース)
   { name: "13号線（満開桜並木ライン）", color: 0xff9ec4, hexStr: "#ff9ec4", pts: [[-325, 115], [-235, 95], [-145, 75], [-55, 75], [45, 80], [155, 75], [295, 65]] },
   { name: "14号線（桜あずまや→東リゾート）", color: 0xff6b9d, hexStr: "#ff6b9d", pts: [[-315, 175], [-215, 125], [-125, 55], [-65, -25], [25, -65], [135, -65], [295, -45]] },
-  // 🏜️ 砂漠の世界 (2コース)
   { name: "15号線（黄金ピラミッド横断）", color: 0xffe866, hexStr: "#ffe866", pts: [[-325, -35], [-235, -20], [-145, -10], [-65, 10], [45, 15], [150, 25], [315, 25]] },
   { name: "16号線（オアシス→南都市）", color: 0xf4a261, hexStr: "#f4a261", pts: [[-315, -165], [-225, -95], [-155, 5], [-95, 105], [-35, 205], [25, 315]] },
-  // 🤠 荒野の世界 (1コース)
   { name: "17号線（荒野・赤岩メサ横断）", color: 0xd96b38, hexStr: "#d96b38", pts: [[-295, -225], [-210, -275], [-65, -295], [75, -285], [175, -150], [115, -45], [55, 60], [-145, 175], [-275, 235]] },
-  // 🏔️ 中央大山脈の世界 (1コース)
   { name: "18号線（中央大山脈エクスプレス）", color: 0x4ff27c, hexStr: "#4ff27c", pts: [[-295, -285], [-185, -175], [-85, -85], [0, 0], [85, 85], [185, 175], [285, 285]] },
 ];
-const GATE_PROGS = [-0.72, -0.44, -0.16, 0.16, 0.44, 0.72]; // 各路線に6つの関門（次の線路への移り変わりゲート！）
+const RAILWAY_DEFS = BASE_RAILWAYS.map((d) => ({ ...d, pts: d.pts.map(([x, z]) => [x * WORLD_SCALE, z * WORLD_SCALE]) }));
+const GATE_PROGS = [-0.72, -0.44, -0.16, 0.16, 0.44, 0.72]; // 各路線に6つの破壊可能バリケード関門！
+
+// 各陣営にとって「一番遠い線路の端」をゴール方向（+1 or -1）として返す！
+function getTeamGoalDir(cart, team) {
+  const home = TEAM_HOMES[team % TEAM_COUNT];
+  const endA = cart.curve.getPoint(0); // prog = -1
+  const endB = cart.curve.getPoint(1); // prog = +1
+  const distA = Math.hypot(endA.x - home.x, endA.z - home.z);
+  const distB = Math.hypot(endB.x - home.x, endB.z - home.z);
+  return distB >= distA ? 1 : -1;
+}
 
 function getCartCurvePos(cart, prog) {
   const t = Math.max(0, Math.min(1, (prog + 1) / 2));
@@ -1037,8 +1027,8 @@ function getCartCurvePos(cart, prog) {
 
 function getTowerSurfaceY(x, z) {
   let surfY = 0;
-  raycaster.set(new THREE.Vector3(x, 60, z), DOWN_VEC);
-  raycaster.far = 90;
+  raycaster.set(new THREE.Vector3(x, 75, z), DOWN_VEC);
+  raycaster.far = 110;
   const hits = raycaster.intersectObjects(stageColliders, false);
   for (const h of hits) {
     if (h.point.y > surfY) surfY = h.point.y;
@@ -1050,8 +1040,7 @@ function setupTowerForMatch() {
   while (towerGroup.children.length > 0) towerGroup.remove(towerGroup.children[0]);
   towerState.active = config.rule === "tower";
   towerState.carts = [];
-  towerState.completedTeam0 = 0;
-  towerState.completedTeam1 = 0;
+  towerState.teamScores = [0, 0, 0, 0, 0];
   const activeDefs = RAILWAY_DEFS.slice(0, Math.max(1, Math.min(RAILWAY_DEFS.length, config.courseCount || 18)));
   towerState.totalCarts = activeDefs.length;
   if (!towerState.active) return;
@@ -1060,13 +1049,15 @@ function setupTowerForMatch() {
   const sleeperMat = new THREE.MeshStandardMaterial({ color: 0x8b5a2b, roughness: 0.85 });
   const woodMat = new THREE.MeshStandardMaterial({ color: 0xd99b52, roughness: 0.6 });
   const darkIron = new THREE.MeshStandardMaterial({ color: 0x3b4252, metalness: 0.6, roughness: 0.35 });
+  const barrierMatBase = new THREE.MeshStandardMaterial({ color: 0x8c5a32, roughness: 0.8 });
+  const rockMatBase = new THREE.MeshStandardMaterial({ color: 0x6b7280, roughness: 0.85 });
   const sleeperMatrices = [];
   const dummy = new THREE.Object3D();
 
   activeDefs.forEach((def, idx) => {
     const curve = new THREE.CatmullRomCurve3(def.pts.map(([x, z]) => new THREE.Vector3(x, 0, z)));
     const leftPts = [], rightPts = [];
-    const steps = 44;
+    const steps = 48;
     for (let i = 0; i <= steps; i++) {
       const t = i / steps;
       const p = curve.getPoint(t);
@@ -1083,10 +1074,10 @@ function setupTowerForMatch() {
       sleeperMatrices.push(dummy.matrix.clone());
     }
     const railMat = new THREE.MeshStandardMaterial({ color: def.color, metalness: 0.4, roughness: 0.38 });
-    towerGroup.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(leftPts), 54, 0.14, 4, false), railMat));
-    towerGroup.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rightPts), 54, 0.14, 4, false), railMat));
+    towerGroup.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(leftPts), 56, 0.14, 4, false), railMat));
+    towerGroup.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rightPts), 56, 0.14, 4, false), railMat));
 
-    // 🚧 6つの関門（次の線路へ移り替わるポイント切替アーチ！）
+    // 🧱 6つの体当たり破壊バリケード関門（トロッコで3回体当たりすると砕け散る障害物！）
     const gates = GATE_PROGS.map((gp, gIdx) => {
       const t = (gp + 1) / 2;
       const p = curve.getPoint(t);
@@ -1096,18 +1087,17 @@ function setupTowerForMatch() {
       const gg = new THREE.Group();
       gg.position.set(p.x, sy, p.z);
       gg.rotation.y = yaw;
-      const gateMat = new THREE.MeshStandardMaterial({ color: def.color, emissive: def.color, emissiveIntensity: 0.35 });
-      [-3.1, 3.1].forEach((ox) => {
-        const col = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.38, 6.2, 8), gateMat);
-        col.position.set(ox, 3.1, 0); gg.add(col);
-      });
-      const arch = new THREE.Mesh(new THREE.BoxGeometry(6.8, 0.85, 0.9), gateMat);
-      arch.position.set(0, 6.2, 0); gg.add(arch);
-      // 次の線路への分岐切替ポイント（転轍機レバー）
-      const sw = new THREE.Mesh(new THREE.BoxGeometry(0.5, 1.4, 2.8), new THREE.MeshStandardMaterial({ color: 0xffe866 }));
-      sw.position.set(3.8, 0.7, 0); sw.rotation.y = 0.35; gg.add(sw);
+      // 線路を塞ぐ大きな丸太＆岩バリケード！
+      const wall = new THREE.Mesh(new THREE.BoxGeometry(5.6, 3.2, 1.5), barrierMatBase);
+      wall.position.set(0, 1.6, 0); gg.add(wall);
+      const rockL = new THREE.Mesh(new THREE.DodecahedronGeometry(1.5, 0), rockMatBase);
+      rockL.position.set(-2.2, 1.2, 0.6); gg.add(rockL);
+      const rockR = new THREE.Mesh(new THREE.DodecahedronGeometry(1.4, 0), rockMatBase);
+      rockR.position.set(2.2, 1.1, -0.5); gg.add(rockR);
+      const warnBar = new THREE.Mesh(new THREE.BoxGeometry(5.8, 0.55, 1.7), new THREE.MeshBasicMaterial({ color: 0xffe866 }));
+      warnBar.position.set(0, 2.7, 0); gg.add(warnBar);
       towerGroup.add(gg);
-      return { prog: gp, index: gIdx + 1, passedBy: -1, mat: gateMat };
+      return { prog: gp, index: gIdx + 1, hp: 3, broken: false, group: gg, x: p.x, y: sy, z: p.z };
     });
 
     // 🚃 手漕ぎトロッコ本体
@@ -1118,7 +1108,7 @@ function setupTowerForMatch() {
     rim.position.y = 0.84; mover.add(rim);
     const wheels = [];
     [[-1.25, -1.6], [1.25, -1.6], [-1.25, 1.6], [1.25, 1.6]].forEach(([wx, wz]) => {
-      const wh = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.22, 10), darkIron);
+      const wh = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.22, 8), darkIron);
       wh.rotation.z = Math.PI / 2; wh.position.set(wx, 0.42, wz); mover.add(wh); wheels.push(wh);
     });
     const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.42, 1.25, 8), darkIron);
@@ -1131,8 +1121,8 @@ function setupTowerForMatch() {
       handle.rotation.z = Math.PI / 2; handle.position.set(0, 0.08, hz); leverGroup.add(handle);
     });
     mover.add(leverGroup);
-    const beacon = new THREE.Mesh(new THREE.OctahedronGeometry(0.75), new THREE.MeshStandardMaterial({ color: def.color, emissive: def.color, emissiveIntensity: 0.8 }));
-    beacon.position.y = 3.4; mover.add(beacon);
+    const beacon = new THREE.Mesh(new THREE.OctahedronGeometry(0.82), new THREE.MeshStandardMaterial({ color: def.color, emissive: def.color, emissiveIntensity: 0.8 }));
+    beacon.position.y = 3.5; mover.add(beacon);
 
     const startPt = curve.getPoint(0.5);
     const nextPt = curve.getPoint(0.51);
@@ -1145,12 +1135,11 @@ function setupTowerForMatch() {
     towerState.carts.push({
       id: idx, name: def.name, color: def.color, hexStr: def.hexStr, curve,
       progress: 0, x: startPt.x, y: sy, z: startPt.z, yaw,
-      riderTeam: -1, idleTimer: 0, completedBy: -1, gates,
+      riderTeam: -1, goalDir: 1, ramCd: 0, idleTimer: 0, completedBy: -1, gates,
       mover, beaconMesh: beacon, rimMesh: rim, leverGroup, wheels, pumpPhase: 0,
     });
   });
 
-  // 全コースの枕木を1つのInstancedMeshにまとめて超軽量60FPS描画！
   if (sleeperMatrices.length > 0) {
     const inst = new THREE.InstancedMesh(new THREE.BoxGeometry(3.0, 0.14, 0.55), sleeperMat, sleeperMatrices.length);
     sleeperMatrices.forEach((m, i) => inst.setMatrixAt(i, m));
@@ -1166,31 +1155,79 @@ function updateTower(dt) {
       cart.beaconMesh.rotation.y += dt * 4.0;
       continue;
     }
-    let c0 = 0, c1 = 0;
+    cart.ramCd = Math.max(0, cart.ramCd - dt);
+
+    // 5陣営それぞれの乗車人数を集計！
+    const counts = [0, 0, 0, 0, 0];
+    let activeTeams = 0, soleTeam = -1;
     for (const f of fighters) {
       if (!f.alive || f.pumpingCartIdx !== cart.id) continue;
-      if (f.team === 0) c0++; else c1++;
+      counts[f.team]++;
     }
-    let dp = 0;
-    if (c0 > 0 && c1 > 0) { cart.riderTeam = 2; cart.idleTimer = 0; }
-    else if (c0 > 0) { cart.riderTeam = 0; cart.idleTimer = 0; dp = 0.022 * (1 + Math.min(2, c0 - 1) * 0.2) * dt; }
-    else if (c1 > 0) { cart.riderTeam = 1; cart.idleTimer = 0; dp = -0.022 * (1 + Math.min(2, c1 - 1) * 0.2) * dt; }
-    else {
-      cart.riderTeam = -1; cart.idleTimer += dt;
-      if (cart.idleTimer > 4.0 && Math.abs(cart.progress) > 0.005) dp = -Math.sign(cart.progress) * 0.008 * dt;
+    for (let t = 0; t < TEAM_COUNT; t++) {
+      if (counts[t] > 0) { activeTeams++; soleTeam = t; }
     }
 
-    const col = cart.riderTeam === 0 ? AXOLOTL_SKINS[config.p1Skin].accentHex
-      : cart.riderTeam === 1 ? AXOLOTL_SKINS[config.p2Skin].accentHex
-      : cart.riderTeam === 2 ? (Math.floor(elapsed * 8) % 2 === 0 ? 0xffffff : 0xffaa00)
+    let dp = 0;
+    if (activeTeams > 1) {
+      cart.riderTeam = 99; // 複数陣営で競合中！
+      cart.idleTimer = 0;
+    } else if (activeTeams === 1) {
+      cart.riderTeam = soleTeam;
+      cart.idleTimer = 0;
+      // その陣営にとって「一番遠い線路の端」に向かって進む！
+      const gDir = getTeamGoalDir(cart, soleTeam);
+      cart.goalDir = gDir;
+      dp = gDir * 0.022 * (1 + Math.min(2, counts[soleTeam] - 1) * 0.2) * dt;
+    } else {
+      cart.riderTeam = -1;
+      cart.idleTimer += dt;
+    }
+
+    const col = cart.riderTeam >= 0 && cart.riderTeam < TEAM_COUNT ? AXOLOTL_SKINS[cart.riderTeam].accentHex
+      : cart.riderTeam === 99 ? (Math.floor(elapsed * 8) % 2 === 0 ? 0xffffff : 0xffaa00)
       : cart.color;
     cart.beaconMesh.material.color.setHex(col);
     cart.beaconMesh.material.emissive.setHex(col);
     cart.rimMesh.material.color.setHex(col);
     cart.rimMesh.material.emissive.setHex(col);
 
-    const prevProg = cart.progress;
-    cart.progress = Math.max(-1, Math.min(1, cart.progress + dp));
+    let nextProg = Math.max(-1, Math.min(1, cart.progress + dp));
+
+    // 🧱 関門の障害物チェック（トロッコで3回体当たりすると壊れる！）
+    if (dp !== 0 && cart.ramCd <= 0) {
+      const moveDir = Math.sign(dp);
+      for (const g of cart.gates) {
+        if (g.broken) continue;
+        const hitGate = (moveDir > 0 && cart.progress < g.prog && nextProg >= g.prog - 0.02) ||
+                        (moveDir < 0 && cart.progress > g.prog && nextProg <= g.prog + 0.02) ||
+                        Math.abs(nextProg - g.prog) < 0.018;
+        if (hitGate) {
+          g.hp--;
+          cart.ramCd = 0.55;
+          spawn3DSplash(new THREE.Vector3(g.x, g.y + 2.0, g.z), 0xffb703, 10);
+          if (g.hp <= 0) {
+            g.broken = true;
+            g.group.visible = false;
+            if (fighters[0]?.pumpingCartIdx === cart.id) {
+              window.soundFX?.bombExplode();
+              showTempBanner(`💥 第${g.index}関門の障害物を破壊！！`, "線路が開通！そのまま最遠ゴールへ！");
+            }
+          } else {
+            // 体当たりで少し跳ね返る → もう何回か体当たりして壊す！
+            nextProg = Math.max(-1, Math.min(1, g.prog - moveDir * 0.042));
+            g.group.scale.set(1, 0.45 + (g.hp / 3) * 0.55, 1);
+            if (fighters[0]?.pumpingCartIdx === cart.id) {
+              window.soundFX?.hit();
+              showTempBanner(`🧱 体当たりヒット！`, `障害物 残り耐久 ${g.hp} 回！（このまま漕いで体当たり！）`);
+            }
+          }
+          break;
+        }
+      }
+    }
+
+    cart.progress = nextProg;
     const pt = getCartCurvePos(cart, cart.progress);
     const ptAhead = getCartCurvePos(cart, Math.min(1, cart.progress + 0.01));
     const nextY = getTowerSurfaceY(pt.x, pt.z);
@@ -1201,22 +1238,7 @@ function updateTower(dt) {
     cart.mover.rotation.y = cart.yaw;
     cart.beaconMesh.rotation.y += dt * (dp !== 0 ? 6.0 : 2.2);
 
-    // 🚧 関門（次の線路への移り変わり）通過チェック！
-    for (const g of cart.gates) {
-      const crossedPos = prevProg < g.prog && cart.progress >= g.prog;
-      const crossedNeg = prevProg > g.prog && cart.progress <= g.prog;
-      if ((crossedPos && cart.riderTeam === 0 && g.passedBy !== 0) || (crossedNeg && cart.riderTeam === 1 && g.passedBy !== 1)) {
-        g.passedBy = cart.riderTeam;
-        const gCol = cart.riderTeam === 0 ? AXOLOTL_SKINS[config.p1Skin].accentHex : AXOLOTL_SKINS[config.p2Skin].accentHex;
-        g.mat.color.setHex(gCol); g.mat.emissive.setHex(gCol);
-        if (fighters[0]?.pumpingCartIdx === cart.id) {
-          window.soundFX?.chargeReady();
-          showTempBanner(`🚧 ${cart.name} 第${g.index}関門 突破！`, "次の線路へ移り替わった！");
-        }
-      }
-    }
-
-    if (c0 > 0 || c1 > 0) {
+    if (activeTeams > 0) {
       cart.pumpPhase += dt * 7.5;
       cart.leverGroup.rotation.x = Math.sin(cart.pumpPhase) * 0.45;
     } else {
@@ -1225,24 +1247,27 @@ function updateTower(dt) {
     const wheelSpin = Math.sign(dp || 1) * moveDist * 2.2;
     for (const wh of cart.wheels) wh.rotation.x += wheelSpin;
 
-    // 🎉 トロッコ完走チェック！
-    if (cart.progress >= 0.995 || cart.progress <= -0.995) {
-      cart.completedBy = cart.progress >= 0.995 ? 0 : 1;
-      if (cart.completedBy === 0) towerState.completedTeam0++;
-      else towerState.completedTeam1++;
-      const winCol = cart.completedBy === 0 ? AXOLOTL_SKINS[config.p1Skin].accentHex : AXOLOTL_SKINS[config.p2Skin].accentHex;
-      cart.beaconMesh.material.color.setHex(winCol); cart.beaconMesh.material.emissive.setHex(winCol);
-      cart.rimMesh.material.color.setHex(winCol); cart.rimMesh.material.emissive.setHex(winCol);
+    // 🎉 その陣営にとっての「一番遠い線路の端」に到達したら完走＆得点！
+    const reachedGoal = cart.riderTeam >= 0 && cart.riderTeam < TEAM_COUNT && (
+      (cart.goalDir > 0 && cart.progress >= 0.995) ||
+      (cart.goalDir < 0 && cart.progress <= -0.995)
+    );
+    if (reachedGoal) {
+      cart.completedBy = cart.riderTeam;
+      towerState.teamScores[cart.completedBy]++;
+      const winSkin = AXOLOTL_SKINS[cart.completedBy];
+      cart.beaconMesh.material.color.setHex(winSkin.accentHex); cart.beaconMesh.material.emissive.setHex(winSkin.accentHex);
+      cart.rimMesh.material.color.setHex(winSkin.accentHex); cart.rimMesh.material.emissive.setHex(winSkin.accentHex);
       for (const f of fighters) if (f.pumpingCartIdx === cart.id) { f.pumpingCartIdx = -1; f.cartLeaveCd = 1.0; }
       window.soundFX?.win();
-      showTempBanner(`🎉 ${cart.name} 完走！`, `${cart.completedBy === 0 ? "味方" : "敵"} +1本！（味方 ${towerState.completedTeam0} - ${towerState.completedTeam1} 敵）`);
+      showTempBanner(`🎉 ${cart.name} 最遠ゴール達成！`, `${winSkin.name}団 +1本！（現在 ${towerState.teamScores[cart.completedBy]}本）`);
     }
   }
 
-  // 全部のトロッコが終わったら勝敗決定！
-  if (towerState.completedTeam0 + towerState.completedTeam1 >= towerState.totalCarts) {
+  const totalDone = towerState.teamScores.reduce((a, b) => a + b, 0);
+  if (totalDone >= towerState.totalCarts) {
     state = "finish"; stateTimer = 1.8;
-    showBanner("全トロッコ完走！", `味方 ${towerState.completedTeam0}本 vs 敵 ${towerState.completedTeam1}本`);
+    showBanner("全トロッコ完走！", "最も多く完走した陣営の勝利！");
     window.soundFX?.win();
   }
 }
@@ -1310,11 +1335,13 @@ class Fighter {
     this.id = id; this.team = team; this.name = name; this.shortTag = shortTag;
     this.isPlayer = isPlayer; this.skin = skin; this.spawnPos = spawnPos.clone();
 
-    this.meshObj = createAxolotlMesh(skin, false);
+    this.meshObj = createAxolotlMesh(skin, false, isPlayer);
     if (this.meshObj.marker) {
-      this.meshObj.marker.material.color.setHex(team === 0 ? 0x4ff27c : 0xff2e55);
+      this.meshObj.marker.material.color.setHex(skin.accentHex);
     }
     scene.add(this.meshObj.root);
+    this.aiThinkCd = Math.random() * 0.22;
+    this.aiCached = null;
 
     this.pos = spawnPos.clone();
     this.vel = new THREE.Vector3();
@@ -1729,7 +1756,12 @@ class Fighter {
       camera.getWorldDirection(aimDir);
       aimDir.normalize();
     } else {
-      const ai = computeAI3D(this, dt);
+      this.aiThinkCd -= dt;
+      if (!this.aiCached || this.aiThinkCd <= 0) {
+        this.aiCached = computeAI3D(this, dt);
+        this.aiThinkCd = 0.16 + Math.random() * 0.08;
+      }
+      const ai = this.aiCached;
       moveX = ai.moveX; moveZ = ai.moveZ; this.yaw = ai.yaw;
       wantJump = ai.jump; wantFireHeld = ai.shoot; wantBomb = ai.bomb; wantSpecial = ai.special; aimDir = ai.aimDir;
     }
@@ -1754,7 +1786,7 @@ class Fighter {
         if (this.isPlayer) window.soundFX?.jump();
       } else {
         this.isCharging = false; this.chargeRatio = 0;
-        const sideSign = this.team === 0 ? -1.25 : 1.25;
+        const sideSign = this.team % 2 === 0 ? -1.25 : 1.25;
         const fwdX = Math.sin(cart.yaw), fwdZ = Math.cos(cart.yaw);
         this.pos.set(cart.x + fwdX * sideSign, cart.y + 0.86, cart.z + fwdZ * sideSign);
         this.vel.set(0, 0, 0);
@@ -2087,50 +2119,56 @@ function startMatch() {
   setupRing();
   setupTowerForMatch();
 
-  const s1 = AXOLOTL_SKINS[config.p1Skin];
-  const s2 = AXOLOTL_SKINS[config.p2Skin];
-  const ruleLabel = config.rule === "br" ? "👑 40人バトロワ" : config.rule === "tower" ? `🚃 ${towerState.totalCarts}路線トロッコ大横断` : "⚔️ 20v20 チーム戦";
-  matchTimer = config.rule === "tower" ? (towerState.totalCarts >= 12 ? 360 : 300) : config.rule === "br" ? 210 : 180;
+  const playerTeam = config.p1Skin;
+  const s1 = AXOLOTL_SKINS[playerTeam];
+  const ruleLabel = config.rule === "br" ? "👑 100人 5陣営バトロワ" : config.rule === "tower" ? `🚃 5陣営×${towerState.totalCarts}路線トロッコ` : "⚔️ 100人 5陣営チーム戦";
+  matchTimer = config.rule === "tower" ? (towerState.totalCarts >= 12 ? 420 : 300) : config.rule === "br" ? 240 : 210;
   hudModeTag.textContent = ruleLabel;
 
-  // 1グループ 20人 × 2チーム = 計40体のウーパーを全10世界＆4路線へ配置！
+  // 全5種類のウーパールーパー × 各20人 ＝ 合計100人の超大規模バトル！
   const wIds = ["ar", "shotgun", "sniper", "smg"];
-  const TEAM_SIZE = 20;
-  for (let i = 0; i < TEAM_SIZE; i++) {
-    const cartIdx = i % Math.max(1, towerState.carts.length);
-    let sp;
-    if (config.rule === "tower" && towerState.carts[cartIdx]) {
-      const p = getCartCurvePos(towerState.carts[cartIdx], -0.22 - (i % 3) * 0.06);
-      sp = new THREE.Vector3(p.x + (i % 5 - 2) * 3.5, getTowerSurfaceY(p.x, p.z) + 1.5, p.z + ((i * 3) % 5 - 2) * 3.5);
-    } else {
-      const ang = (i / TEAM_SIZE) * Math.PI * 2;
-      sp = new THREE.Vector3(Math.cos(ang) * 185, 2.0, Math.sin(ang) * 185);
-    }
-    const f0 = new Fighter({
-      id: i, team: 0, name: i === 0 ? "YOU" : `ALLY-${i}`, shortTag: i === 0 ? "Y" : `${i}`,
-      isPlayer: i === 0, skin: s1, weaponId: i === 0 ? config.p1Weapon : wIds[i % 4], spawnPos: sp,
-    });
-    f0.assignedCartIdx = cartIdx;
-    fighters.push(f0);
+  // プレイヤー(fighters[0])を最初に生成（選んだ色の20人チームのリーダー！）
+  const pHome = TEAM_HOMES[playerTeam];
+  let pSpawn;
+  if (config.rule === "tower" && towerState.carts[0]) {
+    const c0 = towerState.carts[0];
+    const gDir = getTeamGoalDir(c0, playerTeam);
+    const p = getCartCurvePos(c0, -gDir * 0.12);
+    pSpawn = new THREE.Vector3(p.x, getTowerSurfaceY(p.x, p.z) + 1.5, p.z);
+  } else {
+    pSpawn = new THREE.Vector3(pHome.x * 0.65, 2.0, pHome.z * 0.65);
   }
-  for (let i = 0; i < TEAM_SIZE; i++) {
-    const cartIdx = i % Math.max(1, towerState.carts.length);
-    let sp;
-    if (config.rule === "tower" && towerState.carts[cartIdx]) {
-      const p = getCartCurvePos(towerState.carts[cartIdx], 0.22 + (i % 3) * 0.06);
-      sp = new THREE.Vector3(p.x + (i % 5 - 2) * 3.5, getTowerSurfaceY(p.x, p.z) + 1.5, p.z + ((i * 3) % 5 - 2) * 3.5);
-    } else {
-      const ang = (i / TEAM_SIZE) * Math.PI * 2 + 0.16;
-      sp = new THREE.Vector3(Math.cos(ang) * 235, 2.0, Math.sin(ang) * 235);
+  const playerFighter = new Fighter({
+    id: 0, team: playerTeam, name: `YOU (${s1.name})`, shortTag: "Y",
+    isPlayer: true, skin: s1, weaponId: config.p1Weapon, spawnPos: pSpawn,
+  });
+  playerFighter.assignedCartIdx = 0;
+  fighters.push(playerFighter);
+
+  let nextId = 1;
+  for (let t = 0; t < TEAM_COUNT; t++) {
+    const skin = AXOLOTL_SKINS[t];
+    const home = TEAM_HOMES[t];
+    const startIdx = t === playerTeam ? 1 : 0;
+    for (let j = startIdx; j < PER_TEAM; j++) {
+      const cartIdx = (t * 4 + j) % Math.max(1, towerState.carts.length);
+      let sp;
+      if (config.rule === "tower" && towerState.carts[cartIdx]) {
+        const c = towerState.carts[cartIdx];
+        const gDir = getTeamGoalDir(c, t);
+        const p = getCartCurvePos(c, -gDir * (0.14 + (j % 4) * 0.05));
+        sp = new THREE.Vector3(p.x + ((j % 5) - 2) * 4, getTowerSurfaceY(p.x, p.z) + 1.5, p.z + (((j * 3) % 5) - 2) * 4);
+      } else {
+        const ang = (j / PER_TEAM) * Math.PI * 2;
+        sp = new THREE.Vector3(home.x * 0.65 + Math.cos(ang) * 55, 2.0, home.z * 0.65 + Math.sin(ang) * 55);
+      }
+      const f = new Fighter({
+        id: nextId++, team: t, name: `${skin.name}-${j + 1}`, shortTag: `${j + 1}`,
+        isPlayer: false, skin, weaponId: wIds[j % 4], spawnPos: sp,
+      });
+      f.assignedCartIdx = cartIdx;
+      fighters.push(f);
     }
-    // 1回の試合で全5種類のウーパールーパー（ピンク・みどり・そら・むらさき・オレンジ）と戦える！
-    const enemySkin = AXOLOTL_SKINS[(config.p2Skin + i) % AXOLOTL_SKINS.length];
-    const f1 = new Fighter({
-      id: TEAM_SIZE + i, team: 1, name: `${enemySkin.name}-${Math.floor(i / AXOLOTL_SKINS.length) + 1}`, shortTag: `${i + 1}`,
-      isPlayer: false, skin: enemySkin, weaponId: wIds[i % 4], spawnPos: sp,
-    });
-    f1.assignedCartIdx = cartIdx;
-    fighters.push(f1);
   }
   if (config.rule === "tower" && towerState.carts[0]) {
     const c0 = towerState.carts[0];
@@ -2139,7 +2177,7 @@ function startMatch() {
   }
 
   turfP1Bar.style.background = s1.accent;
-  turfP2Bar.style.background = s2.accent;
+  turfP2Bar.style.background = "#ff597b";
   urgentTriggered = false;
   hudTimer.classList.remove("urgent");
 
@@ -2179,29 +2217,30 @@ function showResult() {
   window.soundFX?.stopBgm();
   window.soundFX?.win();
 
-  const s1 = AXOLOTL_SKINS[config.p1Skin], s2 = AXOLOTL_SKINS[config.p2Skin];
-  const k0 = fighters.filter((f) => f.team === 0).reduce((s, f) => s + f.kills, 0);
-  const k1 = fighters.filter((f) => f.team === 1).reduce((s, f) => s + f.kills, 0);
-  const alive0 = fighters.filter((f) => f.team === 0 && f.alive).length;
-  const alive1 = fighters.filter((f) => f.team === 1 && f.alive).length;
-
-  let v1 = k0, v2 = k1, label1 = `${k0} キル`, label2 = `${k1} キル`, win0 = k0 >= k1;
-  if (config.rule === "br") {
-    v1 = alive0; v2 = alive1; label1 = `生存 ${alive0}`; label2 = `生存 ${alive1}`; win0 = alive0 >= alive1;
-  } else if (config.rule === "tower") {
-    const done0 = towerState.completedTeam0;
-    const done1 = towerState.completedTeam1;
-    const sumProg0 = towerState.carts.reduce((s, c) => s + Math.max(0, c.progress), 0);
-    const sumProg1 = towerState.carts.reduce((s, c) => s + Math.max(0, -c.progress), 0);
-    v1 = done0 + sumProg0 * 0.25 + 0.1;
-    v2 = done1 + sumProg1 * 0.25 + 0.1;
-    label1 = `トロッコ ${done0} / ${towerState.totalCarts}本`;
-    label2 = `トロッコ ${done1} / ${towerState.totalCarts}本`;
-    win0 = done0 !== done1 ? done0 > done1 : sumProg0 >= sumProg1;
-  }
-
   const p1 = fighters[0];
-  const earned = Math.round((p1 ? p1.kills * 35 + p1.damageDealt * 0.25 : 0) + (win0 ? 140 : 50));
+  const playerTeam = p1 ? p1.team : config.p1Skin;
+  const s1 = AXOLOTL_SKINS[playerTeam];
+
+  // 全5陣営のスコアを集計＆ランキング！
+  const teamRanks = AXOLOTL_SKINS.map((sk, t) => {
+    const tf = fighters.filter((f) => f.team === t);
+    const kills = tf.reduce((s, f) => s + f.kills, 0);
+    const alive = tf.filter((f) => f.alive).length;
+    const carts = towerState.teamScores[t] || 0;
+    const score = config.rule === "tower" ? carts : config.rule === "br" ? alive : kills;
+    return { team: t, skin: sk, score, kills, alive, carts };
+  }).sort((a, b) => b.score - a.score || b.kills - a.kills);
+
+  const champ = teamRanks[0];
+  const myRank = teamRanks.find((r) => r.team === playerTeam) || teamRanks[0];
+  const rivalRank = teamRanks.find((r) => r.team !== playerTeam) || teamRanks[1];
+  const win0 = champ.team === playerTeam;
+  const v1 = myRank.score + 0.1, v2 = rivalRank.score + 0.1;
+  const unit = config.rule === "tower" ? "本" : config.rule === "br" ? "人生存" : "キル";
+  const label1 = `${myRank.skin.name}団 ${myRank.score}${unit}`;
+  const label2 = `${rivalRank.skin.name}団 ${rivalRank.score}${unit}`;
+
+  const earned = Math.round((p1 ? p1.kills * 35 + p1.damageDealt * 0.25 : 0) + (win0 ? 180 : 60));
   saveData.points += earned;
   persistSave();
   document.getElementById("titlePoints").textContent = saveData.points;
@@ -2209,25 +2248,25 @@ function showResult() {
   const topKiller = [...fighters].sort((a, b) => b.kills - a.kills)[0];
   const topDmg = [...fighters].sort((a, b) => b.damageDealt - a.damageDealt)[0];
   document.getElementById("resultMvp").innerHTML = `
-    <div>💥 キルリーダー：<b>${topKiller?.name || "-"}</b> (${topKiller?.kills || 0}キル)</div>
-    <div>🔥 ダメージ王：<b>${topDmg?.name || "-"}</b> (${Math.round(topDmg?.damageDealt || 0)} DMG)</div>
+    <div>🏆 優勝陣営：<b>${champ.skin.name}団</b>（${champ.score}${unit}）</div>
+    <div>💥 キルリーダー：<b>${topKiller?.name || "-"}</b> (${topKiller?.kills || 0}キル) ／ 🔥 ダメージ王：<b>${topDmg?.name || "-"}</b></div>
     <div>🪙 獲得ポイント：<b>+${earned} pt</b>（合計 ${saveData.points} pt）</div>
   `;
 
   const tot = Math.max(0.1, v1 + v2);
-  document.getElementById("resultWinner").textContent = win0 ? "CHAMPION!! 勝利！" : "DEFEAT...";
-  document.getElementById("resultTrophy").textContent = win0 ? "🏆" : "💀";
+  document.getElementById("resultWinner").textContent = win0 ? `CHAMPION!! ${s1.name}団 優勝！` : `${champ.skin.name}団の勝利！`;
+  document.getElementById("resultTrophy").textContent = win0 ? "🏆" : "🥈";
   document.getElementById("judgeBar1").style.background = s1.accent;
-  document.getElementById("judgeBar2").style.background = s2.accent;
+  document.getElementById("judgeBar2").style.background = rivalRank.skin.accent;
   document.getElementById("judgeBar1").style.width = `${((v1 / tot) * 100).toFixed(1)}%`;
   document.getElementById("judgeBar2").style.width = `${((v2 / tot) * 100).toFixed(1)}%`;
   document.getElementById("judgePct1").textContent = label1;
   document.getElementById("judgePct2").textContent = label2;
 
-  document.getElementById("resultStats").innerHTML = fighters
-    .map((f) => `<div style="display:flex;justify-content:space-between;color:${f.team === 0 ? s1.accentLight : s2.accentLight}">
-      <span><b>${f.name}</b> (${f.weapon.name})</span>
-      <span>${f.kills}キル / ${Math.round(f.damageDealt)} DMG</span>
+  document.getElementById("resultStats").innerHTML = teamRanks
+    .map((r, idx) => `<div style="display:flex;justify-content:space-between;color:${r.skin.accentLight}">
+      <span><b>#${idx + 1} ${r.skin.name}団</b>${r.team === playerTeam ? " ★あなた" : ""}</span>
+      <span>トロッコ ${r.carts}本 / ${r.kills}キル / 生存 ${r.alive}</span>
     </div>`).join("");
   resultOverlay.classList.remove("hidden");
 }
@@ -2252,24 +2291,24 @@ function drawMiniMap() {
   }
   miniMapCtx.globalAlpha = 0.8;
   miniMapCtx.fillStyle = "#8ba699";
-  miniMapCtx.beginPath(); miniMapCtx.arc(cx, cy, (92 / WORLD_SIZE) * w, 0, Math.PI * 2); miniMapCtx.fill();
+  miniMapCtx.beginPath(); miniMapCtx.arc(cx, cy, (155 / WORLD_SIZE) * w, 0, Math.PI * 2); miniMapCtx.fill();
   miniMapCtx.globalAlpha = 1.0;
 
-  // 🛤️ 4路線の超ロング線路＆6関門＆トロッコ現在地をミニマップに表示！
+  // 🛤️ 最大18路線の超ロング線路＆トロッコ現在地をミニマップに表示！
   if (towerState.active) {
     for (const cart of towerState.carts) {
       miniMapCtx.strokeStyle = cart.hexStr;
-      miniMapCtx.lineWidth = 2.0;
+      miniMapCtx.lineWidth = 1.3;
       miniMapCtx.beginPath();
-      for (let i = 0; i <= 28; i++) {
-        const p = cart.curve.getPoint(i / 28);
+      for (let i = 0; i <= 18; i++) {
+        const p = cart.curve.getPoint(i / 18);
         if (i === 0) miniMapCtx.moveTo(toM(p.x), toM(p.z));
         else miniMapCtx.lineTo(toM(p.x), toM(p.z));
       }
       miniMapCtx.stroke();
-      miniMapCtx.fillStyle = cart.completedBy !== -1 ? "#4ff27c" : "#ffffff";
+      miniMapCtx.fillStyle = cart.completedBy !== -1 ? AXOLOTL_SKINS[cart.completedBy].accent : "#ffffff";
       miniMapCtx.beginPath();
-      miniMapCtx.arc(toM(cart.x), toM(cart.z), 4.0, 0, Math.PI * 2);
+      miniMapCtx.arc(toM(cart.x), toM(cart.z), 3.2, 0, Math.PI * 2);
       miniMapCtx.fill();
     }
   }
@@ -2283,12 +2322,12 @@ function drawMiniMap() {
     miniMapCtx.stroke();
   }
 
-  // 40人のファイター点（自分＝黄・味方＝緑・敵＝赤枠＋各ウーパー色）
+  // 100人のファイター点（自分＝大黄・他は各ウーパー陣営カラー！）
   for (const f of fighters) {
     if (!f.alive) continue;
-    miniMapCtx.fillStyle = f.isPlayer ? "#ffe866" : f.team === 0 ? "#4ff27c" : "#ff2e55";
+    miniMapCtx.fillStyle = f.isPlayer ? "#ffe866" : f.skin.accent;
     miniMapCtx.beginPath();
-    miniMapCtx.arc(toM(f.pos.x), toM(f.pos.z), f.isPlayer ? 4.4 : 2.3, 0, Math.PI * 2);
+    miniMapCtx.arc(toM(f.pos.x), toM(f.pos.z), f.isPlayer ? 4.4 : 1.9, 0, Math.PI * 2);
     miniMapCtx.fill();
   }
 }
@@ -2296,8 +2335,12 @@ function drawMiniMap() {
 function updateHud() {
   if (!fighters.length) return;
   const p1 = fighters[0];
-  rosterT1.innerHTML = fighters.filter((f) => f.team === 0).map((f) => `<div class="roster-chip ${f.alive ? "" : "dead"}" style="background:${f.skin.accent}">${f.shortTag}</div>`).join("");
-  rosterT2.innerHTML = fighters.filter((f) => f.team === 1).map((f) => `<div class="roster-chip ${f.alive ? "" : "dead"}" style="background:${f.skin.accent}">${f.shortTag}</div>`).join("");
+  const playerTeam = p1.team;
+  rosterT1.innerHTML = fighters.filter((f) => f.team === playerTeam).map((f) => `<div class="roster-chip ${f.alive ? "" : "dead"}" style="background:${f.skin.accent}">${f.shortTag}</div>`).join("");
+  rosterT2.innerHTML = AXOLOTL_SKINS.map((sk, t) => {
+    const sc = config.rule === "tower" ? towerState.teamScores[t] : fighters.filter((f) => f.team === t && f.alive).length;
+    return `<div class="roster-chip" style="background:${sk.accent};width:auto;padding:0 6px;border-radius:10px;font-size:10px;">${sk.name.slice(0, 1)}:${sc}</div>`;
+  }).join("");
 
   hudP1Name.textContent = `${p1.name} (${p1.weapon.name})`;
   if (p1.awakeTimer > 0) { hudAwakeBadge.textContent = `⚡ 覚醒Lv.${p1.awakeLevel} (${Math.ceil(p1.awakeTimer)}s)`; hudAwakeBadge.classList.remove("hidden"); }
@@ -2316,37 +2359,37 @@ function updateHud() {
 
   const sec = Math.max(0, Math.ceil(matchTimer));
   hudTimer.textContent = `${Math.floor(sec / 60)}:${sec % 60 < 10 ? "0" : ""}${sec % 60}`;
+  if (!customGLTFScene) hudStageName.textContent = getBiomeAt(p1.pos.x, p1.pos.z).name;
 
   if (config.rule === "br") {
-    const a0 = fighters.filter((f) => f.team === 0 && f.alive).length;
-    const a1 = fighters.filter((f) => f.team === 1 && f.alive).length;
-    const tot = Math.max(1, a0 + a1);
-    turfP1Bar.style.width = `${(a0 / tot) * 100}%`; turfP2Bar.style.width = `${(a1 / tot) * 100}%`;
-    turfP1Text.textContent = `味方生存 ${a0}`; turfP2Text.textContent = `敵生存 ${a1}`;
+    const a0 = fighters.filter((f) => f.team === playerTeam && f.alive).length;
+    const aOther = fighters.filter((f) => f.team !== playerTeam && f.alive).length;
+    const tot = Math.max(1, a0 + aOther);
+    turfP1Bar.style.width = `${(a0 / tot) * 100}%`; turfP2Bar.style.width = `${(aOther / tot) * 100}%`;
+    turfP1Text.textContent = `自陣営 ${a0}`; turfP2Text.textContent = `他4陣営 ${aOther}`;
     ringWarning.classList.toggle("hidden", !(p1.alive && Math.hypot(p1.pos.x, p1.pos.z) > ringState.radius));
   } else if (config.rule === "tower") {
-    const done0 = towerState.completedTeam0;
-    const done1 = towerState.completedTeam1;
-    const tot = Math.max(1, done0 + done1);
-    turfP1Bar.style.width = done0 + done1 === 0 ? "50%" : `${(done0 / tot) * 100}%`;
-    turfP2Bar.style.width = done0 + done1 === 0 ? "50%" : `${(done1 / tot) * 100}%`;
-    turfP1Text.textContent = `味方 ${done0}/${towerState.totalCarts}本`;
-    turfP2Text.textContent = `敵 ${done1}/${towerState.totalCarts}本`;
-    hudStageName.textContent = getBiomeAt(p1.pos.x, p1.pos.z).name;
+    const myDone = towerState.teamScores[playerTeam];
+    const bestOther = Math.max(...towerState.teamScores.filter((_, t) => t !== playerTeam));
+    const tot = Math.max(1, myDone + bestOther);
+    turfP1Bar.style.width = myDone + bestOther === 0 ? "50%" : `${(myDone / tot) * 100}%`;
+    turfP2Bar.style.width = myDone + bestOther === 0 ? "50%" : `${(bestOther / tot) * 100}%`;
+    turfP1Text.textContent = `自陣営 ${myDone}本`;
+    turfP2Text.textContent = `ライバル最大 ${bestOther}本`;
     if (p1.pumpingCartIdx >= 0 && towerState.carts[p1.pumpingCartIdx]) {
       const c = towerState.carts[p1.pumpingCartIdx];
-      hudModeTag.textContent = c.riderTeam === 2 ? "⚔️ 競合中！Spaceで降りて倒せ！" : `🚃 ${c.id + 1}号車 手漕ぎ中！(Spaceで降りる)`;
+      hudModeTag.textContent = c.riderTeam === 99 ? "⚔️ 競合中！Spaceで降りて倒せ！" : `🚃 ${c.id + 1}号車 最遠ゴールへ！(Spaceで降りる)`;
     } else {
       const activeCount = towerState.carts.filter((c) => c.completedBy === -1).length;
-      hudModeTag.textContent = `🚃 残りトロッコ ${activeCount}本！`;
+      hudModeTag.textContent = `🚃 残りトロッコ ${activeCount}/${towerState.totalCarts}本`;
     }
     ringWarning.classList.add("hidden");
   } else {
-    const k0 = fighters.filter((f) => f.team === 0).reduce((s, f) => s + f.kills, 0);
-    const k1 = fighters.filter((f) => f.team === 1).reduce((s, f) => s + f.kills, 0);
-    const tot = Math.max(1, k0 + k1);
-    turfP1Bar.style.width = `${(k0 / tot) * 100}%`; turfP2Bar.style.width = `${(k1 / tot) * 100}%`;
-    turfP1Text.textContent = `味方 ${k0} キル`; turfP2Text.textContent = `敵 ${k1} キル`;
+    const k0 = fighters.filter((f) => f.team === playerTeam).reduce((s, f) => s + f.kills, 0);
+    const kBest = Math.max(...[0, 1, 2, 3, 4].filter((t) => t !== playerTeam).map((t) => fighters.filter((f) => f.team === t).reduce((s, f) => s + f.kills, 0)));
+    const tot = Math.max(1, k0 + kBest);
+    turfP1Bar.style.width = `${(k0 / tot) * 100}%`; turfP2Bar.style.width = `${(kBest / tot) * 100}%`;
+    turfP1Text.textContent = `自陣営 ${k0} キル`; turfP2Text.textContent = `ライバル最大 ${kBest} キル`;
     ringWarning.classList.add("hidden");
   }
   drawMiniMap();
