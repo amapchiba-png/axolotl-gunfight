@@ -7,7 +7,7 @@ const HALF_WORLD = WORLD_SIZE / 2;
 const TOWER_GOAL_X = 95;
 const AXO_LEN = 2.2;
 const BASE_HP = 100;
-const CURRENT_VERSION = "9.1";
+const CURRENT_VERSION = "10.0";
 const CENTER_RADIUS = 214; // 中央山脈と外周9世界の面積が10等分（各10%）で完全均等になる半径！
 const SKY_CENTER_RADIUS = 165; // 空の世界：中央の神殿の孤島半径！
 const UNDERGROUND_CENTER_RADIUS = 212; // 地下の世界：中央の苔むした広大な洞窟の半径！
@@ -131,18 +131,20 @@ const MAP_META = {
   },
 };
 
-// ===== ショップ強化データ（localStorage保存） =====
+// ===== 刷新ショップ：新ブキ＆新スペシャル専用ギア強化（localStorage保存） =====
 const UPGRADE_CATALOG = [
-  { id: "atk", name: "💥 攻撃力アップ", desc: "弾丸ダメージ +10%", price: 120 },
-  { id: "hp",  name: "❤️ 体力アップ", desc: "最大HP +15", price: 120 },
-  { id: "spd", name: "👟 足速アップ", desc: "移動＆スライド速度 +10%", price: 120 },
-  { id: "shd", name: "🛡️ シールド強化", desc: "初期シールド +25", price: 150 },
-  { id: "sp",  name: "⚡ ウルト加速", desc: "ULTチャージ +20%", price: 150 },
-  { id: "rel", name: "🔄 高速リロード", desc: "リロード時間 -15%", price: 120 },
+  { id: "shell",    name: "🔮 ガラスシェル強化",   desc: "ガラスシェル耐久 +40回（合計140回！）", price: 120 },
+  { id: "drone",    name: "🛸 ドローンターボ",     desc: "ドローン飛行速度 +20%＆時間 +2秒", price: 120 },
+  { id: "cider",    name: "🫧 強炭酸サイダー",     desc: "サイダーサーフィン速度 +20%＆時間 +2秒", price: 120 },
+  { id: "umbrella", name: "☂️ ガラス傘スピード修理", desc: "傘の修理時間を 10秒→6.5秒 に短縮！", price: 130 },
+  { id: "minigun",  name: "🔥 マシンガン即回転",   desc: "マシンガンの立ち上がり速度 2倍！", price: 130 },
+  { id: "glue",     name: "🧴 超ねばねばのり",     desc: "スティックのりの減速エリア拡大＆長持ち！", price: 120 },
+  { id: "atk",      name: "💥 ブキ攻撃力アップ",   desc: "全ブキの弾丸ダメージ +10%", price: 140 },
+  { id: "hp",       name: "❤️ 最大ライフ強化",     desc: "最大HP +15＆初期シールド +20", price: 140 },
 ];
 
-const SAVE_KEY = "axolotl_gunfight_save_v1";
-let saveData = { points: 250, owned: {}, equipped: [] };
+const SAVE_KEY = "axolotl_gunfight_save_v2";
+let saveData = { points: 300, owned: {}, equipped: [] };
 try {
   const raw = localStorage.getItem(SAVE_KEY);
   if (raw) saveData = Object.assign(saveData, JSON.parse(raw));
@@ -151,15 +153,17 @@ function persistSave() {
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(saveData)); } catch {}
 }
 function getPlayerBuffs() {
-  const b = { atk: 1, hp: 0, spd: 1, shd: 0, sp: 1, rel: 1 };
+  const b = { atk: 1, hp: 0, spd: 1, shd: 0, sp: 1, rel: 1, shellBonus: 0, droneBonus: 0, ciderBonus: 0, umbrellaFast: false, minigunFast: false, glueWide: false };
   saveData.equipped.forEach((uid, idx) => {
     const mult = idx < 2 ? 1.5 : 1.0;
     if (uid === "atk") b.atk += 0.1 * mult;
-    if (uid === "hp") b.hp += Math.round(15 * mult);
-    if (uid === "spd") b.spd += 0.1 * mult;
-    if (uid === "shd") b.shd += Math.round(25 * mult);
-    if (uid === "sp") b.sp += 0.2 * mult;
-    if (uid === "rel") b.rel *= Math.max(0.5, 1 - 0.15 * mult);
+    if (uid === "hp") { b.hp += Math.round(15 * mult); b.shd += Math.round(20 * mult); }
+    if (uid === "shell") b.shellBonus += Math.round(40 * mult);
+    if (uid === "drone") b.droneBonus += 0.2 * mult;
+    if (uid === "cider") b.ciderBonus += 0.2 * mult;
+    if (uid === "umbrella") b.umbrellaFast = true;
+    if (uid === "minigun") b.minigunFast = true;
+    if (uid === "glue") b.glueWide = true;
   });
   return b;
 }
@@ -188,31 +192,67 @@ const AXOLOTL_SKINS = [
   },
 ];
 
-// ===== 4種の本格ブキ（3D弾丸） =====
+// ===== 8種のスペシャル（武器ごとに決定！） =====
+const SPECIALS = {
+  fan:         { id: "fan",         name: "🩷 強力扇風機",      desc: "🩷 強力扇風機（Qで設置→3秒後に10秒間、敵を吹き飛ばす！）" },
+  homing:      { id: "homing",      name: "🩵 ロックオン移動ボム", desc: "🩵 ロックオン移動ボム（敵を追尾するボム！30秒または命中で爆発）" },
+  stealth:     { id: "stealth",     name: "💚 半透明ステルス",   desc: "💚 半透明ステルス（3秒後に10秒間、味方が半透明に！）" },
+  sushi:       { id: "sushi",       name: "🧡 巨大お寿司突進",   desc: "🧡 巨大お寿司突進（10秒間、特大お寿司を発射して突進！）" },
+  drone:       { id: "drone",       name: "🛸 ドローン",         desc: "🛸 ドローン（自分を持ち上げて空中を高速浮遊！浮遊中は撃てない）" },
+  cider:       { id: "cider",       name: "🫧 サイダー",         desc: "🫧 サイダー（足元からサイダーを噴射して向いている方向へ高速サーフィン！）" },
+  glass_shell: { id: "glass_shell", name: "🔮 ガラスシェル",     desc: "🔮 ガラスシェル（自分の周りにガラスの殻ができ、弾丸から100回耐えられる！）" },
+  poison:      { id: "poison",      name: "💜 毒ガス弾",         desc: "💜 毒ガス弾（10秒間、触れると毒になる液体を発射！※トロッコ乗車中は無効）" },
+};
+
+// ===== 8種の本格ブキ（3D弾丸・武器ごとにスペシャル連動！） =====
 const WEAPONS = {
   ar: {
-    id: "ar", name: "銃",
-    spec: "右クリックで連射！射程：ウーパー5体分 ／ 1発威力：10",
+    id: "ar", name: "銃", specialId: "fan",
+    spec: "右クリックで連射！射程：ウーパー5体分 ／ 1発威力：10 ／ SP：🩷 強力扇風機",
     chargeable: false, fireRate: 0.115, damage: BASE_HP / 10, maxDist: AXO_LEN * 5,
     speed: 62, spread: 0.028, count: 1, magSize: 30, reloadTime: 1.2, gravity: 2.0,
   },
   shotgun: {
-    id: "shotgun", name: "散乱銃",
-    spec: "右クリックでチャージ発射！射程：ウーパー7体分 ／ 1発威力：約6.7 × 9発",
+    id: "shotgun", name: "散乱銃", specialId: "homing",
+    spec: "右クリックでチャージ発射！射程：ウーパー7体分 ／ 1発威力：約6.7×9発 ／ SP：🩵 移動ボム",
     chargeable: true, chargeTime: 0.55, fireRate: 0.45, damage: BASE_HP / 15, maxDist: AXO_LEN * 7,
     speed: 58, spread: 0.16, count: 9, magSize: 8, reloadTime: 1.4, gravity: 2.8,
   },
   sniper: {
-    id: "sniper", name: "ライフル",
-    spec: "右クリックで超高速チャージ狙撃！射程：ウーパー20体分 ／ 威力：100（使用中は移動不可）",
+    id: "sniper", name: "ライフル", specialId: "stealth",
+    spec: "右クリックで超高速チャージ狙撃！射程：20体分 ／ 威力：100（移動不可） ／ SP：💚 ステルス",
     chargeable: true, chargeTime: 0.85, fireRate: 0.55, damage: BASE_HP, maxDist: AXO_LEN * 20,
     speed: 250, spread: 0.002, count: 1, magSize: 6, reloadTime: 1.55, gravity: 0.04,
   },
   smg: {
-    id: "smg", name: "二丁拳銃",
-    spec: "右クリックで両手から高速連射！射程：ウーパー5体分 ／ 1発威力：12.5",
+    id: "smg", name: "二丁拳銃", specialId: "sushi",
+    spec: "右クリックで両手から高速連射！射程：5体分 ／ 威力：12.5 ／ SP：🧡 巨大お寿司",
     chargeable: false, fireRate: 0.082, damage: BASE_HP / 8, maxDist: AXO_LEN * 5,
     speed: 58, spread: 0.05, count: 1, magSize: 36, reloadTime: 1.1, gravity: 2.4,
+  },
+  marker: {
+    id: "marker", name: "油性ペン", specialId: "drone",
+    spec: "連射は遅いが1発の威力が初期ライフの1/4（25ダメ）！ ／ SP：🛸 ドローン",
+    chargeable: false, fireRate: 0.48, damage: BASE_HP / 4, maxDist: AXO_LEN * 9,
+    speed: 74, spread: 0.015, count: 1, magSize: 16, reloadTime: 1.25, gravity: 1.4,
+  },
+  umbrella: {
+    id: "umbrella", name: "ガラスの傘", specialId: "cider",
+    spec: "傘の真ん中から射撃（威力10）＆200回攻撃を防ぐガラス盾（壊れても10秒で修復！） ／ SP：🫧 サイダー",
+    chargeable: false, fireRate: 0.13, damage: BASE_HP / 10, maxDist: AXO_LEN * 6,
+    speed: 62, spread: 0.03, count: 1, magSize: 28, reloadTime: 1.25, gravity: 2.0,
+  },
+  minigun: {
+    id: "minigun", name: "マシンガン", specialId: "glass_shell",
+    spec: "使い始めは遅いが回転が上がると超高速連射！（威力10） ／ SP：🔮 ガラスシェル",
+    chargeable: false, fireRate: 0.24, damage: BASE_HP / 10, maxDist: AXO_LEN * 7,
+    speed: 66, spread: 0.055, count: 1, magSize: 60, reloadTime: 1.6, gravity: 2.0,
+  },
+  gluestick: {
+    id: "gluestick", name: "スティックのり", specialId: "poison",
+    spec: "真ん中から射撃（威力10）＆足元に敵を鈍足にするねばねばのりを設置！ ／ SP：💜 毒ガス弾",
+    chargeable: false, fireRate: 0.14, damage: BASE_HP / 10, maxDist: AXO_LEN * 6,
+    speed: 60, spread: 0.032, count: 1, magSize: 26, reloadTime: 1.2, gravity: 2.0,
   },
 };
 
@@ -342,6 +382,39 @@ function buildFpsViewmodel(skin) {
     h.position.set(gx, -0.36, -0.44); smg.add(h);
   });
   fpsRig.add(smg); fpsWeaponModels.smg = smg;
+
+  // 5. 油性ペン (Marker)
+  const mk = new THREE.Group();
+  const mkBody = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.72, 10), new THREE.MeshStandardMaterial({ color: 0x222633 }));
+  mkBody.rotation.x = Math.PI / 2; mkBody.position.set(0.3, -0.25, -0.58); mk.add(mkBody);
+  const mkTip = new THREE.Mesh(new THREE.ConeGeometry(0.065, 0.18, 8), accMat);
+  mkTip.rotation.x = -Math.PI / 2; mkTip.position.set(0.3, -0.25, -1.0); mk.add(mkTip);
+  fpsRig.add(mk); fpsWeaponModels.marker = mk;
+
+  // 6. ガラスの傘 (Glass Umbrella：真ん中から射撃＆透明ガラス傘！)
+  const um = new THREE.Group();
+  const umPole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.9, 8), darkMat);
+  umPole.rotation.x = Math.PI / 2; umPole.position.set(0, -0.24, -0.62); um.add(umPole);
+  const umCanopy = new THREE.Mesh(new THREE.ConeGeometry(0.55, 0.24, 12, 1, true), new THREE.MeshStandardMaterial({ color: 0xa8e8ff, transparent: true, opacity: 0.42, roughness: 0.08, side: THREE.DoubleSide }));
+  umCanopy.rotation.x = Math.PI / 2; umCanopy.position.set(0, -0.18, -0.95); um.add(umCanopy);
+  um.userData.canopy = umCanopy;
+  fpsRig.add(um); fpsWeaponModels.umbrella = um;
+
+  // 7. マシンガン (Minigun)
+  const mg = new THREE.Group();
+  const mgCore = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.85, 8), darkMat);
+  mgCore.rotation.x = Math.PI / 2; mgCore.position.set(0.32, -0.28, -0.65); mg.add(mgCore);
+  const mgRing = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.025, 6, 12), accMat);
+  mgRing.position.set(0.32, -0.28, -0.98); mg.add(mgRing);
+  fpsRig.add(mg); fpsWeaponModels.minigun = mg;
+
+  // 8. スティックのり (Glue Stick)
+  const gl = new THREE.Group();
+  const glTube = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.095, 0.56, 12), new THREE.MeshStandardMaterial({ color: 0xffffff }));
+  glTube.rotation.x = Math.PI / 2; glTube.position.set(0, -0.26, -0.56); gl.add(glTube);
+  const glCore = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.14, 10), new THREE.MeshBasicMaterial({ color: 0xffe866 }));
+  glCore.rotation.x = Math.PI / 2; glCore.position.set(0, -0.26, -0.88); gl.add(glCore);
+  fpsRig.add(gl); fpsWeaponModels.gluestick = gl;
 
   // 一人称の自分の手元にもダメージで傷＆ばんそうこうが出る！
   const hScar = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.022, 0.02), SCAR_MAT);
@@ -721,7 +794,47 @@ function createAxolotlMesh(skin, isSpectator = false, isPlayerModel = false) {
   });
   gunGroup.add(smgG); gunModels.smg = smgG;
 
-  return { root, bodyGroup, tail: tailGroup, gillPivots, leftLeg, rightLeg, leftArm, rightArm, gunModels, marker, stealthMats, damageMarks };
+  // 新ブキ4種の3人称モデル（油性ペン・ガラスの傘・マシンガン・スティックのり）
+  const mkG = new THREE.Group();
+  const mkB = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 1.5, 8), darkMat);
+  mkB.rotation.x = Math.PI / 2; mkB.position.set(0, 1.05, 0.95); mkG.add(mkB);
+  gunGroup.add(mkG); gunModels.marker = mkG;
+
+  const umG = new THREE.Group();
+  const umP = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 1.5, 8), darkMat);
+  umP.rotation.x = Math.PI / 2; umP.position.set(0, 1.05, 0.9); umG.add(umP);
+  const umC = new THREE.Mesh(new THREE.ConeGeometry(1.15, 0.45, 10, 1, true), new THREE.MeshStandardMaterial({ color: 0xa8e8ff, transparent: true, opacity: 0.48, side: THREE.DoubleSide }));
+  umC.rotation.x = Math.PI / 2; umC.position.set(0, 1.05, 1.55); umG.add(umC);
+  umG.userData.canopy = umC;
+  gunGroup.add(umG); gunModels.umbrella = umG;
+
+  const mgG = new THREE.Group();
+  const mgB = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 1.55, 8), darkMat);
+  mgB.rotation.x = Math.PI / 2; mgB.position.set(0, 1.02, 1.0); mgG.add(mgB);
+  gunGroup.add(mgG); gunModels.minigun = mgG;
+
+  const glG = new THREE.Group();
+  const glB = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 1.15, 10), whiteMat);
+  glB.rotation.x = Math.PI / 2; glB.position.set(0, 1.05, 0.9); glG.add(glB);
+  gunGroup.add(glG); gunModels.gluestick = glG;
+
+  // 🔮 ガラスシェルドーム（SP発動時のみ表示）＆ 🛸 ドローン
+  const glassShellMesh = new THREE.Mesh(
+    new THREE.SphereGeometry(1.75, 14, 10),
+    new THREE.MeshStandardMaterial({ color: 0xb8f2ff, transparent: true, opacity: 0.34, roughness: 0.05, side: THREE.DoubleSide })
+  );
+  glassShellMesh.position.y = 1.3;
+  glassShellMesh.visible = false;
+  root.add(glassShellMesh);
+
+  const droneMesh = new THREE.Group();
+  const dBody = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.26, 1.1), accentMat);
+  droneMesh.add(dBody);
+  droneMesh.position.y = 3.2;
+  droneMesh.visible = false;
+  root.add(droneMesh);
+
+  return { root, bodyGroup, tail: tailGroup, gillPivots, leftLeg, rightLeg, leftArm, rightArm, gunModels, marker, stealthMats, damageMarks, glassShellMesh, droneMesh };
 }
 
 // ===== 陸の世界＆空の世界の水深判定 =====
@@ -1150,20 +1263,27 @@ function buildOpenWorld() {
   hudStageName.textContent = meta.name;
 
   if (config.stageId === "underground_world") {
-    // ===== 🕳️ 地下の世界（中心：苔むした広々とした洞窟 ＋ 外周7世界！） =====
+    // ===== 🕳️ 地下の世界（地底の世界らしい低い天井 y≈26m＋鍾乳石！中心は苔むした広大な洞窟＋外周7世界！） =====
     floorMesh.visible = true;
 
-    const roofMat = new THREE.MeshStandardMaterial({ color: 0x262e3d, roughness: 0.95, side: THREE.BackSide });
-    const roof = new THREE.Mesh(new THREE.SphereGeometry(620, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), roofMat);
-    roof.scale.set(1, 0.28, 1); roof.position.y = 0; stageGroup.add(roof);
+    // 低い地底の天井（高さ 26m！）＆天井から垂れ下がる鍾乳石
+    const ceilMat = new THREE.MeshStandardMaterial({ color: 0x2a3140, roughness: 0.95, side: THREE.DoubleSide });
+    const ceil = new THREE.Mesh(new THREE.PlaneGeometry(WORLD_SIZE + 80, WORLD_SIZE + 80), ceilMat);
+    ceil.rotation.x = Math.PI / 2; ceil.position.y = 26.5; stageGroup.add(ceil);
+    const stalMat = new THREE.MeshStandardMaterial({ color: 0x3b4456, roughness: 0.9 });
+    for (let i = 0; i < 48; i++) {
+      const a = i * 2.39996, r = 35 + Math.sqrt((i + 1) / 48) * 510;
+      const st = new THREE.Mesh(new THREE.ConeGeometry(2.8 + (i % 3), 7.5 + (i % 4) * 1.5, 6), stalMat);
+      st.rotation.x = Math.PI; st.position.set(Math.cos(a) * r, 23.0, Math.sin(a) * r); stageGroup.add(st);
+    }
 
-    // ① 🌿 中心：苔むした広々とした洞窟の世界（r < 212・巨大な苔岩柱＆光るクリスタル！）
+    // ① 🌿 中心：苔むした広々とした洞窟の世界（r < 212・低い天井を支える苔岩柱＆光るクリスタル！）
     for (let i = 0; i < 10; i++) {
       const a = (i / 10) * Math.PI * 2;
       const px = Math.cos(a) * 145, pz = Math.sin(a) * 145;
-      const pil = new THREE.Mesh(new THREE.CylinderGeometry(7, 10, 82, 8), new THREE.MeshStandardMaterial({ color: 0x45594c, roughness: 0.9 }));
-      pil.position.set(px, 41, pz); stageGroup.add(pil);
-      addMossyBoulder(px + 12, pz - 10, 6.5);
+      const pil = new THREE.Mesh(new THREE.CylinderGeometry(6.5, 9, 27, 8), new THREE.MeshStandardMaterial({ color: 0x45594c, roughness: 0.9 }));
+      pil.position.set(px, 13.5, pz); stageGroup.add(pil);
+      addMossyBoulder(px + 12, pz - 10, 6.0);
     }
     for (let i = 0; i < 14; i++) {
       const a = (i / 14) * Math.PI * 2 + 0.2, r = 45 + (i % 3) * 48;
@@ -1186,15 +1306,15 @@ function buildOpenWorld() {
     animatedWaters.push({ type: "scroll", tex: uOnsenTex, vx: 0.03, vy: 0.03 });
     addFoodStall(-50, -380, 0xff597b); addFoodStall(100, -380, 0xffb703);
 
-    // ③ 🏛️ 首都圏外郭放水路（セクター1：地下神殿風の巨大コンクリート柱群！）
+    // ③ 🏛️ 首都圏外郭放水路（セクター1：低い天井を支える地下神殿風の巨大コンクリート柱群！）
     const chPos = sectorPos(1, 380);
     const concMat = new THREE.MeshStandardMaterial({ color: 0x7c8794, roughness: 0.85 });
     for (let r = -2; r <= 2; r++) {
       for (let c = -2; c <= 2; c++) {
         const px = chPos.x + c * 42, pz = chPos.z + r * 42;
-        const p = new THREE.Mesh(new THREE.BoxGeometry(8, 64, 12), concMat);
-        p.position.set(px, 32, pz); stageGroup.add(p);
-        stageBoxes.push({ box: new THREE.Box3().setFromObject(p), topY: 64 });
+        const p = new THREE.Mesh(new THREE.BoxGeometry(8, 27, 12), concMat);
+        p.position.set(px, 13.5, pz); stageGroup.add(p);
+        stageBoxes.push({ box: new THREE.Box3().setFromObject(p), topY: 27 });
       }
     }
 
@@ -2300,7 +2420,7 @@ function updateRelicHunt(dt) {
 }
 
 // ===== 5種のカラー別ウルトエンティティ =====
-let fans3D = [], homingBombs3D = [], poisonPools3D = [], sushis3D = [];
+let fans3D = [], homingBombs3D = [], poisonPools3D = [], sushis3D = [], gluePools3D = [];
 
 function createFanMesh(colorHex) {
   const g = new THREE.Group();
@@ -2410,6 +2530,14 @@ class Fighter {
     this.poisonAttacker = null;
     this.sushiModeTimer = 0;
     this.sushiCooldown = 0;
+    this.umbrellaHp = 200;
+    this.umbrellaBrokenTimer = 0;
+    this.minigunSpin = 0;
+    this.glueCd = 0;
+    this.glassShellHits = 0;
+    this.glassShellTimer = 0;
+    this.droneTimer = 0;
+    this.ciderTimer = 0;
     this.dualToggle = 1;
     this.wasInWater = false;
     this.wasOnTower = false;
@@ -2501,6 +2629,31 @@ class Fighter {
 
   takeDamage(amount, attacker, isCrit = false, ignoreShield = false) {
     if (!this.alive || this.invulnTimer > 0) return;
+
+    // 🔮 ガラスシェル（弾丸から100回耐えられる！）
+    if (!ignoreShield && this.glassShellHits > 0 && this.glassShellTimer > 0) {
+      this.glassShellHits--;
+      spawn3DSplash(this.pos.clone().add(new THREE.Vector3(0, 1.3, 0)), 0xb8f2ff, 4);
+      if (this.glassShellHits <= 0) {
+        this.glassShellTimer = 0;
+        if (this.isPlayer) showTempBanner("🔮 ガラスシェル破壊！", "100回の攻撃を防ぎきった！");
+      }
+      return;
+    }
+
+    // ☂️ ガラスの傘（200回攻撃を耐えられる！壊れたら10秒で直る！）
+    if (!ignoreShield && this.weapon.id === "umbrella" && this.umbrellaBrokenTimer <= 0 && this.umbrellaHp > 0) {
+      this.umbrellaHp--;
+      spawn3DSplash(this.pos.clone().add(new THREE.Vector3(0, 1.2, 0)), 0x8ae3ff, 3);
+      if (this.umbrellaHp <= 0) {
+        this.umbrellaBrokenTimer = this.buffs.umbrellaFast ? 6.5 : 10.0;
+        if (this.isPlayer) {
+          window.soundFX?.bombExplode();
+          showTempBanner("☂️ ガラスの傘が割れた！", `${this.umbrellaBrokenTimer.toFixed(0)}秒後に自動で直る！`);
+        }
+      }
+      return;
+    }
 
     let rem = amount;
     if (!ignoreShield && this.shield > 0) {
@@ -2598,13 +2751,26 @@ class Fighter {
     const aiDmgMult = isEnemyAI ? (config.difficulty === "easy" ? 0.5 : config.difficulty === "hard" ? 0.82 : 0.68) : 1.0;
     const aiExtraSpread = isEnemyAI ? (config.difficulty === "easy" ? 0.24 : config.difficulty === "hard" ? 0.08 : 0.16) : 0;
 
-    this.fireCooldown = w.fireRate * aiRateMult;
+    // 🔥 マシンガンは使い始めは遅く、撃ち続けると超高速連射！
+    const baseRate = w.id === "minigun" ? (0.26 - 0.205 * Math.min(1, this.minigunSpin)) : w.fireRate;
+    this.fireCooldown = baseRate * aiRateMult;
     this.ammo--;
 
     const aimDir = this.applyAimAssist(rawAimDir);
-    const sideOffset = w.id === "smg" ? (this.dualToggle *= -1) * 0.65 : 0.45;
+    const sideOffset = (w.id === "umbrella" || w.id === "gluestick") ? 0 : (w.id === "smg" ? (this.dualToggle *= -1) * 0.65 : 0.45);
     const rightVec = new THREE.Vector3(-aimDir.z, 0, aimDir.x).normalize();
     const origin = this.pos.clone().add(new THREE.Vector3(0, 1.35, 0)).addScaledVector(rightVec, sideOffset).addScaledVector(aimDir, 0.9);
+
+    // 🧴 スティックのり：撃つと足元にねばねばするのりを出す！
+    if (w.id === "gluestick" && this.glueCd <= 0 && gluePools3D.length < 45) {
+      this.glueCd = 0.45;
+      const gRad = this.buffs.glueWide ? 4.4 : 3.2;
+      const gMesh = new THREE.Mesh(new THREE.CircleGeometry(gRad, 14), new THREE.MeshBasicMaterial({ color: 0xfff3a1, transparent: true, opacity: 0.72, side: THREE.DoubleSide }));
+      gMesh.rotation.x = -Math.PI / 2;
+      gMesh.position.set(this.pos.x, this.pos.y + 0.1, this.pos.z);
+      scene.add(gMesh);
+      gluePools3D.push({ team: this.team, x: this.pos.x, z: this.pos.z, radius: gRad, life: this.buffs.glueWide ? 9.5 : 6.5, mesh: gMesh });
+    }
 
     const powerScale = w.chargeable ? (0.45 + 0.55 * chargePower) : 1.0;
     const shotDist = w.maxDist * powerScale;
@@ -2690,10 +2856,11 @@ class Fighter {
     if (this.special < 100 || !this.alive) return;
     this.special = 0;
     this.spKills = 0;
-    const spId = this.skin.id;
+    // スペシャルは装備中のブキによって決まる！
+    const spId = this.weapon.specialId || "fan";
     const flatDir = new THREE.Vector3(aimDir.x, 0, aimDir.z).normalize();
 
-    if (spId === "pink") {
+    if (spId === "fan") {
       const fanPos = this.pos.clone().addScaledVector(flatDir, 2.2);
       const fanObj = createFanMesh(this.skin.accentHex);
       fanObj.root.position.set(fanPos.x, Math.max(0, this.pos.y), fanPos.z);
@@ -2702,11 +2869,11 @@ class Fighter {
       fans3D.push({ owner: this, team: this.team, pos: fanPos, dir: flatDir, warmup: 3.0, activeTime: 10.0, root: fanObj.root, blades: fanObj.blades });
       if (this.isPlayer) showTempBanner("🩷 強力扇風機 設置！", "3秒後に10秒間フル稼働！");
       window.soundFX?.countdown(false);
-    } else if (spId === "lime") {
+    } else if (spId === "stealth") {
       for (const f of fighters) if (f.team === this.team) f.stealthDelay = 3.0;
       if (this.isPlayer) showTempBanner("💚 ステルス準備中...", "3秒後に10秒間 半透明！");
       window.soundFX?.countdown(false);
-    } else if (spId === "cyan") {
+    } else if (spId === "homing") {
       let target = null, bestScore = -Infinity;
       for (const f of fighters) {
         if (!f.alive || f.team === this.team) continue;
@@ -2721,11 +2888,24 @@ class Fighter {
       homingBombs3D.push({ owner: this, team: this.team, target, pos: bPos, life: 30.0, mesh });
       if (this.isPlayer) showTempBanner("🩵 ロックオン移動ボム発進！", target ? `${target.name} を追尾中！` : "敵を探索中！");
       window.soundFX?.bombLaunch();
-    } else if (spId === "purple") {
+    } else if (spId === "poison") {
       this.poisonModeTimer = 10.0;
       this.launchPoisonLiquid(aimDir);
-      if (this.isPlayer) showTempBanner("💜 毒ガス弾起動！", "10秒間 触れたら毒エリアを発射！");
+      if (this.isPlayer) showTempBanner("💜 毒ガス弾起動！", "10秒間 触れたら毒エリアを発射！（トロッコ中は無効）");
       window.soundFX?.specialBazooka();
+    } else if (spId === "glass_shell") {
+      this.glassShellHits = 100 + (this.buffs.shellBonus || 0);
+      this.glassShellTimer = 18.0;
+      if (this.isPlayer) showTempBanner("🔮 ガラスシェル発動！", `弾丸から ${this.glassShellHits} 回耐えられる！`);
+      window.soundFX?.chargeReady();
+    } else if (spId === "drone") {
+      this.droneTimer = 10.0 + (this.buffs.droneBonus > 0 ? 2.0 : 0);
+      if (this.isPlayer) showTempBanner("🛸 ドローン起動！", "空中を高速浮遊！（浮遊中は撃てない）");
+      window.soundFX?.jumpPad();
+    } else if (spId === "cider") {
+      this.ciderTimer = 8.0 + (this.buffs.ciderBonus > 0 ? 2.0 : 0);
+      if (this.isPlayer) showTempBanner("🫧 サイダーサーフィン！", "足元からサイダー噴射で超高速移動！");
+      window.soundFX?.dash(false);
     } else {
       this.sushiModeTimer = 10.0; this.sushiCooldown = 0;
       this.launchSushi(aimDir);
@@ -2751,6 +2931,20 @@ class Fighter {
     this.slideCd = Math.max(0, this.slideCd - dt);
     this.cartLeaveCd = Math.max(0, this.cartLeaveCd - dt);
     this.sushiCooldown = Math.max(0, this.sushiCooldown - dt);
+    this.glueCd = Math.max(0, this.glueCd - dt);
+    if (this.glassShellTimer > 0) {
+      this.glassShellTimer = Math.max(0, this.glassShellTimer - dt);
+      if (this.glassShellTimer <= 0) this.glassShellHits = 0;
+    }
+    if (this.droneTimer > 0) this.droneTimer = Math.max(0, this.droneTimer - dt);
+    if (this.ciderTimer > 0) this.ciderTimer = Math.max(0, this.ciderTimer - dt);
+    if (this.umbrellaBrokenTimer > 0) {
+      this.umbrellaBrokenTimer = Math.max(0, this.umbrellaBrokenTimer - dt);
+      if (this.umbrellaBrokenTimer <= 0) {
+        this.umbrellaHp = 200;
+        if (this.isPlayer) { window.soundFX?.reloadDone(); showTempBanner("☂️ ガラスの傘 修復完了！", "再び200回攻撃を防げる！"); }
+      }
+    }
 
     if (this.stealthDelay > 0) {
       this.stealthDelay -= dt;
@@ -2759,7 +2953,9 @@ class Fighter {
     if (this.stealthTimer > 0) this.stealthTimer = Math.max(0, this.stealthTimer - dt);
     if (this.poisonModeTimer > 0) this.poisonModeTimer = Math.max(0, this.poisonModeTimer - dt);
     if (this.sushiModeTimer > 0) this.sushiModeTimer = Math.max(0, this.sushiModeTimer - dt);
-    if (this.poisonedTimer > 0) {
+    if (this.pumpingCartIdx >= 0) {
+      this.poisonedTimer = 0; // トロッコ乗車中は毒ガス弾の効果を受けない！
+    } else if (this.poisonedTimer > 0) {
       this.poisonedTimer -= dt;
       this.takeDamage(12 * dt, this.poisonAttacker, false, true);
       if (Math.random() < 0.22) spawn3DSplash(this.pos.clone().add(new THREE.Vector3(0, 1.5, 0)), 0x9b2cff, 1);
@@ -2842,8 +3038,13 @@ class Fighter {
     }
 
     if (wantHeal) this.useShieldBattery();
-    // 🥛 コーヒー牛乳・🏺 遺跡の破片・✨ 特殊な破片を持っている間は撃てない！
-    if (this.carryingMilk || this.carryingShard || this.carryingSpecialShard) {
+    if (this.weapon.id === "minigun" && wantFireHeld && this.droneTimer <= 0 && !this.carryingMilk && !this.carryingShard && !this.carryingSpecialShard) {
+      this.minigunSpin = Math.min(1, this.minigunSpin + dt * (this.buffs.minigunFast ? 1.5 : 0.72));
+    } else {
+      this.minigunSpin = Math.max(0, this.minigunSpin - dt * 1.2);
+    }
+    // 🥛 運搬中・🛸 ドローン浮遊中は撃てない！
+    if (this.carryingMilk || this.carryingShard || this.carryingSpecialShard || this.droneTimer > 0) {
       this.isCharging = false; this.chargeRatio = 0;
     } else {
       if (wantSpecial) this.fireSpecial(aimDir);
@@ -2891,11 +3092,25 @@ class Fighter {
     }
 
     let speed = 18.0 * this.buffs.spd;
-    if (this.carryingMilk) speed *= 0.80; // コーヒー牛乳を持っている間は少し遅くなる！
-    if (this.slideTimer > 0) speed *= 1.55;
+    if (this.carryingMilk) speed *= 0.80;
+    if (this.droneTimer > 0) speed *= (1.85 + (this.buffs.droneBonus || 0));
+    else if (this.ciderTimer > 0) speed *= (1.9 + (this.buffs.ciderBonus || 0));
+    else if (this.slideTimer > 0) speed *= 1.55;
     else if (inPoolWater) speed *= 0.78;
+    for (const gp of gluePools3D) {
+      if (gp.team !== this.team && Math.hypot(this.pos.x - gp.x, this.pos.z - gp.z) < gp.radius && this.pos.y < 1.2) {
+        speed *= 0.42; break;
+      }
+    }
     if (this.isCharging) speed *= 0.78;
     if (sniperImmobilized) speed = 0;
+
+    if (this.ciderTimer > 0) {
+      const fx = this.isPlayer ? -Math.sin(this.yaw) : Math.sin(this.yaw);
+      const fz = this.isPlayer ? -Math.cos(this.yaw) : Math.cos(this.yaw);
+      moveX = fx; moveZ = fz;
+      if (Math.random() < 0.45) spawn3DSplash(this.pos.clone().add(new THREE.Vector3(0, 0.25, 0)), 0x8ef0ff, 2);
+    }
 
     const len = Math.hypot(moveX, moveZ);
     if (len > 0.01 && !sniperImmobilized) {
@@ -2917,13 +3132,18 @@ class Fighter {
       }
     }
 
-    if (wantJump && !sniperImmobilized) {
-      if (inPoolWater) { this.vel.y = Math.min(this.vel.y + 26 * dt, 7.0); this.onGround = false; }
-      else if (this.onGround) { this.vel.y = 10.6; this.onGround = false; if (this.isPlayer) window.soundFX?.jump(); }
+    if (this.droneTimer > 0) {
+      const targetAlt = config.stageId === "underground_world" ? 13.0 : 16.0;
+      this.vel.y = (targetAlt - this.pos.y) * 4.0;
+      this.onGround = false;
+    } else {
+      if (wantJump && !sniperImmobilized) {
+        if (inPoolWater) { this.vel.y = Math.min(this.vel.y + 26 * dt, 7.0); this.onGround = false; }
+        else if (this.onGround) { this.vel.y = 10.6; this.onGround = false; if (this.isPlayer) window.soundFX?.jump(); }
+      }
+      this.vel.y -= (inPoolWater ? 11.0 : 25.0) * dt;
+      this.vel.y = Math.max(-24, Math.min(22, this.vel.y));
     }
-
-    this.vel.y -= (inPoolWater ? 11.0 : 25.0) * dt;
-    this.vel.y = Math.max(-24, Math.min(22, this.vel.y));
 
     const prevX = this.pos.x, prevZ = this.pos.z;
     this.pos.x += this.vel.x * dt;
@@ -2932,7 +3152,7 @@ class Fighter {
 
     this.pos.x = Math.max(-HALF_WORLD + 2, Math.min(HALF_WORLD - 2, this.pos.x));
     this.pos.z = Math.max(-HALF_WORLD + 2, Math.min(HALF_WORLD - 2, this.pos.z));
-    this.pos.y = Math.min(34, this.pos.y);
+    this.pos.y = Math.min(config.stageId === "underground_world" ? 21.5 : 34, this.pos.y);
 
     const hitCart = towerState.active
       ? towerState.carts.find((c) => c.completedBy === -1 && Math.abs(this.pos.x - c.x) < 4.2 && Math.abs(this.pos.z - c.z) < 4.2)
@@ -3051,6 +3271,15 @@ class Fighter {
       this.meshObj.rightLeg.rotation.x = -walkSwing;
     }
     this.meshObj.tail.rotation.y = Math.sin(elapsed * 8) * 0.32;
+
+    if (this.meshObj.glassShellMesh) this.meshObj.glassShellMesh.visible = this.glassShellHits > 0 && this.glassShellTimer > 0;
+    if (this.meshObj.droneMesh) {
+      this.meshObj.droneMesh.visible = this.droneTimer > 0;
+      if (this.droneTimer > 0) this.meshObj.droneMesh.rotation.y += 0.25;
+    }
+    if (this.meshObj.gunModels.umbrella?.userData?.canopy) {
+      this.meshObj.gunModels.umbrella.userData.canopy.visible = this.umbrellaBrokenTimer <= 0;
+    }
 
     // 修正した6本の外鰓（ヒレ）がふわふわ揺れる！
     for (const gp of this.meshObj.gillPivots) {
@@ -3255,9 +3484,9 @@ function hideBanner() { roundBanner.classList.add("hidden"); }
 function showTempBanner(sub, main) { showBanner(sub, main); setTimeout(() => { if (state === "playing") hideBanner(); }, 1350); }
 
 function clearDynamicEntities() {
-  [...fighters.map((f) => f.meshObj.root), ...bullets3D.map((b) => b.mesh), ...bombs3D.map((b) => b.mesh), ...beams3D.map((l) => l.mesh), ...splashes3D.map((s) => s.mesh), ...fans3D.map((f) => f.root), ...homingBombs3D.map((h) => h.mesh), ...poisonPools3D.map((p) => p.mesh), ...sushis3D.map((s) => s.mesh)].forEach((m) => scene.remove(m));
+  [...fighters.map((f) => f.meshObj.root), ...bullets3D.map((b) => b.mesh), ...bombs3D.map((b) => b.mesh), ...beams3D.map((l) => l.mesh), ...splashes3D.map((s) => s.mesh), ...fans3D.map((f) => f.root), ...homingBombs3D.map((h) => h.mesh), ...poisonPools3D.map((p) => p.mesh), ...gluePools3D.map((g) => g.mesh), ...sushis3D.map((s) => s.mesh)].forEach((m) => scene.remove(m));
   fighters = []; bullets3D = []; bombs3D = []; beams3D = []; splashes3D = [];
-  fans3D = []; homingBombs3D = []; poisonPools3D = []; sushis3D = [];
+  fans3D = []; homingBombs3D = []; poisonPools3D = []; gluePools3D = []; sushis3D = [];
   killFeedItems = []; killFeed.innerHTML = "";
 }
 
@@ -3286,7 +3515,7 @@ function startMatch() {
   hudModeTag.textContent = ruleLabel;
 
   // 全5種類のウーパールーパー × 各20人 ＝ 合計100人の超大規模バトル！
-  const wIds = ["ar", "shotgun", "sniper", "smg"];
+  const wIds = ["ar", "shotgun", "sniper", "smg", "marker", "umbrella", "minigun", "gluestick"];
   // プレイヤー(fighters[0])を最初に生成（選んだ色の20人チームのリーダー！）
   const pHome = TEAM_HOMES[playerTeam];
   let pSpawn;
@@ -3593,7 +3822,8 @@ function updateHud() {
   hudP1HpText.textContent = p1.alive ? `${Math.ceil(p1.hp)} / ${p1.maxHp}` : (config.rule === "br" ? "ELIMINATED" : `復帰 ${p1.respawnTimer.toFixed(1)}s`);
   hudP1Sp.style.width = `${p1.special}%`;
   hudP1Sp.classList.toggle("ready", p1.special >= 100);
-  hudP1SpText.textContent = p1.special >= 100 ? `${p1.skin.spName} [Q]` : `${p1.spKills} / 6 キル`;
+  const spMeta = SPECIALS[p1.weapon.specialId] || SPECIALS.fan;
+  hudP1SpText.textContent = p1.special >= 100 ? `${spMeta.name} [Q]` : `${p1.spKills} / 6 キル`;
 
   const sec = Math.max(0, Math.ceil(matchTimer));
   hudTimer.textContent = `${Math.floor(sec / 60)}:${sec % 60 < 10 ? "0" : ""}${sec % 60}`;
@@ -3676,8 +3906,11 @@ function updateCamera() {
   if (fpsHammerMesh) fpsHammerMesh.visible = Boolean(p1.hasHammer);
   if (fpsShardMesh) fpsShardMesh.visible = Boolean(p1.carryingShard);
   if (fpsSpecialShardMesh) fpsSpecialShardMesh.visible = Boolean(p1.carryingSpecialShard);
-  const holdingObj = p1.carryingMilk || p1.carryingShard || p1.carryingSpecialShard;
+  const holdingObj = p1.carryingMilk || p1.carryingShard || p1.carryingSpecialShard || p1.droneTimer > 0;
   for (const [wid, m] of Object.entries(fpsWeaponModels)) m.visible = !holdingObj && wid === p1.weapon.id;
+  if (fpsWeaponModels.umbrella?.userData?.canopy) {
+    fpsWeaponModels.umbrella.userData.canopy.visible = p1.umbrellaBrokenTimer <= 0;
+  }
 
   const spd = Math.hypot(p1.vel.x, p1.vel.z);
   const walkBob = p1.onGround && spd > 0.6 && p1.slideTimer <= 0 ? Math.sin(elapsed * 12) * 0.08 : 0;
@@ -3782,6 +4015,10 @@ window.addEventListener("keydown", (e) => {
     else if (e.code === "Digit2") fighters[0].switchWeapon("shotgun");
     else if (e.code === "Digit3") fighters[0].switchWeapon("sniper");
     else if (e.code === "Digit4") fighters[0].switchWeapon("smg");
+    else if (e.code === "Digit5") fighters[0].switchWeapon("marker");
+    else if (e.code === "Digit6") fighters[0].switchWeapon("umbrella");
+    else if (e.code === "Digit7") fighters[0].switchWeapon("minigun");
+    else if (e.code === "Digit8") fighters[0].switchWeapon("gluestick");
   }
   keys.add(e.code);
 });
@@ -3885,7 +4122,10 @@ function setupUI() {
   }));
   document.querySelectorAll("#weaponGroup .choice-btn").forEach((b) => b.addEventListener("click", () => {
     config.p1Weapon = b.dataset.w;
-    weaponSpec.textContent = WEAPONS[config.p1Weapon].spec;
+    const w = WEAPONS[config.p1Weapon];
+    weaponSpec.textContent = w.spec;
+    const sp = SPECIALS[w.specialId] || SPECIALS.fan;
+    specialSpec.textContent = `⚡ 選択中ブキのスペシャル：${sp.desc}`;
     document.querySelectorAll("#weaponGroup .choice-btn").forEach((x) => x.classList.toggle("active", x === b));
   }));
 
@@ -4035,7 +4275,7 @@ function setupTitleDemo() {
   demoRingMesh.scale.set(demoRingRadius, 1, demoRingRadius);
   titleDemoGroup.add(demoRingMesh);
 
-  const wIds = ["ar", "shotgun", "sniper", "smg"];
+  const wIds = ["ar", "shotgun", "sniper", "smg", "marker", "umbrella", "minigun", "gluestick"];
   for (let i = 0; i < 25; i++) {
     const team = i % 5;
     const skin = AXOLOTL_SKINS[team];
@@ -4311,8 +4551,13 @@ function animate(now) {
     }
     for (let i = poisonPools3D.length - 1; i >= 0; i--) {
       const pp = poisonPools3D[i]; pp.life -= dt;
-      for (const f of fighters) if (f.alive && f.team !== pp.team && Math.hypot(f.pos.x - pp.x, f.pos.z - pp.z) < pp.radius) { f.poisonedTimer = Math.max(f.poisonedTimer, 3.5); f.poisonAttacker = pp.owner; }
+      // トロッコ乗車中 (pumpingCartIdx >= 0) は毒ガス弾の効果を受けない！
+      for (const f of fighters) if (f.alive && f.team !== pp.team && f.pumpingCartIdx < 0 && Math.hypot(f.pos.x - pp.x, f.pos.z - pp.z) < pp.radius) { f.poisonedTimer = Math.max(f.poisonedTimer, 3.5); f.poisonAttacker = pp.owner; }
       if (pp.life <= 0) { scene.remove(pp.mesh); poisonPools3D.splice(i, 1); }
+    }
+    for (let i = gluePools3D.length - 1; i >= 0; i--) {
+      const gp = gluePools3D[i]; gp.life -= dt;
+      if (gp.life <= 0) { scene.remove(gp.mesh); gluePools3D.splice(i, 1); }
     }
     for (let i = sushis3D.length - 1; i >= 0; i--) {
       const su = sushis3D[i]; su.life -= dt; su.pos.addScaledVector(su.dir, su.speed * dt); su.mesh.position.copy(su.pos);

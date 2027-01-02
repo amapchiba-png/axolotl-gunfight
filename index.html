@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>AXOLOTL LEGENDS 3D — オープンワールド・ウーパールーパー銃撃戦</title>
-  <link rel="stylesheet" href="style.css?v=9.1" />
+  <link rel="stylesheet" href="style.css?v=10.0" />
   <script type="importmap">
     {
       "imports": {
@@ -102,12 +102,16 @@
     <div id="underwaterTint"></div>
     <div id="ringWarning" class="ring-warning hidden">⚠️ リング外です！セーフゾーンへ移動してください！</div>
 
-    <!-- 武器スロットバー -->
+    <!-- 武器スロットバー（1〜8で切替！） -->
     <div id="weaponBar" class="hidden">
       <div class="wslot active" data-w="ar"><span class="wkey">1</span> 銃</div>
       <div class="wslot" data-w="shotgun"><span class="wkey">2</span> 散乱銃</div>
       <div class="wslot" data-w="sniper"><span class="wkey">3</span> ライフル</div>
       <div class="wslot" data-w="smg"><span class="wkey">4</span> 二丁拳銃</div>
+      <div class="wslot" data-w="marker"><span class="wkey">5</span> 油性ペン</div>
+      <div class="wslot" data-w="umbrella"><span class="wkey">6</span> ガラス傘</div>
+      <div class="wslot" data-w="minigun"><span class="wkey">7</span> マシンガン</div>
+      <div class="wslot" data-w="gluestick"><span class="wkey">8</span> スティックのり</div>
     </div>
 
     <!-- アナウンスバナー -->
@@ -156,26 +160,30 @@
             </div>
 
             <div class="sub-setting">
-              <h4>ブキ（試合中も 1〜4 で切替OK）</h4>
+              <h4>ブキ（1〜8で切替！ブキごとにスペシャルが変わる！）</h4>
               <div class="btn-group" id="weaponGroup">
-                <button class="choice-btn small active" data-w="ar">銃</button>
-                <button class="choice-btn small" data-w="shotgun">散乱銃</button>
-                <button class="choice-btn small" data-w="sniper">ライフル</button>
-                <button class="choice-btn small" data-w="smg">二丁拳銃</button>
+                <button class="choice-btn small active" data-w="ar">🔫 銃</button>
+                <button class="choice-btn small" data-w="shotgun">💥 散乱銃</button>
+                <button class="choice-btn small" data-w="sniper">🎯 ライフル</button>
+                <button class="choice-btn small" data-w="smg">🔫 二丁拳銃</button>
+                <button class="choice-btn small" data-w="marker">🖊️ 油性ペン</button>
+                <button class="choice-btn small" data-w="umbrella">☂️ ガラス傘</button>
+                <button class="choice-btn small" data-w="minigun">🔥 マシンガン</button>
+                <button class="choice-btn small" data-w="gluestick">🧴 スティックのり</button>
               </div>
               <div class="weapon-spec" id="weaponSpec">
-                右クリックで連射！射程：ウーパー5体分 ／ 1発威力：10
+                右クリックで連射！射程：ウーパー5体分 ／ 1発威力：10 ／ SP：🩷 強力扇風機
               </div>
             </div>
 
             <div class="sub-setting">
-              <h4>キャラクターカラー（色ごとのウルト必殺技！）</h4>
+              <h4>キャラクターカラー（5陣営から選択！）</h4>
               <div class="color-row">
                 <span class="color-label">自分</span>
                 <div class="color-swatches" id="p1Colors"></div>
               </div>
               <div class="weapon-spec" id="specialSpec" style="margin-bottom:6px;">
-                🩷 ピンクULT：強力扇風機（3秒後に10秒間、敵を吹き飛ばす！）
+                ⚡ 選択中ブキのスペシャル：🩷 強力扇風機（Qで設置→3秒後に10秒間、敵を吹き飛ばす！）
               </div>
               <div class="color-row">
                 <span class="color-label">相手</span>
@@ -277,7 +285,7 @@
     </div>
   </div>
 
-  <script src="audio.js?v=9.1"></script>
-  <script type="module" src="game.js?v=9.1"></script>
+  <script src="audio.js?v=10.0"></script>
+  <script type="module" src="game.js?v=10.0"></script>
 </body>
 </html>
