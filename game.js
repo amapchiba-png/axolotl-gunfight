@@ -7,7 +7,7 @@ const HALF_WORLD = WORLD_SIZE / 2;
 const TOWER_GOAL_X = 95;
 const AXO_LEN = 2.2;
 const BASE_HP = 100;
-const CURRENT_VERSION = "10.2";
+const CURRENT_VERSION = "10.3";
 const CENTER_RADIUS = 214; // 中央山脈と外周9世界の面積が10等分（各10%）で完全均等になる半径！
 const SKY_CENTER_RADIUS = 165; // 空の世界：中央の神殿の孤島半径！
 const UNDERGROUND_CENTER_RADIUS = 212; // 地下の世界：中央の苔むした広大な洞窟の半径！
@@ -962,7 +962,7 @@ function addStageBox(x, y, z, w, h, d, color, isWalkableTop = true) {
   mesh.receiveShadow = true;
   stageGroup.add(mesh);
   stageColliders.push(mesh);
-  if (!isWalkableTop || h > 1.4) stageBoxes.push({ box: new THREE.Box3().setFromObject(mesh), topY: y + h / 2 });
+  if (!isWalkableTop || h > 1.4) stageBoxes.push({ box: new THREE.Box3().setFromObject(mesh), topY: y + h / 2, walkable: isWalkableTop });
   return mesh;
 }
 
@@ -3231,13 +3231,28 @@ class Fighter {
     const towerDeckY = hitCart ? hitCart.y + 0.88 : 0;
 
     if (!(onTowerDeck && this.pos.y >= towerDeckY - 0.35)) {
+      let blockedByStep = false;
       for (const sb of stageBoxes) {
-        if (this.pos.y + 0.7 < sb.topY) {
+        const stepDiff = sb.topY - this.pos.y;
+        if (stepDiff > 0.7) {
           const b = sb.box;
           if (this.pos.x > b.min.x - 0.8 && this.pos.x < b.max.x + 0.8 && this.pos.z > b.min.z - 0.8 && this.pos.z < b.max.z + 0.8) {
-            this.pos.x = prevX; this.pos.z = prevZ;
+            // 🪜 登れる階段・段差ならCPUもプレイヤーもスッと自動で上へ登れる！
+            if (sb.walkable !== false && stepDiff <= 1.95) {
+              this.pos.y = sb.topY;
+              this.vel.y = 0;
+              this.onGround = true;
+            } else {
+              this.pos.x = prevX; this.pos.z = prevZ;
+              if (sb.walkable !== false && stepDiff <= 4.2) blockedByStep = true;
+            }
           }
         }
+      }
+      // CPUがさらに高い段差・階段にぶつかったら自動でジャンプして登る！
+      if (blockedByStep && !this.isPlayer && this.onGround) {
+        this.vel.y = 11.4;
+        this.onGround = false;
       }
       // 🏔️ 山＆ピラミッドのしっかりした当たり判定（トンネル内なら安全に通り抜け可能！）
       if (!isInsideTunnel(this.pos.x, this.pos.z, this.pos.y)) {
@@ -3268,11 +3283,11 @@ class Fighter {
       }
     } else {
       this.wasOnTower = false;
-      raycaster.set(new THREE.Vector3(this.pos.x, this.pos.y + 1.15, this.pos.z), DOWN_VEC);
-      raycaster.far = 3.2;
+      raycaster.set(new THREE.Vector3(this.pos.x, this.pos.y + 1.85, this.pos.z), DOWN_VEC);
+      raycaster.far = 3.8;
       const hits = raycaster.intersectObjects(stageColliders, false);
       const waterBaseY = waterInfo.inWater ? waterInfo.bottomY : 0;
-      const validHit = hits.find((h) => h.object !== floorMesh && h.point.y <= this.pos.y + 1.1);
+      const validHit = hits.find((h) => h.object !== floorMesh && h.point.y <= this.pos.y + 1.75);
       if (validHit && this.vel.y <= 0) {
         if (this.pos.y <= validHit.point.y + 0.35) { this.pos.y = validHit.point.y; this.vel.y = 0; this.onGround = true; }
       } else if (config.stageId === "sky_world" && !customGLTFScene) {
