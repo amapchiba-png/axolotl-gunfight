@@ -568,6 +568,39 @@ html, body {
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
 }
 
+.respawn-overlay {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 26;
+  background: rgba(16, 18, 30, 0.82);
+  border: 3px solid #ff4f7a;
+  border-radius: 22px;
+  padding: 20px 36px;
+  text-align: center;
+  pointer-events: none;
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.65);
+}
+.respawn-title {
+  font-size: 40px;
+  font-weight: 900;
+  color: #ff4f7a;
+  text-shadow: 0 4px 0 #1a0912;
+}
+.respawn-by {
+  font-size: 15px;
+  font-weight: 800;
+  color: #ffd6e8;
+  margin-top: 4px;
+}
+.respawn-timer {
+  font-size: 24px;
+  font-weight: 900;
+  color: #ffe866;
+  margin-top: 10px;
+}
+
 .title-badge {
   display: inline-block;
   font-size: 11px;

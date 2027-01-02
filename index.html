@@ -4,7 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>AXOLOTL LEGENDS 3D — オープンワールド・ウーパールーパー銃撃戦</title>
-  <link rel="stylesheet" href="style.css?v=10.0" />
+  <link rel="stylesheet" href="style.css?v=10.1" />
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
   <script type="importmap">
     {
       "imports": {
@@ -120,6 +121,13 @@
       <div class="banner-main" id="bannerMain">DROP IN!!</div>
     </div>
 
+    <!-- 💀 やられた！＆復帰カウントダウン中央表示 -->
+    <div id="respawnOverlay" class="respawn-overlay hidden">
+      <div class="respawn-title">💀 やられた！</div>
+      <div class="respawn-by" id="respawnBy">敵に倒された…</div>
+      <div class="respawn-timer" id="respawnTimerText">回復まで あと 4.0 秒</div>
+    </div>
+
     <!-- タイトル画面 -->
     <div id="titleOverlay" class="overlay">
       <div class="title-card">
@@ -225,6 +233,7 @@
 
         <div class="title-actions">
           <button id="btnStart" class="primary-btn">DROP IN!! (出撃)</button>
+          <button id="btnOpenOnline" class="shop-btn" style="background:linear-gradient(135deg,#00b4d8,#48cae4);color:#0c1424;">🌐 オンライン対戦</button>
           <button id="btnOpenShop" class="shop-btn">🛒 強化ショップ (<span id="titlePoints">0</span> pt)</button>
           <button id="btnTitleSound" class="mini-btn" style="padding:10px 14px;font-size:13px;">🔊 音を出す / ON</button>
           <button id="btnToggleBgView" class="mini-btn secondary" style="padding:10px 14px;font-size:13px;">👁️ 背景のバトロワを見る</button>
@@ -234,6 +243,36 @@
       </div>
     </div>
     <button id="btnRestoreMenu" class="bg-restore-btn hidden">📋 メニューに戻る</button>
+
+    <!-- 🌐 オンライン対戦ロビーモーダル（PeerJS WebRTC P2P） -->
+    <div id="onlineOverlay" class="overlay hidden">
+      <div class="modal-card" style="width:520px;max-width:95%;">
+        <h2>🌐 オンライン対戦（友達とP2P対戦！）</h2>
+        <p class="modal-sub">ルームIDを友達に教えるだけで、同じ世界で一緒に戦えます！</p>
+        <div style="display:flex;flex-direction:column;gap:10px;margin:14px 0;text-align:left;">
+          <div style="background:rgba(255,255,255,0.06);padding:12px;border-radius:12px;">
+            <div style="font-weight:900;margin-bottom:6px;">🏠 ルームを作る（ホスト）</div>
+            <div style="display:flex;gap:8px;align-items:center;">
+              <button id="btnCreateRoom" class="mini-btn">ルームを作成</button>
+              <span id="hostRoomCode" style="font-weight:900;color:#ffe866;font-size:16px;letter-spacing:1px;">未作成</span>
+              <button id="btnCopyRoom" class="mini-btn secondary hidden">📋 コピー</button>
+            </div>
+          </div>
+          <div style="background:rgba(255,255,255,0.06);padding:12px;border-radius:12px;">
+            <div style="font-weight:900;margin-bottom:6px;">🔗 ルームに参加する（ゲスト）</div>
+            <div style="display:flex;gap:8px;">
+              <input id="joinRoomInput" type="text" placeholder="例: AXO-1234" style="flex:1;padding:8px 10px;border-radius:8px;border:1px solid #4cc9f0;background:#101726;color:#fff;font-weight:700;" />
+              <button id="btnJoinRoom" class="mini-btn">参加する</button>
+            </div>
+          </div>
+          <div id="onlineStatus" style="font-size:13px;font-weight:800;color:#8ae3ff;padding:4px 2px;">ステータス：オフライン</div>
+        </div>
+        <div class="modal-actions">
+          <button id="btnOnlineStart" class="primary-btn">オンライン出撃！</button>
+          <button id="btnCloseOnline" class="secondary-btn">閉じる</button>
+        </div>
+      </div>
+    </div>
 
     <!-- 🛒 ショップ＆強化装備モーダル -->
     <div id="shopOverlay" class="overlay hidden">
@@ -285,7 +324,7 @@
     </div>
   </div>
 
-  <script src="audio.js?v=10.0"></script>
-  <script type="module" src="game.js?v=10.0"></script>
+  <script src="audio.js?v=10.1"></script>
+  <script type="module" src="game.js?v=10.1"></script>
 </body>
 </html>

@@ -7,7 +7,7 @@ const HALF_WORLD = WORLD_SIZE / 2;
 const TOWER_GOAL_X = 95;
 const AXO_LEN = 2.2;
 const BASE_HP = 100;
-const CURRENT_VERSION = "10.0";
+const CURRENT_VERSION = "10.1";
 const CENTER_RADIUS = 214; // 中央山脈と外周9世界の面積が10等分（各10%）で完全均等になる半径！
 const SKY_CENTER_RADIUS = 165; // 空の世界：中央の神殿の孤島半径！
 const UNDERGROUND_CENTER_RADIUS = 212; // 地下の世界：中央の苔むした広大な洞窟の半径！
@@ -127,7 +127,7 @@ const MAP_META = {
   underground_world: {
     name: "🕳️ 地下の世界（8世界・遺跡の破片集め）",
     desc: "地下の世界：苔むした広大な洞窟を中心に8世界！300個の台座に破片を置いて+1pt、変化した特殊破片を光の泉の50個特殊台座へ運んで+10pt！",
-    sky: 0x242d3d, fog: 0x2b3648,
+    sky: 0x455a78, fog: 0x526b8c,
   },
 };
 
@@ -278,6 +278,9 @@ const resultOverlay = document.getElementById("resultOverlay");
 const roundBanner = document.getElementById("roundBanner");
 const bannerSub = document.getElementById("bannerSub");
 const bannerMain = document.getElementById("bannerMain");
+const respawnOverlay = document.getElementById("respawnOverlay");
+const respawnBy = document.getElementById("respawnBy");
+const respawnTimerText = document.getElementById("respawnTimerText");
 const bootError = document.getElementById("bootError");
 
 const rosterT1 = document.getElementById("rosterT1");
@@ -472,7 +475,8 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 viewport.appendChild(renderer.domElement);
 
-scene.add(new THREE.HemisphereLight(0xebf8ff, 0x3b4f66, 1.15));
+const hemiLight = new THREE.HemisphereLight(0xebf8ff, 0x3b4f66, 1.15);
+scene.add(hemiLight);
 const dirLight = new THREE.DirectionalLight(0xfff9e8, 1.25);
 dirLight.position.set(60, 100, 45);
 dirLight.castShadow = true;
@@ -1216,7 +1220,8 @@ function buildOpenWorld() {
   clearStageObjects();
   const meta = MAP_META[config.stageId] || MAP_META.land_world;
   scene.background = new THREE.Color(meta.sky);
-  scene.fog = new THREE.Fog(meta.fog, 340, 1280);
+  scene.fog = new THREE.Fog(meta.fog, config.stageId === "underground_world" ? 460 : 340, config.stageId === "underground_world" ? 1550 : 1280);
+  hemiLight.intensity = config.stageId === "underground_world" ? 1.75 : 1.15;
   floorMesh.material.map = createGroundTextureForMap();
   floorMesh.material.needsUpdate = true;
 
@@ -1266,15 +1271,21 @@ function buildOpenWorld() {
     // ===== 🕳️ 地下の世界（地底の世界らしい低い天井 y≈26m＋鍾乳石！中心は苔むした広大な洞窟＋外周7世界！） =====
     floorMesh.visible = true;
 
-    // 低い地底の天井（高さ 26m！）＆天井から垂れ下がる鍾乳石
-    const ceilMat = new THREE.MeshStandardMaterial({ color: 0x2a3140, roughness: 0.95, side: THREE.DoubleSide });
+    // 低い地底の天井（高さ 26m！）＆天井から垂れ下がる鍾乳石＋見やすい発光クリスタル照明！
+    const ceilMat = new THREE.MeshStandardMaterial({ color: 0x455269, roughness: 0.9, side: THREE.DoubleSide });
     const ceil = new THREE.Mesh(new THREE.PlaneGeometry(WORLD_SIZE + 80, WORLD_SIZE + 80), ceilMat);
     ceil.rotation.x = Math.PI / 2; ceil.position.y = 26.5; stageGroup.add(ceil);
-    const stalMat = new THREE.MeshStandardMaterial({ color: 0x3b4456, roughness: 0.9 });
+    const stalMat = new THREE.MeshStandardMaterial({ color: 0x56647d, roughness: 0.85 });
+    const lampMat = new THREE.MeshBasicMaterial({ color: 0x9ef7ff });
     for (let i = 0; i < 48; i++) {
       const a = i * 2.39996, r = 35 + Math.sqrt((i + 1) / 48) * 510;
+      const sx = Math.cos(a) * r, sz = Math.sin(a) * r;
       const st = new THREE.Mesh(new THREE.ConeGeometry(2.8 + (i % 3), 7.5 + (i % 4) * 1.5, 6), stalMat);
-      st.rotation.x = Math.PI; st.position.set(Math.cos(a) * r, 23.0, Math.sin(a) * r); stageGroup.add(st);
+      st.rotation.x = Math.PI; st.position.set(sx, 23.0, sz); stageGroup.add(st);
+      if (i % 2 === 0) {
+        const lm = new THREE.Mesh(new THREE.SphereGeometry(2.4, 8, 6), lampMat);
+        lm.position.set(sx, 24.5, sz); stageGroup.add(lm);
+      }
     }
 
     // ① 🌿 中心：苔むした広々とした洞窟の世界（r < 212・低い天井を支える苔岩柱＆光るクリスタル！）
@@ -2709,7 +2720,10 @@ class Fighter {
           window.soundFX?.chargeReady();
         }
         pushKillFeed(attacker, this);
+        if (this.isPlayer) this.killedByText = `${attacker.name} [${attacker.weapon.name}] にやられた！`;
         if (attacker.isPlayer) window.soundFX?.ko();
+      } else if (this.isPlayer) {
+        this.killedByText = "ダメージを受けてやられた！";
       }
       spawn3DSplash(this.pos.clone().add(new THREE.Vector3(0, 1.2, 0)), 0xffe866, 20);
       if (this.isPlayer) window.soundFX?.ko();
@@ -2811,6 +2825,9 @@ class Fighter {
     if (this.isPlayer) {
       fpsRecoil = Math.min(0.16, fpsRecoil + (w.id === "sniper" ? 0.14 : w.id === "shotgun" ? 0.1 : 0.04));
       window.soundFX?.shoot(w.id);
+      if (onlineState.conns.size > 0) {
+        broadcastOnline({ type: "shoot", ox: origin.x, oy: origin.y, oz: origin.z, dx: aimDir.x, dy: aimDir.y, dz: aimDir.z, wId: w.id, skinIdx: config.p1Skin, team: this.team });
+      }
     }
     if (this.ammo <= 0) this.startReload();
   }
@@ -3585,6 +3602,7 @@ function startMatch() {
   titleOverlay.classList.add("hidden");
   resultOverlay.classList.add("hidden");
   pauseOverlay.classList.add("hidden");
+  respawnOverlay.classList.add("hidden");
   hud.classList.remove("hidden");
   killFeed.classList.remove("hidden");
   weaponBar.classList.remove("hidden");
@@ -3616,6 +3634,7 @@ function showResult() {
   lockHint.classList.add("hidden");
   miniMapCanvas.classList.add("hidden");
   ringWarning.classList.add("hidden");
+  respawnOverlay.classList.add("hidden");
   window.soundFX?.stopBgm();
   window.soundFX?.win();
 
@@ -3820,6 +3839,16 @@ function updateHud() {
   hudP1ShieldText.textContent = `${Math.ceil(p1.shield)} / ${p1.maxShield}`;
   hudP1Hp.style.width = `${(p1.hp / p1.maxHp) * 100}%`;
   hudP1HpText.textContent = p1.alive ? `${Math.ceil(p1.hp)} / ${p1.maxHp}` : (config.rule === "br" ? "ELIMINATED" : `復帰 ${p1.respawnTimer.toFixed(1)}s`);
+  // 💀 やられたら画面の真ん中に「やられた！」と回復時間を大きく表示！
+  if (state === "playing" && !p1.alive) {
+    respawnOverlay.classList.remove("hidden");
+    respawnBy.textContent = p1.killedByText || "敵にやられた！";
+    respawnTimerText.textContent = config.rule === "br"
+      ? "観戦中（バトロワは復帰なし）"
+      : `回復まで あと ${Math.max(0, p1.respawnTimer).toFixed(1)} 秒`;
+  } else {
+    respawnOverlay.classList.add("hidden");
+  }
   hudP1Sp.style.width = `${p1.special}%`;
   hudP1Sp.classList.toggle("ready", p1.special >= 100);
   const spMeta = SPECIALS[p1.weapon.specialId] || SPECIALS.fan;
@@ -4143,7 +4172,7 @@ function setupUI() {
 
   const backTitle = () => {
     state = "title"; document.exitPointerLock?.();
-    [hud, killFeed, weaponBar, crosshair, lockHint, miniMapCanvas, ringWarning, pauseOverlay, resultOverlay].forEach((e) => e.classList.add("hidden"));
+    [hud, killFeed, weaponBar, crosshair, lockHint, miniMapCanvas, ringWarning, pauseOverlay, resultOverlay, respawnOverlay].forEach((e) => e.classList.add("hidden"));
     hideBanner(); titleOverlay.classList.remove("hidden");
     setupTitleDemo();
     if (!window.soundFX?.muted) window.soundFX?.startTitleBgm();
@@ -4188,6 +4217,27 @@ function setupUI() {
   document.getElementById("btnOpenShop").addEventListener("click", () => { renderShop(); shopOverlay.classList.remove("hidden"); });
   document.getElementById("btnCloseShop").addEventListener("click", () => shopOverlay.classList.add("hidden"));
   renderShop();
+
+  // 🌐 オンライン対戦ロビー（PeerJS WebRTC P2P）
+  const onlineOverlay = document.getElementById("onlineOverlay");
+  const hostRoomCode = document.getElementById("hostRoomCode");
+  const btnCopyRoom = document.getElementById("btnCopyRoom");
+  const joinRoomInput = document.getElementById("joinRoomInput");
+  const onlineStatus = document.getElementById("onlineStatus");
+  document.getElementById("btnOpenOnline")?.addEventListener("click", () => onlineOverlay?.classList.remove("hidden"));
+  document.getElementById("btnCloseOnline")?.addEventListener("click", () => onlineOverlay?.classList.add("hidden"));
+  document.getElementById("btnCreateRoom")?.addEventListener("click", () => createOnlineRoom(hostRoomCode, btnCopyRoom, onlineStatus));
+  btnCopyRoom?.addEventListener("click", () => {
+    navigator.clipboard?.writeText(hostRoomCode.textContent || "");
+    onlineStatus.textContent = `📋 ルームID「${hostRoomCode.textContent}」をコピーしました！`;
+  });
+  document.getElementById("btnJoinRoom")?.addEventListener("click", () => joinOnlineRoom(joinRoomInput.value.trim().toUpperCase(), onlineStatus));
+  document.getElementById("btnOnlineStart")?.addEventListener("click", () => {
+    onlineOverlay?.classList.add("hidden");
+    broadcastOnline({ type: "start", stageId: config.stageId, rule: config.rule, courseCount: config.courseCount });
+    window.soundFX?.ensureContext();
+    startMatch();
+  });
 
   document.querySelectorAll("#titleOverlay button").forEach((btn) => btn.addEventListener("click", () => window.soundFX?.uiClick()));
 
@@ -4255,10 +4305,100 @@ function togglePause() {
   else if (state === "paused") { state = "playing"; pauseOverlay.classList.add("hidden"); safePointerLock(); }
 }
 
-// ===== 🎬 タイトル背景：ライブ・バトロワ観戦デモ（5陣営25体＋収縮リング＋銃撃戦！） =====
+// ===== 🌐 PeerJS WebRTC P2P オンライン対戦 =====
+const onlineState = { peer: null, conns: new Map(), remotes: new Map(), roomId: null, syncCd: 0 };
+
+function handleOnlineData(peerId, data) {
+  if (!data || typeof data !== "object") return;
+  if (data.type === "start") {
+    config.stageId = data.stageId || config.stageId;
+    config.rule = data.rule || config.rule;
+    config.courseCount = data.courseCount || config.courseCount;
+    document.getElementById("onlineOverlay")?.classList.add("hidden");
+    startMatch();
+  } else if (data.type === "state" && state === "playing") {
+    let rm = onlineState.remotes.get(peerId);
+    if (!rm) {
+      const sk = AXOLOTL_SKINS[data.skinIdx % AXOLOTL_SKINS.length] || AXOLOTL_SKINS[0];
+      const meshObj = createAxolotlMesh(sk, false, false);
+      scene.add(meshObj.root);
+      rm = { meshObj, skinIdx: data.skinIdx, team: data.team };
+      onlineState.remotes.set(peerId, rm);
+    }
+    rm.meshObj.root.visible = Boolean(data.alive);
+    rm.meshObj.root.position.set(data.x, data.y, data.z);
+    rm.meshObj.root.rotation.y = data.yaw + Math.PI;
+    for (const [k, m] of Object.entries(rm.meshObj.gunModels)) m.visible = k === data.wId;
+  } else if (data.type === "shoot" && state === "playing") {
+    const origin = new THREE.Vector3(data.ox, data.oy, data.oz);
+    const dir = new THREE.Vector3(data.dx, data.dy, data.dz).normalize();
+    const w = WEAPONS[data.wId] || WEAPONS.ar;
+    const sk = AXOLOTL_SKINS[data.skinIdx % AXOLOTL_SKINS.length] || AXOLOTL_SKINS[0];
+    const mesh = createBulletMesh(w.id, sk.accentHex);
+    mesh.position.copy(origin);
+    scene.add(mesh);
+    bullets3D.push({
+      owner: fighters[0], team: data.team, pos: origin, vel: dir.multiplyScalar(w.speed),
+      traveled: 0, maxDist: w.maxDist, damage: w.damage, isCrit: false, gravity: w.gravity, mesh,
+    });
+  }
+}
+
+function attachOnlineConn(conn, statusEl) {
+  conn.on("open", () => {
+    onlineState.conns.set(conn.peer, conn);
+    if (statusEl) statusEl.textContent = `✅ 接続中！（参加プレイヤー：${onlineState.conns.size + 1}人）`;
+  });
+  conn.on("data", (d) => handleOnlineData(conn.peer, d));
+  conn.on("close", () => {
+    onlineState.conns.delete(conn.peer);
+    const rm = onlineState.remotes.get(conn.peer);
+    if (rm) { scene.remove(rm.meshObj.root); onlineState.remotes.delete(conn.peer); }
+    if (statusEl) statusEl.textContent = `🌐 接続中（${onlineState.conns.size + 1}人）`;
+  });
+}
+
+function broadcastOnline(msg) {
+  for (const conn of onlineState.conns.values()) {
+    if (conn.open) try { conn.send(msg); } catch {}
+  }
+}
+
+function createOnlineRoom(codeEl, copyBtn, statusEl) {
+  if (typeof window.Peer !== "function") { statusEl.textContent = "❌ オンライン通信ライブラリ読込中…少し待って再試行してください"; return; }
+  const code = `AXO-${Math.floor(1000 + Math.random() * 9000)}`;
+  statusEl.textContent = "⏳ ルームを作成中...";
+  if (onlineState.peer) try { onlineState.peer.destroy(); } catch {}
+  const peer = new window.Peer(code);
+  onlineState.peer = peer;
+  peer.on("open", (id) => {
+    onlineState.roomId = id;
+    codeEl.textContent = id;
+    copyBtn?.classList.remove("hidden");
+    statusEl.textContent = `✅ ルーム「${id}」作成完了！友達の参加を待っています…`;
+  });
+  peer.on("connection", (conn) => attachOnlineConn(conn, statusEl));
+  peer.on("error", (err) => { statusEl.textContent = `⚠️ 接続エラー: ${err.type || err.message}`; });
+}
+
+function joinOnlineRoom(roomCode, statusEl) {
+  if (!roomCode) { statusEl.textContent = "⚠️ ルームID（例: AXO-1234）を入力してください"; return; }
+  if (typeof window.Peer !== "function") { statusEl.textContent = "❌ オンライン通信ライブラリ読込中…"; return; }
+  statusEl.textContent = `⏳ 「${roomCode}」へ接続中...`;
+  if (onlineState.peer) try { onlineState.peer.destroy(); } catch {}
+  const peer = new window.Peer();
+  onlineState.peer = peer;
+  peer.on("open", () => {
+    const conn = peer.connect(roomCode, { reliable: false });
+    attachOnlineConn(conn, statusEl);
+  });
+  peer.on("error", (err) => { statusEl.textContent = `⚠️ 参加エラー: ${err.type || err.message}`; });
+}
+
+// ===== 🎬 タイトル背景：ライブ・バトロワ観戦デモ（1チーム10人×5陣営＝合計50人！） =====
 const titleDemoGroup = new THREE.Group();
 scene.add(titleDemoGroup);
-let demoFighters = [], demoBullets = [], demoBeams = [], demoRingMesh = null, demoRingRadius = 64, demoSfxCd = 0;
+let demoFighters = [], demoBullets = [], demoBeams = [], demoRingMesh = null, demoRingRadius = 82, demoSfxCd = 0;
 
 function clearTitleDemo() {
   while (titleDemoGroup.children.length > 0) titleDemoGroup.remove(titleDemoGroup.children[0]);
@@ -4271,26 +4411,27 @@ function setupTitleDemo() {
   const rMat = new THREE.MeshBasicMaterial({ color: 0xff2e55, transparent: true, opacity: 0.34, side: THREE.DoubleSide, depthWrite: false });
   demoRingMesh = new THREE.Mesh(rGeo, rMat);
   demoRingMesh.position.y = 16;
-  demoRingRadius = 64;
+  demoRingRadius = 82;
   demoRingMesh.scale.set(demoRingRadius, 1, demoRingRadius);
   titleDemoGroup.add(demoRingMesh);
 
+  // 1チーム10人 × 5種類 ＝ 合計50人のバトロワ！
   const wIds = ["ar", "shotgun", "sniper", "smg", "marker", "umbrella", "minigun", "gluestick"];
-  for (let i = 0; i < 25; i++) {
+  for (let i = 0; i < 50; i++) {
     const team = i % 5;
     const skin = AXOLOTL_SKINS[team];
     const m = createAxolotlMesh(skin, false, false);
-    const wId = wIds[i % 4];
+    const wId = wIds[i % wIds.length];
     for (const [k, gm] of Object.entries(m.gunModels)) gm.visible = k === wId;
-    const a = (i / 25) * Math.PI * 2;
-    const r = 16 + (i % 4) * 10;
+    const a = (i / 50) * Math.PI * 2;
+    const r = 14 + (i % 6) * 11;
     const pos = new THREE.Vector3(Math.cos(a) * r, 0, Math.sin(a) * r);
     m.root.position.copy(pos);
     titleDemoGroup.add(m.root);
     demoFighters.push({
       team, skin, wId, mesh: m, pos,
       yaw: a + Math.PI, velY: 0, strafe: i % 2 === 0 ? 1 : -1,
-      fireCd: Math.random() * 0.9, jumpCd: 1 + Math.random() * 3,
+      fireCd: Math.random() * 1.1, jumpCd: 1 + Math.random() * 3,
     });
   }
 }
@@ -4461,6 +4602,17 @@ function animate(now) {
     updateTower(dt);
     updateCoffeeMilk(dt);
     updateRelicHunt(dt);
+    if (onlineState.conns.size > 0 && fighters[0]) {
+      onlineState.syncCd -= dt;
+      if (onlineState.syncCd <= 0) {
+        onlineState.syncCd = 0.05;
+        const p1 = fighters[0];
+        broadcastOnline({
+          type: "state", x: p1.pos.x, y: p1.pos.y, z: p1.pos.z, yaw: p1.yaw,
+          wId: p1.weapon.id, skinIdx: config.p1Skin, team: p1.team, alive: p1.alive, hp: p1.hp,
+        });
+      }
+    }
 
     // 3D弾丸更新（線分ヒット判定・インクなし！）
     for (let i = bullets3D.length - 1; i >= 0; i--) {
