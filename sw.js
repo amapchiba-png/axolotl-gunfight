@@ -1,10 +1,10 @@
-const CACHE_NAME = "axolotl-legends-v10.9";
+const CACHE_NAME = "axolotl-legends-v10.10";
 const CORE_ASSETS = [
   "./",
   "./index.html",
-  "./style.css?v=10.9",
-  "./audio.js?v=10.9",
-  "./game.js?v=10.9",
+  "./style.css?v=10.10",
+  "./audio.js?v=10.10",
+  "./game.js?v=10.10",
   "./manifest.webmanifest",
   "./icons/icon-192.png",
   "./icons/icon-512.png"

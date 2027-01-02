@@ -7,7 +7,7 @@ const HALF_WORLD = WORLD_SIZE / 2;
 const TOWER_GOAL_X = 95;
 const AXO_LEN = 2.2;
 const BASE_HP = 100;
-const CURRENT_VERSION = "10.9";
+const CURRENT_VERSION = "10.10";
 const CENTER_RADIUS = 214; // 中央山脈と外周9世界の面積が10等分（各10%）で完全均等になる半径！
 const SKY_CENTER_RADIUS = 165; // 空の世界：中央の神殿の孤島半径！
 const UNDERGROUND_CENTER_RADIUS = 212; // 地下の世界：中央の苔むした広大な洞窟の半径！
@@ -4684,6 +4684,7 @@ function setupUI() {
       document.querySelectorAll("#ruleGroup .choice-btn").forEach((x) => x.classList.toggle("active", x.dataset.rule === "tower"));
     }
     buildOpenWorld();
+    setupTitleDemo();
   }));
 
   document.querySelectorAll("#ruleGroup .choice-btn").forEach((b) => b.addEventListener("click", () => {
@@ -4694,16 +4695,19 @@ function setupUI() {
       stageDesc.textContent = MAP_META.sky_world.desc;
       document.querySelectorAll("#stageGroup .choice-btn").forEach((x) => x.classList.toggle("active", x.dataset.stage === "sky_world"));
       buildOpenWorld();
+      setupTitleDemo();
     } else if (config.rule === "relic_hunt" && config.stageId !== "underground_world") {
       config.stageId = "underground_world";
       stageDesc.textContent = MAP_META.underground_world.desc;
       document.querySelectorAll("#stageGroup .choice-btn").forEach((x) => x.classList.toggle("active", x.dataset.stage === "underground_world"));
       buildOpenWorld();
+      setupTitleDemo();
     } else if (config.rule === "tower" && config.stageId !== "land_world") {
       config.stageId = "land_world";
       stageDesc.textContent = MAP_META.land_world.desc;
       document.querySelectorAll("#stageGroup .choice-btn").forEach((x) => x.classList.toggle("active", x.dataset.stage === "land_world"));
       buildOpenWorld();
+      setupTitleDemo();
     }
   }));
   document.querySelectorAll("#courseCountGroup .choice-btn").forEach((b) => b.addEventListener("click", () => {
@@ -5053,18 +5057,57 @@ function clearTitleDemo() {
   demoFighters = []; demoBullets = []; demoBeams = []; demoRingMesh = null;
 }
 
+function getDemoGroundY(x, z) {
+  let gy = 0;
+  for (const sb of stageBoxes) {
+    if (sb.walkable === false || sb.box.min.y < -4 || sb.topY > 14) continue;
+    const b = sb.box;
+    if (x >= b.min.x - 0.5 && x <= b.max.x + 0.5 && z >= b.min.z - 0.5 && z <= b.max.z + 0.5) {
+      if (sb.topY > gy) gy = sb.topY;
+    }
+  }
+  return gy;
+}
+
+function pushDemoOutOfObstacles(pos, prevX, prevZ) {
+  // 🏔️ 山・ピラミッドに埋まらないように押し出す
+  if (!isInsideTunnel(pos.x, pos.z, pos.y)) {
+    for (const m of mountainObstacles) {
+      const dx = pos.x - m.x, dz = pos.z - m.z;
+      const dist = Math.hypot(dx, dz);
+      const minR = m.radius + 1.8;
+      if (dist < minR && dist > 0.001) {
+        pos.x = m.x + (dx / dist) * minR;
+        pos.z = m.z + (dz / dist) * minR;
+      }
+    }
+  }
+  // 🧱 壁・柱などの登れない障害物に埋まらないように戻す
+  for (const sb of stageBoxes) {
+    if (sb.walkable !== false || sb.box.min.y < -4) continue;
+    const b = sb.box;
+    if (pos.x > b.min.x - 0.8 && pos.x < b.max.x + 0.8 && pos.z > b.min.z - 0.8 && pos.z < b.max.z + 0.8) {
+      pos.x = prevX;
+      pos.z = prevZ;
+      return true;
+    }
+  }
+  return false;
+}
+
 function setupTitleDemo() {
   clearTitleDemo();
   const rGeo = new THREE.CylinderGeometry(1, 1, 24, 48, 1, true);
   const rMat = new THREE.MeshBasicMaterial({ color: 0xff2e55, transparent: true, opacity: 0.34, side: THREE.DoubleSide, depthWrite: false });
   demoRingMesh = new THREE.Mesh(rGeo, rMat);
   demoRingMesh.position.y = 12;
-  demoRingRadius = 82;
+  demoRingRadius = config.stageId === "land_world" ? 56 : 74;
   demoRingMesh.scale.set(demoRingRadius, 1, demoRingRadius);
   titleDemoGroup.add(demoRingMesh);
 
   // 1チーム10人 × 5種類 ＝ 合計50人のバトロワ！
   const wIds = ["ar", "shotgun", "sniper", "smg", "marker", "umbrella", "minigun", "gluestick"];
+  const maxSpawnR = config.stageId === "land_world" ? 46 : 62;
   for (let i = 0; i < 50; i++) {
     const team = i % 5;
     const skin = AXOLOTL_SKINS[team];
@@ -5072,8 +5115,10 @@ function setupTitleDemo() {
     const wId = wIds[i % wIds.length];
     for (const [k, gm] of Object.entries(m.gunModels)) gm.visible = k === wId;
     const a = (i / 50) * Math.PI * 2;
-    const r = 14 + (i % 6) * 11;
+    const r = 10 + (i % 6) * ((maxSpawnR - 10) / 5);
     const pos = new THREE.Vector3(Math.cos(a) * r, 0, Math.sin(a) * r);
+    pushDemoOutOfObstacles(pos, 0, 0);
+    pos.y = getDemoGroundY(pos.x, pos.z);
     m.root.position.copy(pos);
     titleDemoGroup.add(m.root);
     demoFighters.push({
@@ -5088,7 +5133,8 @@ function updateTitleDemo(dt) {
   if (!demoRingMesh) return;
   demoSfxCd = Math.max(0, demoSfxCd - dt);
   demoRingRadius -= 2.2 * dt;
-  if (demoRingRadius < 24) demoRingRadius = 64;
+  const maxR = config.stageId === "land_world" ? 56 : 74;
+  if (demoRingRadius < 22) demoRingRadius = maxR;
   demoRingMesh.scale.set(demoRingRadius, 1, demoRingRadius);
 
   for (const df of demoFighters) {
@@ -5109,14 +5155,17 @@ function updateTitleDemo(dt) {
       mx = (-dz / d) * df.strafe + (d > 22 ? dx / d * 0.6 : -dx / d * 0.4);
       mz = (dx / d) * df.strafe + (d > 22 ? dz / d * 0.6 : -dz / d * 0.4);
     }
+    const prevX = df.pos.x, prevZ = df.pos.z;
     const ml = Math.hypot(mx, mz);
     if (ml > 0.01) { df.pos.x += (mx / ml) * 11 * dt; df.pos.z += (mz / ml) * 11 * dt; }
+    if (pushDemoOutOfObstacles(df.pos, prevX, prevZ)) df.strafe *= -1;
 
+    const groundY = getDemoGroundY(df.pos.x, df.pos.z);
     df.jumpCd -= dt;
-    if (df.jumpCd <= 0 && df.pos.y <= 0.05) { df.velY = 8.5; df.jumpCd = 1.8 + Math.random() * 2.5; }
+    if (df.jumpCd <= 0 && df.pos.y <= groundY + 0.08) { df.velY = 8.5; df.jumpCd = 1.8 + Math.random() * 2.5; }
     df.velY -= 22 * dt;
-    df.pos.y = Math.max(0, df.pos.y + df.velY * dt);
-    if (df.pos.y === 0) df.velY = 0;
+    df.pos.y = Math.max(groundY, df.pos.y + df.velY * dt);
+    if (df.pos.y <= groundY) df.velY = 0;
 
     df.mesh.root.position.copy(df.pos);
     df.mesh.root.rotation.y = df.yaw;
