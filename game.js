@@ -7,7 +7,7 @@ const HALF_WORLD = WORLD_SIZE / 2;
 const TOWER_GOAL_X = 95;
 const AXO_LEN = 2.2;
 const BASE_HP = 100;
-const CURRENT_VERSION = "10.6";
+const CURRENT_VERSION = "10.7";
 const CENTER_RADIUS = 214; // 中央山脈と外周9世界の面積が10等分（各10%）で完全均等になる半径！
 const SKY_CENTER_RADIUS = 165; // 空の世界：中央の神殿の孤島半径！
 const UNDERGROUND_CENTER_RADIUS = 212; // 地下の世界：中央の苔むした広大な洞窟の半径！
@@ -1519,11 +1519,11 @@ function buildOpenWorld() {
   floorMesh.material.map = createGroundTextureForMap();
   floorMesh.material.needsUpdate = true;
 
-  // 水平線まで広がる海（空の世界はふわふわ雲海！）＆太陽＆虹＆マシュマロ雲
+  // 水平線まで広がる海（空の世界はふわふわ雲海！地下の世界は閉じた地底空間なので海・太陽・雲は置かない）
   if (config.stageId === "sky_world") {
     const cloudSea = new THREE.Mesh(new THREE.PlaneGeometry(2600, 2600), new THREE.MeshStandardMaterial({ color: 0xf4faff, roughness: 0.9 }));
     cloudSea.rotation.x = -Math.PI / 2; cloudSea.position.y = -4.5; stageGroup.add(cloudSea);
-  } else {
+  } else if (config.stageId !== "underground_world") {
     const oceanTex = createWaterTexture("#008ec2", "rgba(180,245,255,0.4)", "rgba(255,255,255,0.3)");
     oceanTex.repeat.set(56, 56);
     const ocean = new THREE.Mesh(new THREE.PlaneGeometry(2600, 2600), new THREE.MeshStandardMaterial({ map: oceanTex, roughness: 0.15 }));
@@ -1531,24 +1531,26 @@ function buildOpenWorld() {
     animatedWaters.push({ type: "scroll", tex: oceanTex, vx: 0.05, vy: 0.04 });
   }
 
-  const sun = new THREE.Mesh(new THREE.SphereGeometry(26, 14, 14), new THREE.MeshBasicMaterial({ color: 0xfff5b8 }));
-  sun.position.set(420, 290, -480); stageGroup.add(sun);
+  if (config.stageId !== "underground_world") {
+    const sun = new THREE.Mesh(new THREE.SphereGeometry(26, 14, 14), new THREE.MeshBasicMaterial({ color: 0xfff5b8 }));
+    sun.position.set(420, 290, -480); stageGroup.add(sun);
 
-  const rainbowCols = [0xff8fab, 0xffc875, 0xfff085, 0x8ef5a8, 0x8ae3ff, 0xc79bff];
-  rainbowCols.forEach((col, i) => {
-    const arc = new THREE.Mesh(new THREE.TorusGeometry(460 - i * 8, 4.0, 6, 44, Math.PI), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.48 }));
-    arc.position.set(0, 0, -540); stageGroup.add(arc);
-  });
-  const cloudMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.88 });
-  for (let i = 0; i < 20; i++) {
-    const cg = new THREE.Group();
-    const ang = (i / 20) * Math.PI * 2;
-    cg.position.set(Math.cos(ang) * 460, 105 + (i % 4) * 22, Math.sin(ang) * 460);
-    for (let j = 0; j < 3; j++) {
-      const m = new THREE.Mesh(new THREE.SphereGeometry(16 + j * 4, 8, 6), cloudMat);
-      m.position.set((j - 1) * 16, (j % 2) * 5, 0); cg.add(m);
+    const rainbowCols = [0xff8fab, 0xffc875, 0xfff085, 0x8ef5a8, 0x8ae3ff, 0xc79bff];
+    rainbowCols.forEach((col, i) => {
+      const arc = new THREE.Mesh(new THREE.TorusGeometry(460 - i * 8, 4.0, 6, 44, Math.PI), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.48 }));
+      arc.position.set(0, 0, -540); stageGroup.add(arc);
+    });
+    const cloudMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.88 });
+    for (let i = 0; i < 20; i++) {
+      const cg = new THREE.Group();
+      const ang = (i / 20) * Math.PI * 2;
+      cg.position.set(Math.cos(ang) * 460, 105 + (i % 4) * 22, Math.sin(ang) * 460);
+      for (let j = 0; j < 3; j++) {
+        const m = new THREE.Mesh(new THREE.SphereGeometry(16 + j * 4, 8, 6), cloudMat);
+        m.position.set((j - 1) * 16, (j % 2) * 5, 0); cg.add(m);
+      }
+      stageGroup.add(cg);
     }
-    stageGroup.add(cg);
   }
 
   if (customGLTFScene) {
@@ -4318,8 +4320,11 @@ function updateCamera() {
   if (state === "title") {
     fpsRig.visible = false;
     const a = elapsed * 0.22;
-    camera.position.set(Math.cos(a) * 76, 26 + Math.sin(elapsed * 0.45) * 6, Math.sin(a) * 76);
-    camera.lookAt(0, 3.5, 0);
+    const isUgTitle = config.stageId === "underground_world";
+    const camR = isUgTitle ? 64 : 76;
+    const camY = isUgTitle ? 13.5 + Math.sin(elapsed * 0.45) * 2.5 : 26 + Math.sin(elapsed * 0.45) * 6;
+    camera.position.set(Math.cos(a) * camR, camY, Math.sin(a) * camR);
+    camera.lookAt(0, isUgTitle ? 4.0 : 3.5, 0);
     return;
   }
   const p1 = fighters[0];
@@ -4900,10 +4905,10 @@ function clearTitleDemo() {
 
 function setupTitleDemo() {
   clearTitleDemo();
-  const rGeo = new THREE.CylinderGeometry(1, 1, 32, 48, 1, true);
+  const rGeo = new THREE.CylinderGeometry(1, 1, 24, 48, 1, true);
   const rMat = new THREE.MeshBasicMaterial({ color: 0xff2e55, transparent: true, opacity: 0.34, side: THREE.DoubleSide, depthWrite: false });
   demoRingMesh = new THREE.Mesh(rGeo, rMat);
-  demoRingMesh.position.y = 16;
+  demoRingMesh.position.y = 12;
   demoRingRadius = 82;
   demoRingMesh.scale.set(demoRingRadius, 1, demoRingRadius);
   titleDemoGroup.add(demoRingMesh);
