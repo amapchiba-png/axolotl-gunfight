@@ -7,7 +7,7 @@ const HALF_WORLD = WORLD_SIZE / 2;
 const TOWER_GOAL_X = 95;
 const AXO_LEN = 2.2;
 const BASE_HP = 100;
-const CURRENT_VERSION = "10.8";
+const CURRENT_VERSION = "10.9";
 const CENTER_RADIUS = 214; // 中央山脈と外周9世界の面積が10等分（各10%）で完全均等になる半径！
 const SKY_CENTER_RADIUS = 165; // 空の世界：中央の神殿の孤島半径！
 const UNDERGROUND_CENTER_RADIUS = 212; // 地下の世界：中央の苔むした広大な洞窟の半径！
@@ -1108,16 +1108,26 @@ function addMountainTunnel(x1, z1, x2, z2, halfWidth = 8.5, height = 10.5) {
   stageGroup.add(g);
 }
 
-function isInsideTunnel(x, z, y = 0) {
+function getContainingTunnel(x, z, y = 0, margin = 0) {
+  const wallH = 1.8;
   for (const t of mountainTunnels) {
-    if (y > t.height) continue;
     const proj = ((x - t.x1) * t.dx + (z - t.z1) * t.dz) / Math.max(1, t.lenSq);
     if (proj < -0.05 || proj > 1.05) continue;
-    const px = t.x1 + Math.max(0, Math.min(1, proj)) * t.dx;
-    const pz = t.z1 + Math.max(0, Math.min(1, proj)) * t.dz;
-    if (Math.hypot(x - px, z - pz) < t.halfWidth) return true;
+    const clampedProj = Math.max(0, Math.min(1, proj));
+    const px = t.x1 + clampedProj * t.dx;
+    const pz = t.z1 + clampedProj * t.dz;
+    const latDist = Math.hypot(x - px, z - pz);
+    const maxLat = Math.max(1.0, t.halfWidth - margin);
+    if (latDist < maxLat) {
+      const archTop = wallH + Math.sqrt(Math.max(0, maxLat * maxLat - latDist * latDist));
+      if (y <= archTop) return { t, px, pz, latDist, maxLat, archTop };
+    }
   }
-  return false;
+  return null;
+}
+
+function isInsideTunnel(x, z, y = 0) {
+  return Boolean(getContainingTunnel(x, z, y, 0.35));
 }
 
 function addStageBox(x, y, z, w, h, d, color, isWalkableTop = true) {
@@ -1884,7 +1894,7 @@ function buildOpenWorld() {
     const pyr = new THREE.Mesh(new THREE.ConeGeometry(r, h, 4), new THREE.MeshStandardMaterial({ color: 0xe9c46a, roughness: 0.8 }));
     pyr.rotation.y = Math.PI / 4; pyr.position.set(px, h / 2, pz); stageGroup.add(pyr);
     stageColliders.push(pyr);
-    mountainObstacles.push({ x: px, z: pz, radius: r * 0.82, height: h });
+    mountainObstacles.push({ x: px, z: pz, radius: r * 1.02, height: h });
   });
   const oas = new THREE.Mesh(new THREE.CircleGeometry(30, 24), new THREE.MeshStandardMaterial({ color: 0x2ec4b6, transparent: true, opacity: 0.68, depthWrite: false }));
   oas.rotation.x = -Math.PI / 2; oas.position.set(-425, 0.22, -175); stageGroup.add(oas);
@@ -3527,15 +3537,29 @@ class Fighter {
         this.onGround = false;
       }
       // 🏔️ 山＆ピラミッドのしっかりした当たり判定（トンネル内・地下なら通り抜け可能！）
-      if (!inUnderground && !isInsideTunnel(this.pos.x, this.pos.z, this.pos.y)) {
-        for (const m of mountainObstacles) {
-          if (this.pos.y >= m.height * 0.88) continue;
-          const dx = this.pos.x - m.x, dz = this.pos.z - m.z;
-          const dist = Math.hypot(dx, dz);
-          const rAtY = m.radius * Math.max(0.18, 1 - this.pos.y / m.height) + 0.9;
-          if (dist < rAtY && dist > 0.001) {
-            this.pos.x = m.x + (dx / dist) * rAtY;
-            this.pos.z = m.z + (dz / dist) * rAtY;
+      if (!inUnderground) {
+        const tun = getContainingTunnel(this.pos.x, this.pos.z, this.pos.y, 0.45);
+        if (tun) {
+          // トンネル内でも石壁やアーチ天井へめり込まないように制限！
+          const safeLat = Math.max(1.0, tun.t.halfWidth - 1.35);
+          if (tun.latDist > safeLat && tun.latDist > 0.001) {
+            const ratio = safeLat / tun.latDist;
+            this.pos.x = tun.px + (this.pos.x - tun.px) * ratio;
+            this.pos.z = tun.pz + (this.pos.z - tun.pz) * ratio;
+          }
+          const maxTunY = Math.max(2.2, 1.8 + Math.sqrt(Math.max(0, safeLat * safeLat - Math.min(tun.latDist, safeLat) ** 2)) - 2.1);
+          if (this.pos.y > maxTunY) { this.pos.y = maxTunY; if (this.vel.y > 0) this.vel.y = 0; }
+        } else {
+          const bodyPad = this.isPlayer ? 2.1 : 1.1;
+          for (const m of mountainObstacles) {
+            if (this.pos.y >= m.height + 1.5) continue;
+            const dx = this.pos.x - m.x, dz = this.pos.z - m.z;
+            const dist = Math.hypot(dx, dz);
+            const rAtY = m.radius * Math.max(0.18, 1 - Math.max(0, this.pos.y) / m.height) + bodyPad;
+            if (dist < rAtY && dist > 0.001) {
+              this.pos.x = m.x + (dx / dist) * rAtY;
+              this.pos.z = m.z + (dz / dist) * rAtY;
+            }
           }
         }
       }
@@ -4409,20 +4433,41 @@ function updateHud() {
   drawMiniMap();
 }
 
-// 🏔️ カメラが山やピラミッドを絶対に貫通しないように押し出す！
-function pushCameraOutOfMountains(pos, pad = 2.2) {
-  if (pos.y < -8 || isInsideTunnel(pos.x, pos.z, pos.y)) return;
-  for (const m of mountainObstacles) {
-    if (pos.y >= m.height + pad) continue;
-    const dx = pos.x - m.x, dz = pos.z - m.z;
-    const dist = Math.hypot(dx, dz);
-    const rAtY = m.radius * Math.max(0.18, 1 - Math.max(0, pos.y) / m.height) + pad;
-    if (dist < rAtY) {
-      if (dist > 0.001) {
-        pos.x = m.x + (dx / dist) * rAtY;
-        pos.z = m.z + (dz / dist) * rAtY;
-      } else {
-        pos.y = m.height + pad;
+// 🏔️ カメラが山・ピラミッド・トンネル石壁を絶対に貫通しないように押し出す！
+function pushCameraOutOfMountains(pos, pad = 2.6) {
+  if (pos.y < -8) return;
+  const tun = getContainingTunnel(pos.x, pos.z, pos.y, 0.25);
+  if (tun) {
+    const safeLat = Math.max(1.0, tun.t.halfWidth - 1.5);
+    if (tun.latDist > safeLat && tun.latDist > 0.001) {
+      const ratio = safeLat / tun.latDist;
+      pos.x = tun.px + (pos.x - tun.px) * ratio;
+      pos.z = tun.pz + (pos.z - tun.pz) * ratio;
+    }
+    const clampedLat = Math.min(tun.latDist, safeLat);
+    const maxCamY = 1.8 + Math.sqrt(Math.max(0, safeLat * safeLat - clampedLat * clampedLat)) - 0.9;
+    if (pos.y > maxCamY) pos.y = maxCamY;
+    return;
+  }
+  for (let pass = 0; pass < 2; pass++) {
+    for (const m of mountainObstacles) {
+      if (pos.y >= m.height + pad) continue;
+      const dx = pos.x - m.x, dz = pos.z - m.z;
+      const dist = Math.hypot(dx, dz);
+      const baseR = m.radius * Math.max(0.18, 1 - Math.max(0, pos.y) / m.height);
+      // 冠雪キャップの張り出しも含めて安全マージンを確保！
+      const capBottom = m.height * 0.58;
+      const capR = (pos.y >= capBottom && pos.y <= m.height)
+        ? m.radius * 0.45 * (1 - (pos.y - capBottom) / Math.max(1, m.height * 0.42))
+        : 0;
+      const rAtY = Math.max(baseR, capR) + pad;
+      if (dist < rAtY) {
+        if (dist > 0.001) {
+          pos.x = m.x + (dx / dist) * rAtY;
+          pos.z = m.z + (dz / dist) * rAtY;
+        } else {
+          pos.y = m.height + pad;
+        }
       }
     }
   }
@@ -4464,7 +4509,7 @@ function updateCamera() {
   const eyeH = (p1.slideTimer > 0 ? 1.15 : 1.98) + walkBob + pumpBob;
 
   camera.position.set(p1.pos.x, p1.pos.y + eyeH, p1.pos.z);
-  pushCameraOutOfMountains(camera.position, 1.8);
+  pushCameraOutOfMountains(camera.position, 2.6);
   camera.rotation.y = p1.yaw;
   camera.rotation.x = p1.pitch;
   camera.rotation.z = 0;
