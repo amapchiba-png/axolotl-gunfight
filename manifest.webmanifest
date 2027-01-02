@@ -1,0 +1,26 @@
+{
+  "name": "AXOLOTL LEGENDS 3D — ウーパールーパー銃撃戦",
+  "short_name": "Axolotl 3D",
+  "description": "陸・空・地下の超広大3Dオープンワールドで100人のゆるかわウーパールーパーが戦う本格FPS銃撃戦ゲーム！",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#101726",
+  "theme_color": "#16223e",
+  "categories": ["games", "entertainment"],
+  "icons": [
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -7,7 +7,7 @@ const HALF_WORLD = WORLD_SIZE / 2;
 const TOWER_GOAL_X = 95;
 const AXO_LEN = 2.2;
 const BASE_HP = 100;
-const CURRENT_VERSION = "10.5";
+const CURRENT_VERSION = "10.6";
 const CENTER_RADIUS = 214; // 中央山脈と外周9世界の面積が10等分（各10%）で完全均等になる半径！
 const SKY_CENTER_RADIUS = 165; // 空の世界：中央の神殿の孤島半径！
 const UNDERGROUND_CENTER_RADIUS = 212; // 地下の世界：中央の苔むした広大な洞窟の半径！
@@ -4679,6 +4679,37 @@ function setupUI() {
   document.getElementById("btnOpenShop").addEventListener("click", () => { renderShop(); shopOverlay.classList.remove("hidden"); });
   document.getElementById("btnCloseShop").addEventListener("click", () => shopOverlay.classList.add("hidden"));
   renderShop();
+
+  // 📲 完全アプリ化（PWA Service Worker 登録 ＆ 1クリックアプリインストール！）
+  if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) {
+    navigator.serviceWorker.register("./sw.js").catch(() => {});
+  }
+  let deferredInstallPrompt = null;
+  const btnInstallApp = document.getElementById("btnInstallApp");
+  const isStandaloneApp = window.matchMedia?.("(display-mode: standalone)")?.matches || window.navigator.standalone === true || navigator.userAgent.includes("Electron");
+  if (isStandaloneApp && btnInstallApp) btnInstallApp.classList.add("hidden");
+  window.addEventListener("beforeinstallprompt", (e) => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    if (btnInstallApp) {
+      btnInstallApp.classList.remove("hidden");
+      btnInstallApp.textContent = "📲 アプリとしてインストール";
+    }
+  });
+  window.addEventListener("appinstalled", () => {
+    deferredInstallPrompt = null;
+    if (btnInstallApp) btnInstallApp.classList.add("hidden");
+  });
+  btnInstallApp?.addEventListener("click", async () => {
+    if (deferredInstallPrompt) {
+      deferredInstallPrompt.prompt();
+      const res = await deferredInstallPrompt.userChoice;
+      if (res?.outcome === "accepted") btnInstallApp.classList.add("hidden");
+      deferredInstallPrompt = null;
+    } else {
+      alert("ブラウザ右上のアドレスバーにある「インストール（＋／💻）」アイコン、またはメニューの「ホーム画面に追加／アプリとしてインストール」から単体アプリとして追加できます！");
+    }
+  });
 
   // 🌐 オンライン対戦ロビー（PeerJS WebRTC P2P）
   const onlineOverlay = document.getElementById("onlineOverlay");

@@ -1,0 +1,48 @@
+{
+  "name": "axolotl-legends-3d",
+  "version": "10.6.0",
+  "description": "AXOLOTL LEGENDS 3D — オープンワールド・ウーパールーパー銃撃戦 デスクトップアプリ",
+  "main": "electron-main.js",
+  "scripts": {
+    "start": "electron .",
+    "build:win": "electron-builder --win portable nsis",
+    "build:mac": "electron-builder --mac dmg"
+  },
+  "build": {
+    "appId": "com.axolotl.legends3d",
+    "productName": "AXOLOTL LEGENDS 3D",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "index.html",
+      "game.js",
+      "audio.js",
+      "style.css",
+      "version.json",
+      "manifest.webmanifest",
+      "sw.js",
+      "icons/**/*",
+      "electron-main.js"
+    ],
+    "win": {
+      "icon": "icons/icon-512.png",
+      "target": [
+        { "target": "portable", "arch": ["x64"] },
+        { "target": "nsis", "arch": ["x64"] }
+      ]
+    },
+    "portable": {
+      "artifactName": "AXOLOTL-LEGENDS-3D-Portable.exe"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "AXOLOTL-LEGENDS-3D-Setup.exe"
+    }
+  },
+  "devDependencies": {
+    "electron": "^31.0.0",
+    "electron-builder": "^24.13.3"
+  }
+}
