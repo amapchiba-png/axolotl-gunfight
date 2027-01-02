@@ -7,7 +7,7 @@ const HALF_WORLD = WORLD_SIZE / 2;
 const TOWER_GOAL_X = 95;
 const AXO_LEN = 2.2;
 const BASE_HP = 100;
-const CURRENT_VERSION = "10.4";
+const CURRENT_VERSION = "10.5";
 const CENTER_RADIUS = 214; // 中央山脈と外周9世界の面積が10等分（各10%）で完全均等になる半径！
 const SKY_CENTER_RADIUS = 165; // 空の世界：中央の神殿の孤島半径！
 const UNDERGROUND_CENTER_RADIUS = 212; // 地下の世界：中央の苔むした広大な洞窟の半径！
@@ -939,35 +939,102 @@ function addSolidMountain(x, z, radius, height, bodyColor = 0x6b7f78, capColor =
 }
 
 function addMountainWithTunnel(x, z, radius, height, yaw = 0, halfWidth = 8.5, bodyColor = 0x6b7f78, capColor = 0xf4fbff) {
-  addSolidMountain(x, z, radius, height, bodyColor, capColor);
+  // 山のコーンからトンネルの穴部分（アーチ断面）を実際にくり抜いて貫通穴を作る！
+  const raw = new THREE.ConeGeometry(radius, height, 40, 16, true);
+  raw.translate(0, height / 2, 0);
+  const nonIdx = raw.toNonIndexed();
+  const posAttr = nonIdx.getAttribute("position");
+  const kept = [];
+  const wallH = 1.8;
+  const holeR = halfWidth * 1.04;
+  for (let i = 0; i < posAttr.count; i += 3) {
+    const x0 = posAttr.getX(i), y0 = posAttr.getY(i), z0 = posAttr.getZ(i);
+    const x1 = posAttr.getX(i + 1), y1 = posAttr.getY(i + 1), z1 = posAttr.getZ(i + 1);
+    const x2 = posAttr.getX(i + 2), y2 = posAttr.getY(i + 2), z2 = posAttr.getZ(i + 2);
+    const cx = (x0 + x1 + x2) / 3, cy = (y0 + y1 + y2) / 3;
+    if (Math.abs(cx) < holeR) {
+      const archTop = wallH + Math.sqrt(Math.max(0, holeR * holeR - cx * cx));
+      if (cy < archTop) continue; // トンネル開口部の三角形を除外して本物の穴を開ける！
+    }
+    kept.push(x0, y0, z0, x1, y1, z1, x2, y2, z2);
+  }
+  const carvedGeo = new THREE.BufferGeometry();
+  carvedGeo.setAttribute("position", new THREE.Float32BufferAttribute(kept, 3));
+  carvedGeo.computeVertexNormals();
+  const peak = new THREE.Mesh(carvedGeo, new THREE.MeshStandardMaterial({ color: bodyColor, roughness: 0.88, side: THREE.DoubleSide }));
+  peak.position.set(x, 0, z);
+  peak.rotation.y = yaw;
+  stageGroup.add(peak);
+
+  if (capColor !== null) {
+    const cap = new THREE.Mesh(new THREE.ConeGeometry(radius * 0.44, height * 0.42, 12), new THREE.MeshStandardMaterial({ color: capColor, roughness: 0.5 }));
+    cap.position.set(x, height * 0.8, z);
+    stageGroup.add(cap);
+  }
+  mountainObstacles.push({ x, z, radius, height });
+
   const dx = Math.sin(yaw), dz = Math.cos(yaw);
-  const halfLen = radius * 0.96;
-  addMountainTunnel(x - dx * halfLen, z - dz * halfLen, x + dx * halfLen, z + dz * halfLen, halfWidth, 9.5);
+  const halfLen = radius * 0.94;
+  addMountainTunnel(x - dx * halfLen, z - dz * halfLen, x + dx * halfLen, z + dz * halfLen, halfWidth, wallH + halfWidth);
 }
 
-function addMountainTunnel(x1, z1, x2, z2, halfWidth = 8.5, height = 9.5) {
+function addMountainTunnel(x1, z1, x2, z2, halfWidth = 8.5, height = 10.5) {
   const dx = x2 - x1, dz = z2 - z1;
   const len = Math.hypot(dx, dz);
   const cx = (x1 + x2) / 2, cz = (z1 + z2) / 2;
   const yaw = Math.atan2(dx, dz);
   mountainTunnels.push({ x1, z1, x2, z2, dx, dz, lenSq: dx * dx + dz * dz, halfWidth, height });
 
-  // 山の入口・出口にぴったりの石造りトンネルアーチ＋中のランタン照明！
+  // 本物の貫通トンネル内壁（アーチ天井＋左右石壁＋舗装道路）＆石造り入口アーチ＋ランタン照明！
   const stoneMat = new THREE.MeshStandardMaterial({ color: 0x4b5563, roughness: 0.85 });
+  const innerWallMat = new THREE.MeshStandardMaterial({ color: 0x2f3847, roughness: 0.9, side: THREE.DoubleSide });
+  const roadMat = new THREE.MeshStandardMaterial({ color: 0x525b68, roughness: 0.92 });
   const lightMat = new THREE.MeshBasicMaterial({ color: 0xffe866 });
+  const wallH = 1.8;
+
   const g = new THREE.Group();
   g.position.set(cx, 0, cz);
   g.rotation.y = yaw;
-  const segCount = Math.max(2, Math.round(len / 24));
+
+  // トンネル内部の半円アーチ石天井（Z軸方向に貫通する空洞！）
+  const vault = new THREE.Mesh(
+    new THREE.CylinderGeometry(halfWidth, halfWidth, len, 14, 1, true, Math.PI / 2, Math.PI),
+    innerWallMat
+  );
+  vault.rotation.x = Math.PI / 2;
+  vault.position.set(0, wallH, 0);
+  g.add(vault);
+
+  // 左右の低い石壁
+  for (const side of [-1, 1]) {
+    const sw = new THREE.Mesh(new THREE.BoxGeometry(1.2, wallH + 0.3, len), innerWallMat);
+    sw.position.set(side * (halfWidth + 0.45), (wallH + 0.3) / 2, 0);
+    g.add(sw);
+  }
+
+  // トンネル内の石畳ロード
+  const road = new THREE.Mesh(new THREE.PlaneGeometry(halfWidth * 2, len), roadMat);
+  road.rotation.x = -Math.PI / 2;
+  road.position.set(0, 0.08, 0);
+  g.add(road);
+
+  const segCount = Math.max(2, Math.round(len / 22));
   for (let i = 0; i <= segCount; i++) {
     const lz = -len / 2 + (i / segCount) * len;
     const isPortal = i === 0 || i === segCount;
-    const archR = halfWidth + (isPortal ? 1.1 : 0.35);
-    const arch = new THREE.Mesh(new THREE.TorusGeometry(archR, isPortal ? 1.5 : 0.85, 6, 12, Math.PI), stoneMat);
-    arch.position.set(0, 0, lz);
+    const archR = halfWidth + (isPortal ? 0.95 : 0.25);
+    const arch = new THREE.Mesh(new THREE.TorusGeometry(archR, isPortal ? 1.75 : 0.75, 7, 14, Math.PI), stoneMat);
+    arch.position.set(0, wallH, lz);
     g.add(arch);
-    const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.55, 6, 6), lightMat);
-    lamp.position.set(0, archR - 1.1, lz);
+    if (isPortal) {
+      for (const side of [-1, 1]) {
+        const pil = new THREE.Mesh(new THREE.BoxGeometry(2.6, wallH + 0.5, 2.8), stoneMat);
+        pil.position.set(side * archR, (wallH + 0.5) / 2, lz);
+        g.add(pil);
+      }
+    }
+    const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.65, 6, 6), lightMat);
+    lamp.position.set(0, wallH + halfWidth - 0.85, lz);
     g.add(lamp);
   }
   stageGroup.add(g);
@@ -1786,7 +1853,7 @@ function buildOpenWorld() {
 
   // 🕳️ 陸の世界の真下（y = -36）にそのまま「地下の世界」を丸ごと配置＆4ヶ所の昇降ポータルで直結！
   buildUndergroundLayer(UNDERGROUND_Y, true);
-  [[0, -105], [210, 145], [-210, 145], [0, 245]].forEach(([px, pz]) => addUndergroundPortal(px, pz));
+  [[0, -52], [210, 145], [-210, 145], [0, 245]].forEach(([px, pz]) => addUndergroundPortal(px, pz));
 }
 
 // ===== 🔴 APEX風 収縮リング =====
