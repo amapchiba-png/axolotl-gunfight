@@ -7,7 +7,7 @@ const HALF_WORLD = WORLD_SIZE / 2;
 const TOWER_GOAL_X = 95;
 const AXO_LEN = 2.2;
 const BASE_HP = 100;
-const CURRENT_VERSION = "10.1";
+const CURRENT_VERSION = "10.2";
 const CENTER_RADIUS = 214; // 中央山脈と外周9世界の面積が10等分（各10%）で完全均等になる半径！
 const SKY_CENTER_RADIUS = 165; // 空の世界：中央の神殿の孤島半径！
 const UNDERGROUND_CENTER_RADIUS = 212; // 地下の世界：中央の苔むした広大な洞窟の半径！
@@ -2105,7 +2105,7 @@ function updateCoffeeMilk(dt) {
     bt.mesh.rotation.y += dt * 2.2;
     bt.mesh.position.y = bt.y + Math.sin(elapsed * 3.2 + bt.phase) * 0.28;
     for (const f of fighters) {
-      if (!f.alive || f.carryingMilk) continue;
+      if (!f.alive || f.carryingMilk || f.dropPickCd > 0) continue;
       if (Math.hypot(f.pos.x - bt.x, f.pos.z - bt.z) < 2.6) {
         f.carryingMilk = true;
         milkGroup.remove(bt.mesh);
@@ -2198,6 +2198,7 @@ const relicState = {
   pedestals: [],
   specialPedestals: [],
   shards: [],
+  droppedSpecials: [],
   hammers: [],
   hammerCd: 10,
   pedGemInst: null,
@@ -2222,6 +2223,17 @@ function spawnRelicShard(x, z) {
   relicState.shards.push({ x, y: sy + 1.0, z, mesh, phase: Math.random() * 6 });
 }
 
+function spawnDroppedSpecialShard(x, z, ownerTeam) {
+  const sy = getTowerSurfaceY(x, z);
+  const mesh = new THREE.Mesh(
+    new THREE.OctahedronGeometry(1.0, 0),
+    new THREE.MeshStandardMaterial({ color: 0xffe866, emissive: 0xffaa00, emissiveIntensity: 0.85, roughness: 0.2 })
+  );
+  mesh.position.set(x, sy + 1.2, z);
+  relicGroup.add(mesh);
+  relicState.droppedSpecials.push({ x, y: sy + 1.2, z, ownerTeam, mesh, phase: Math.random() * 6 });
+}
+
 function spawnUndergroundHammer() {
   if (relicState.hammers.length >= 3) return;
   const a = Math.random() * Math.PI * 2, r = 90 + Math.random() * 410;
@@ -2240,6 +2252,7 @@ function setupRelicHuntMode() {
   relicState.pedestals = [];
   relicState.specialPedestals = [];
   relicState.shards = [];
+  relicState.droppedSpecials = [];
   relicState.hammers = [];
   relicState.hammerCd = 10;
   relicState.pedGemInst = null;
@@ -2319,7 +2332,7 @@ function updateRelicHunt(dt) {
     sh.mesh.rotation.y += dt * 2.5;
     sh.mesh.position.y = sh.y + Math.sin(elapsed * 3.5 + sh.phase) * 0.25;
     for (const f of fighters) {
-      if (!f.alive || f.carryingShard || f.carryingSpecialShard) continue;
+      if (!f.alive || f.carryingShard || f.carryingSpecialShard || f.dropPickCd > 0) continue;
       if (Math.hypot(f.pos.x - sh.x, f.pos.z - sh.z) < 2.8) {
         f.carryingShard = true;
         relicGroup.remove(sh.mesh);
@@ -2332,6 +2345,23 @@ function updateRelicHunt(dt) {
   if (relicState.shards.length < 44) {
     const a = Math.random() * Math.PI * 2, r = 60 + Math.random() * 460;
     spawnRelicShard(Math.cos(a) * r, Math.sin(a) * r);
+  }
+
+  // 一旦置いた特殊な破片（置いたチームのみ再回収OK！）
+  for (let i = relicState.droppedSpecials.length - 1; i >= 0; i--) {
+    const ds = relicState.droppedSpecials[i];
+    ds.mesh.rotation.y += dt * 3.5;
+    ds.mesh.position.y = ds.y + Math.sin(elapsed * 4 + ds.phase) * 0.3;
+    for (const f of fighters) {
+      if (!f.alive || f.team !== ds.ownerTeam || f.carryingShard || f.carryingSpecialShard || f.dropPickCd > 0) continue;
+      if (Math.hypot(f.pos.x - ds.x, f.pos.z - ds.z) < 3.0) {
+        f.carryingSpecialShard = true;
+        relicGroup.remove(ds.mesh);
+        relicState.droppedSpecials.splice(i, 1);
+        if (f.isPlayer) { window.soundFX?.chargeReady(); showTempBanner("✨ 特殊な破片を再回収！", "光の泉の特殊台座へ運ぼう！([G]で一旦落とせる)"); }
+        break;
+      }
+    }
   }
 
   for (let i = relicState.hammers.length - 1; i >= 0; i--) {
@@ -2559,6 +2589,7 @@ class Fighter {
     this.carryingShard = false;
     this.carryingSpecialShard = false;
     this.hasHammer = false;
+    this.dropPickCd = 0;
 
     this.kills = 0;
     this.deaths = 0;
@@ -2601,6 +2632,7 @@ class Fighter {
     this.carryingShard = false;
     this.carryingSpecialShard = false;
     this.hasHammer = false;
+    this.dropPickCd = 0;
     this.streak = 0;
     this.meshObj.root.visible = true;
   }
@@ -2949,6 +2981,7 @@ class Fighter {
     this.cartLeaveCd = Math.max(0, this.cartLeaveCd - dt);
     this.sushiCooldown = Math.max(0, this.sushiCooldown - dt);
     this.glueCd = Math.max(0, this.glueCd - dt);
+    this.dropPickCd = Math.max(0, this.dropPickCd - dt);
     if (this.glassShellTimer > 0) {
       this.glassShellTimer = Math.max(0, this.glassShellTimer - dt);
       if (this.glassShellTimer <= 0) this.glassShellHits = 0;
@@ -3007,6 +3040,26 @@ class Fighter {
       wantBomb = mouseDown;
       wantHeal = keys.has("KeyE");
       if (keys.has("KeyR")) this.startReload();
+      // 🤲 [G]キーで持っているコーヒー牛乳・破片を一旦その場へ落とせる（落として戦える！）
+      if (keys.has("KeyG") && this.dropPickCd <= 0 && (this.carryingMilk || this.carryingShard || this.carryingSpecialShard)) {
+        const dx = this.pos.x - Math.sin(this.yaw) * 2.2;
+        const dz = this.pos.z - Math.cos(this.yaw) * 2.2;
+        this.dropPickCd = 1.1;
+        if (this.carryingMilk) {
+          this.carryingMilk = false;
+          spawnCoffeeMilkBottle(dx, dz);
+          showTempBanner("🥛 コーヒー牛乳を一旦落とした！", "銃が撃てる！（近づけばまた拾える）");
+        } else if (this.carryingSpecialShard) {
+          this.carryingSpecialShard = false;
+          spawnDroppedSpecialShard(dx, dz, this.team);
+          showTempBanner("✨ 特殊な破片を一旦落とした！", "銃が撃てる！（自チームならまた拾える）");
+        } else if (this.carryingShard) {
+          this.carryingShard = false;
+          spawnRelicShard(dx, dz);
+          showTempBanner("🏺 遺跡の破片を一旦落とした！", "銃が撃てる！（近づけばまた拾える）");
+        }
+        window.soundFX?.uiClick();
+      }
       wantSpecial = keys.has("KeyQ");
 
       camera.getWorldDirection(aimDir);
@@ -3537,8 +3590,10 @@ function startMatch() {
   const pHome = TEAM_HOMES[playerTeam];
   let pSpawn;
   if (config.stageId === "sky_world") {
+    // 孤島中央の建物・高台とかぶらないよう、神殿側を向いた見晴らしの良い平地スポーン地点へ配置！
     const isl = SKY_ISLANDS[playerTeam + 1];
-    pSpawn = new THREE.Vector3(isl.x, 2.5, isl.z);
+    const sx = isl.x * 0.78, sz = isl.z * 0.78;
+    pSpawn = new THREE.Vector3(sx, getTowerSurfaceY(sx, sz) + 2.0, sz);
   } else if (config.rule === "tower" && towerState.carts[0]) {
     const c0 = towerState.carts[0];
     const gDir = getTeamGoalDir(c0, playerTeam);
@@ -3565,7 +3620,8 @@ function startMatch() {
       if (config.stageId === "sky_world") {
         const isl = SKY_ISLANDS[t + 1];
         const ang = (j / PER_TEAM) * Math.PI * 2;
-        sp = new THREE.Vector3(isl.x + Math.cos(ang) * 42, 2.5, isl.z + Math.sin(ang) * 42);
+        const sx = isl.x * 0.8 + Math.cos(ang) * 32, sz = isl.z * 0.8 + Math.sin(ang) * 32;
+        sp = new THREE.Vector3(sx, getTowerSurfaceY(sx, sz) + 2.0, sz);
       } else if (config.rule === "tower" && towerState.carts[cartIdx]) {
         const c = towerState.carts[cartIdx];
         const gDir = getTeamGoalDir(c, t);
@@ -3583,7 +3639,10 @@ function startMatch() {
       fighters.push(f);
     }
   }
-  if (config.rule === "tower" && towerState.carts[0]) {
+  if (config.stageId === "sky_world") {
+    fighters[0].yaw = Math.atan2(fighters[0].pos.x, fighters[0].pos.z);
+    fighters[0].syncMesh();
+  } else if (config.rule === "tower" && towerState.carts[0]) {
     const c0 = towerState.carts[0];
     fighters[0].yaw = Math.atan2(-(c0.x - fighters[0].pos.x), -(c0.z - fighters[0].pos.z));
     fighters[0].syncMesh();
@@ -3873,8 +3932,8 @@ function updateHud() {
     turfP2Bar.style.width = myPt + bestOther === 0 ? "50%" : `${(bestOther / tot) * 100}%`;
     turfP1Text.textContent = `自陣営 ${myPt} pt`;
     turfP2Text.textContent = `ライバル最大 ${bestOther} pt`;
-    if (p1.carryingSpecialShard) hudModeTag.textContent = "✨ 特殊破片運搬中！光の泉の特殊台座へ(+10pt)！";
-    else if (p1.carryingShard) hudModeTag.textContent = "🏺 破片運搬中！(撃てない → 遺跡の台座へ+1pt！)";
+    if (p1.carryingSpecialShard) hudModeTag.textContent = "✨ 特殊破片運搬中！光の泉へ(+10pt) ／ [G]で一旦落とす";
+    else if (p1.carryingShard) hudModeTag.textContent = "🏺 破片運搬中！(撃てない) ／ [G]で一旦落とす";
     else if (p1.hasHammer) hudModeTag.textContent = "🔨 ハンマー所持！敵の台座から破片を盗め！";
     else hudModeTag.textContent = "🏺 遺跡の破片を集めて台座に置こう！";
     ringWarning.classList.add("hidden");
@@ -3886,7 +3945,7 @@ function updateHud() {
     turfP2Bar.style.width = myMilk + bestOther === 0 ? "50%" : `${(bestOther / tot) * 100}%`;
     turfP1Text.textContent = `自陣営 ${myMilk}本`;
     turfP2Text.textContent = `ライバル最大 ${bestOther}本`;
-    if (p1.carryingMilk) hudModeTag.textContent = "🥛 牛乳運搬中！(撃てない・少し遅い → ビーカーへ！)";
+    if (p1.carryingMilk) hudModeTag.textContent = "🥛 牛乳運搬中！ビーカーへ ／ [G]で一旦落とす";
     else if (p1.hasHammer) hudModeTag.textContent = "🔨 ハンマー所持！敵のビーカーを壊せ！";
     else hudModeTag.textContent = "🥛 コーヒー牛乳を集めてビーカーへ！";
     ringWarning.classList.add("hidden");
