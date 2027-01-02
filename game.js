@@ -7,7 +7,7 @@ const HALF_WORLD = WORLD_SIZE / 2;
 const TOWER_GOAL_X = 95;
 const AXO_LEN = 2.2;
 const BASE_HP = 100;
-const CURRENT_VERSION = "10.7";
+const CURRENT_VERSION = "10.8";
 const CENTER_RADIUS = 214; // 中央山脈と外周9世界の面積が10等分（各10%）で完全均等になる半径！
 const SKY_CENTER_RADIUS = 165; // 空の世界：中央の神殿の孤島半径！
 const UNDERGROUND_CENTER_RADIUS = 212; // 地下の世界：中央の苔むした広大な洞窟の半径！
@@ -181,17 +181,18 @@ function canUseWeapon(wid) {
 }
 function getPlayerBuffs() {
   const b = { atk: 1, hp: 0, spd: 1, shd: 0, sp: 1, rel: 1, shellBonus: 0, droneBonus: 0, ciderBonus: 0, umbrellaFast: false, minigunFast: false, glueWide: false };
-  saveData.equipped.forEach((uid, idx) => {
-    const mult = idx < 2 ? 1.5 : 1.0;
-    if (uid === "atk") b.atk += 0.1 * mult;
-    if (uid === "hp") { b.hp += Math.round(15 * mult); b.shd += Math.round(20 * mult); }
-    if (uid === "shell") b.shellBonus += Math.round(40 * mult);
-    if (uid === "drone") b.droneBonus += 0.2 * mult;
-    if (uid === "cider") b.ciderBonus += 0.2 * mult;
+  for (const [uid, cnt] of Object.entries(saveData.owned || {})) {
+    if (!cnt || cnt <= 0) continue;
+    const stack = Math.min(cnt, 3);
+    if (uid === "atk") b.atk += 0.1 * stack;
+    if (uid === "hp") { b.hp += 15 * stack; b.shd += 20 * stack; }
+    if (uid === "shell") b.shellBonus += 40 * stack;
+    if (uid === "drone") b.droneBonus += 0.2 * stack;
+    if (uid === "cider") b.ciderBonus += 0.2 * stack;
     if (uid === "umbrella") b.umbrellaFast = true;
     if (uid === "minigun") b.minigunFast = true;
     if (uid === "glue") b.glueWide = true;
-  });
+  }
   return b;
 }
 
@@ -259,7 +260,7 @@ const WEAPONS = {
   },
   marker: {
     id: "marker", name: "油性ペン", icon: "🖊️", specialId: "drone", isSpecialWeapon: true, shopPrice: 150,
-    spec: "【特殊ブキ】連射は遅いが1発25ダメ！※試合の2/3以上使うと終了時に消滅（ショップ購入可） ／ SP：🛸 ドローン",
+    spec: "【特殊ブキ】弾丸ではなく濃い油性インクを発射！1発25ダメ（※試合の2/3以上使用で消滅） ／ SP：🛸 ドローン",
     chargeable: false, fireRate: 0.48, damage: BASE_HP / 4, maxDist: AXO_LEN * 9,
     speed: 74, spread: 0.015, count: 1, magSize: 16, reloadTime: 1.25, gravity: 1.4,
   },
@@ -908,6 +909,7 @@ const UNDERGROUND_Y = -36;
 const mountainObstacles = [];
 const mountainTunnels = [];
 const undergroundPortals = [];
+const teamBases = [];
 let customGLTFScene = null;
 const gltfLoader = new GLTFLoader();
 
@@ -921,9 +923,75 @@ function clearStageObjects() {
   mountainObstacles.length = 0;
   mountainTunnels.length = 0;
   undergroundPortals.length = 0;
+  teamBases.length = 0;
   stageColliders = [floorMesh];
   stageBoxes = [];
   jumpPads = [];
+}
+
+// 🏰 各陣営のホーム拠点（HP・シールド自動回復＋チーム旗＋防護屋根付き！）
+function addTeamBase(teamIdx, x, z, baseY = 0) {
+  const skin = AXOLOTL_SKINS[teamIdx % AXOLOTL_SKINS.length];
+  const g = new THREE.Group();
+  g.position.set(x, baseY, z);
+
+  // 拠点の八角形ベース台座
+  const pad = new THREE.Mesh(
+    new THREE.CylinderGeometry(13.5, 15.0, 0.9, 8),
+    new THREE.MeshStandardMaterial({ color: 0x263248, roughness: 0.65 })
+  );
+  pad.position.y = 0.45;
+  g.add(pad);
+  stageColliders.push(pad);
+
+  // チームカラーの発光回復リング
+  const ring = new THREE.Mesh(
+    new THREE.TorusGeometry(11.2, 0.45, 8, 28),
+    new THREE.MeshBasicMaterial({ color: skin.accentHex })
+  );
+  ring.rotation.x = Math.PI / 2;
+  ring.position.y = 0.96;
+  g.add(ring);
+
+  // 拠点の四隅の柱＆半透明エネルギー屋根
+  const pillarMat = new THREE.MeshStandardMaterial({ color: 0x3b4861, roughness: 0.5 });
+  const roofH = config.stageId === "underground_world" ? 7.2 : 8.5;
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+    const pil = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.85, roofH, 8), pillarMat);
+    pil.position.set(Math.cos(a) * 10.5, roofH / 2, Math.sin(a) * 10.5);
+    g.add(pil);
+  }
+  const roof = new THREE.Mesh(
+    new THREE.CylinderGeometry(11.5, 12.2, 0.6, 8),
+    new THREE.MeshStandardMaterial({ color: skin.accentHex, transparent: true, opacity: 0.34, roughness: 0.25 })
+  );
+  roof.position.y = roofH + 0.3;
+  g.add(roof);
+
+  // 遠くからも見えるチーム旗ポール＆フラッグ
+  const poleH = config.stageId === "underground_world" ? 16 : 22;
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.4, poleH, 8), new THREE.MeshStandardMaterial({ color: 0xe6edf8, metalness: 0.5 }));
+  pole.position.set(0, poleH / 2, -10.5);
+  g.add(pole);
+  const flag = new THREE.Mesh(new THREE.BoxGeometry(6.8, 3.6, 0.25), new THREE.MeshBasicMaterial({ color: skin.accentHex }));
+  flag.position.set(3.5, poleH - 2.2, -10.5);
+  g.add(flag);
+
+  stageGroup.add(g);
+  teamBases.push({ team: teamIdx, x, y: baseY, z, radius: 13.5, color: skin.accent });
+}
+
+function buildTeamBases() {
+  for (let t = 0; t < TEAM_COUNT; t++) {
+    if (config.stageId === "sky_world") {
+      const isl = SKY_ISLANDS[t + 1];
+      addTeamBase(t, isl.x * 0.72, isl.z * 0.72, 0);
+    } else {
+      const h = TEAM_HOMES[t];
+      addTeamBase(t, h.x * 0.72, h.z * 0.72, 0);
+    }
+  }
 }
 
 function addSolidMountain(x, z, radius, height, bodyColor = 0x6b7f78, capColor = 0xf4fbff) {
@@ -1567,6 +1635,7 @@ function buildOpenWorld() {
     // ===== 🕳️ 地下の世界（地底の世界らしい低い天井 y≈26.5m＋鍾乳石！中心は苔むした広大な洞窟＋外周7世界！） =====
     floorMesh.visible = true;
     buildUndergroundLayer(0, false);
+    buildTeamBases();
     return;
   }
 
@@ -1688,6 +1757,7 @@ function buildOpenWorld() {
       addJumpTower(isl.x + 65, isl.z);
       addJumpTower(isl.x - 65, isl.z);
     }
+    buildTeamBases();
     return;
   }
   floorMesh.visible = true;
@@ -1856,6 +1926,7 @@ function buildOpenWorld() {
   // 🕳️ 陸の世界の真下（y = -36）にそのまま「地下の世界」を丸ごと配置＆4ヶ所の昇降ポータルで直結！
   buildUndergroundLayer(UNDERGROUND_Y, true);
   [[0, -52], [210, 145], [-210, 145], [0, 245]].forEach(([px, pz]) => addUndergroundPortal(px, pz));
+  buildTeamBases();
 }
 
 // ===== 🔴 APEX風 収縮リング =====
@@ -2688,6 +2759,20 @@ const UP_VEC = new THREE.Vector3(0, 1, 0);
 
 function createBulletMesh(weaponId, accentHex) {
   const g = new THREE.Group();
+  if (weaponId === "marker") {
+    // 🖊️ 油性ペン：弾丸ではなくツヤツヤの濃い油性インクの塊を飛ばす！
+    const inkMat = new THREE.MeshStandardMaterial({ color: 0x11131c, roughness: 0.08, metalness: 0.35 });
+    const blob = new THREE.Mesh(new THREE.SphereGeometry(0.32, 10, 8), inkMat);
+    blob.scale.set(0.95, 1.55, 0.95);
+    g.add(blob);
+    const drop = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 6), inkMat);
+    drop.position.y = -0.52;
+    g.add(drop);
+    const sheen = new THREE.Mesh(new THREE.SphereGeometry(0.09, 6, 6), new THREE.MeshBasicMaterial({ color: 0x5c6b8a, transparent: true, opacity: 0.55 }));
+    sheen.position.set(0.12, 0.14, 0.12);
+    g.add(sheen);
+    return g;
+  }
   const isSniper = weaponId === "sniper";
   const r = isSniper ? 0.11 : weaponId === "shotgun" ? 0.08 : 0.095;
   const bodyLen = isSniper ? 0.75 : weaponId === "shotgun" ? 0.28 : 0.42;
@@ -3029,7 +3114,7 @@ class Fighter {
       bullets3D.push({
         owner: this, team: this.team, pos: origin.clone(), vel: dir.multiplyScalar(w.speed),
         traveled: 0, maxDist: shotDist, damage: shotDmg,
-        isCrit: w.id === "sniper" && chargePower >= 0.9, gravity: w.gravity, mesh,
+        isCrit: w.id === "sniper" && chargePower >= 0.9, isPermanentInk: w.id === "marker", gravity: w.gravity, mesh,
       });
     }
 
@@ -3944,10 +4029,11 @@ function refreshBattleItemBarUI() {
     btn.addEventListener("click", () => useBattleItem(it.id));
     bar.appendChild(btn);
   });
-  if (saveData.equipped.length > 0) {
+  const ownedGearCount = Object.values(saveData.owned || {}).filter((v) => v > 0).length;
+  if (ownedGearCount > 0) {
     const gearTag = document.createElement("div");
     gearTag.className = "bitem-gear-tag";
-    gearTag.textContent = `⚙️ 装備ギア ${saveData.equipped.length}個 発動中`;
+    gearTag.textContent = `⚙️ 強化ギア ${ownedGearCount}種 発動中`;
     bar.appendChild(gearTag);
   }
 }
@@ -4160,6 +4246,14 @@ function drawMiniMap() {
     }
   }
 
+  // 🏰 各陣営のホーム拠点をミニマップに表示！
+  for (const base of teamBases) {
+    miniMapCtx.fillStyle = base.color;
+    miniMapCtx.fillRect(toM(base.x) - 4.5, toM(base.z) - 4.5, 9, 9);
+    miniMapCtx.strokeStyle = "#ffffff"; miniMapCtx.lineWidth = 1.4;
+    miniMapCtx.strokeRect(toM(base.x) - 4.5, toM(base.z) - 4.5, 9, 9);
+  }
+
   // 🥛 空の世界：大きなビーカー＆コーヒー牛乳＆レアハンマーをミニマップに表示！
   if (milkState.active) {
     for (const bt of milkState.bottles) {
@@ -4315,15 +4409,36 @@ function updateHud() {
   drawMiniMap();
 }
 
+// 🏔️ カメラが山やピラミッドを絶対に貫通しないように押し出す！
+function pushCameraOutOfMountains(pos, pad = 2.2) {
+  if (pos.y < -8 || isInsideTunnel(pos.x, pos.z, pos.y)) return;
+  for (const m of mountainObstacles) {
+    if (pos.y >= m.height + pad) continue;
+    const dx = pos.x - m.x, dz = pos.z - m.z;
+    const dist = Math.hypot(dx, dz);
+    const rAtY = m.radius * Math.max(0.18, 1 - Math.max(0, pos.y) / m.height) + pad;
+    if (dist < rAtY) {
+      if (dist > 0.001) {
+        pos.x = m.x + (dx / dist) * rAtY;
+        pos.z = m.z + (dz / dist) * rAtY;
+      } else {
+        pos.y = m.height + pad;
+      }
+    }
+  }
+}
+
 // ===== 一人称（FPS）カメラ＆手元武器アニメ＆倒せる位置アイコン変化 =====
 function updateCamera() {
   if (state === "title") {
     fpsRig.visible = false;
     const a = elapsed * 0.22;
     const isUgTitle = config.stageId === "underground_world";
-    const camR = isUgTitle ? 64 : 76;
-    const camY = isUgTitle ? 13.5 + Math.sin(elapsed * 0.45) * 2.5 : 26 + Math.sin(elapsed * 0.45) * 6;
+    const isLandTitle = config.stageId === "land_world";
+    const camR = isUgTitle ? 64 : isLandTitle ? 44 : 74;
+    const camY = isUgTitle ? 13.5 + Math.sin(elapsed * 0.45) * 2.5 : isLandTitle ? 21 + Math.sin(elapsed * 0.45) * 4 : 26 + Math.sin(elapsed * 0.45) * 6;
     camera.position.set(Math.cos(a) * camR, camY, Math.sin(a) * camR);
+    pushCameraOutOfMountains(camera.position, 4.5);
     camera.lookAt(0, isUgTitle ? 4.0 : 3.5, 0);
     return;
   }
@@ -4349,6 +4464,7 @@ function updateCamera() {
   const eyeH = (p1.slideTimer > 0 ? 1.15 : 1.98) + walkBob + pumpBob;
 
   camera.position.set(p1.pos.x, p1.pos.y + eyeH, p1.pos.z);
+  pushCameraOutOfMountains(camera.position, 1.8);
   camera.rotation.y = p1.yaw;
   camera.rotation.x = p1.pitch;
   camera.rotation.z = 0;
@@ -4599,20 +4715,11 @@ function setupUI() {
     if (!muted && state === "playing") window.soundFX?.startBgm();
   });
 
-  // 🛒 ショップ
-  const shopOverlay = document.getElementById("shopOverlay"), titlePoints = document.getElementById("titlePoints"), shopPoints = document.getElementById("shopPoints"), equippedSlots = document.getElementById("equippedSlots"), shopGrid = document.getElementById("shopGrid");
+  // 🛒 ショップ（上の5枠を削除し、購入した強化ギアはすべて戦いで自動発動！）
+  const shopOverlay = document.getElementById("shopOverlay"), titlePoints = document.getElementById("titlePoints"), shopPoints = document.getElementById("shopPoints"), shopGrid = document.getElementById("shopGrid");
   function renderShop() {
     titlePoints.textContent = saveData.points;
     shopPoints.textContent = `${saveData.points} pt`;
-    equippedSlots.innerHTML = "";
-    for (let i = 0; i < 5; i++) {
-      const uid = saveData.equipped[i], item = UPGRADE_CATALOG.find((u) => u.id === uid);
-      const el = document.createElement("div");
-      el.className = "eq-slot" + (i < 2 ? " boost" : "");
-      el.innerHTML = `<div>${i < 2 ? "★1.5倍 枠" + (i + 1) : "枠" + (i + 1)}</div><div>${item ? item.name : "空き"}</div>`;
-      if (item) el.addEventListener("click", () => { saveData.equipped.splice(i, 1); persistSave(); window.soundFX?.uiClick(); renderShop(); });
-      equippedSlots.appendChild(el);
-    }
     shopGrid.innerHTML = "";
     const addShopHeader = (text) => {
       const h = document.createElement("div");
@@ -4665,17 +4772,15 @@ function setupUI() {
       shopGrid.appendChild(card);
     });
 
-    // ③ 強化ギア（最大5枠装備して戦いで常時発動！）
-    addShopHeader("⚙️ 強化ギア（上の5枠に装備して戦いで発動！）");
+    // ③ 強化ギア（購入するだけで戦いで自動的に発動！最大3段階まで重ね掛けOK）
+    addShopHeader("⚙️ 強化ギア（買うだけで戦いで自動発動！）");
     UPGRADE_CATALOG.forEach((u) => {
       const owned = saveData.owned[u.id] || 0;
-      const isEq = saveData.equipped.includes(u.id);
       const card = document.createElement("div");
       card.className = "shop-item";
-      card.innerHTML = `<div><div class="shop-item-title">${u.name} ${owned > 0 ? `(所持${owned}${isEq ? "・装備中" : ""})` : ""}</div><div class="shop-item-desc">${u.desc}</div></div><button class="mini-btn">${owned > 0 && !isEq ? "装備する" : "購入 " + u.price + "pt"}</button>`;
+      card.innerHTML = `<div><div class="shop-item-title">${u.name} ${owned > 0 ? `<span style="color:#85ffaa">(所持${owned}・発動中)</span>` : ""}</div><div class="shop-item-desc">${u.desc}</div></div><button class="mini-btn">購入 ${u.price}pt</button>`;
       card.querySelector("button").addEventListener("click", () => {
-        if (owned > 0 && saveData.equipped.length < 5 && !saveData.equipped.includes(u.id)) { saveData.equipped.push(u.id); persistSave(); window.soundFX?.reloadDone(); renderShop(); }
-        else if (saveData.points >= u.price) { saveData.points -= u.price; saveData.owned[u.id] = owned + 1; if (saveData.equipped.length < 5 && !saveData.equipped.includes(u.id)) saveData.equipped.push(u.id); persistSave(); window.soundFX?.reloadDone(); renderShop(); }
+        if (saveData.points >= u.price) { saveData.points -= u.price; saveData.owned[u.id] = owned + 1; persistSave(); window.soundFX?.reloadDone(); renderShop(); }
         else { window.soundFX?.uiClick(); }
       });
       shopGrid.appendChild(card);
@@ -5105,6 +5210,18 @@ function animate(now) {
       }
     }
 
+    // 🏰 自陣営のホーム拠点に入るとHP＆シールド＆弾薬が自動回復！
+    for (const base of teamBases) {
+      for (const f of fighters) {
+        if (!f.alive || f.team !== base.team) continue;
+        if (Math.hypot(f.pos.x - base.x, f.pos.z - base.z) < base.radius && Math.abs(f.pos.y - base.y) < 4.5) {
+          f.hp = Math.min(f.maxHp, f.hp + 18 * dt);
+          f.shield = Math.min(f.maxShield, f.shield + 22 * dt);
+          if (!f.reloading && f.ammo < f.weapon.magSize) f.ammo = f.weapon.magSize;
+        }
+      }
+    }
+
     for (const f of fighters) f.update(dt);
     updateTower(dt);
     updateCoffeeMilk(dt);
@@ -5134,7 +5251,7 @@ function animate(now) {
         raycaster.set(b.pos, step.clone().normalize());
         raycaster.far = stepLen + 0.15;
         const wHits = raycaster.intersectObjects(stageColliders, false);
-        if (wHits.length > 0) { spawn3DSplash(wHits[0].point, 0xffe866, 3); hit = true; }
+        if (wHits.length > 0) { spawn3DSplash(wHits[0].point, b.isPermanentInk ? 0x11131c : 0xffe866, b.isPermanentInk ? 6 : 3); hit = true; }
       }
       if (!hit) {
         const prevPos = b.pos.clone();
@@ -5148,7 +5265,7 @@ function animate(now) {
           const closest = prevPos.clone().addScaledVector(segDir, proj);
           if (closest.distanceTo(center) < 1.35) {
             f.takeDamage(b.damage, b.owner, b.isCrit);
-            spawn3DSplash(closest, b.owner.skin.accentHex, 6);
+            spawn3DSplash(closest, b.isPermanentInk ? 0x11131c : b.owner.skin.accentHex, b.isPermanentInk ? 8 : 6);
             hit = true; break;
           }
         }

@@ -8,10 +8,10 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Axolotl 3D" />
   <title>AXOLOTL LEGENDS 3D — オープンワールド・ウーパールーパー銃撃戦</title>
-  <link rel="manifest" href="manifest.webmanifest?v=10.7" />
+  <link rel="manifest" href="manifest.webmanifest?v=10.8" />
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
   <link rel="apple-touch-icon" href="icons/icon-192.png" />
-  <link rel="stylesheet" href="style.css?v=10.7" />
+  <link rel="stylesheet" href="style.css?v=10.8" />
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
   <script type="importmap">
     {
@@ -285,12 +285,11 @@
       </div>
     </div>
 
-    <!-- 🛒 ショップ＆強化装備モーダル -->
+    <!-- 🛒 ショップ＆強化モーダル -->
     <div id="shopOverlay" class="overlay hidden">
       <div class="modal-card shop-card">
         <h2>🛒 ウーパー強化ショップ</h2>
-        <p class="modal-sub">所持ポイント: <b id="shopPoints" style="color:#ffe866;font-size:18px;">0 pt</b>（最大5枠装備・最初の2枠は効果1.5倍！）</p>
-        <div class="equipped-slots" id="equippedSlots"></div>
+        <p class="modal-sub">所持ポイント: <b id="shopPoints" style="color:#ffe866;font-size:18px;">0 pt</b>（買ったブキ・アイテム・強化ギアは戦いで自動使用可能！）</p>
         <div class="shop-grid" id="shopGrid"></div>
         <div class="modal-actions" style="margin-top:14px;">
           <button id="btnCloseShop" class="primary-btn">メニューに戻る</button>
@@ -335,7 +334,7 @@
     </div>
   </div>
 
-  <script src="audio.js?v=10.7"></script>
-  <script type="module" src="game.js?v=10.7"></script>
+  <script src="audio.js?v=10.8"></script>
+  <script type="module" src="game.js?v=10.8"></script>
 </body>
 </html>
