@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>AXOLOTL LEGENDS 3D — オープンワールド・ウーパールーパー銃撃戦</title>
-  <link rel="stylesheet" href="style.css?v=10.3" />
+  <link rel="stylesheet" href="style.css?v=10.4" />
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
   <script type="importmap">
     {
@@ -32,7 +32,7 @@
     </div>
 
     <!-- 操作ヒント -->
-    <div id="lockHint" class="hidden">画面クリックで視点操作（右クリ：攻撃・左クリ：ボム・G：アイテム一旦落とす・C：拡大・Shift：スライディング・E：回復・Q：SP）</div>
+    <div id="lockHint" class="hidden">画面クリックで視点操作（右クリ：攻撃・左クリ：ボム・Z/X/V：ショップアイテム・G：一旦落とす・C：拡大・Shift：スライディング・E：回復・Q：SP）</div>
 
     <!-- 試合中HUD（APEXスタイル：シールド＋HP＋リング＋ミニマップ） -->
     <div id="hud" class="hidden">
@@ -103,16 +103,19 @@
     <div id="underwaterTint"></div>
     <div id="ringWarning" class="ring-warning hidden">⚠️ リング外です！セーフゾーンへ移動してください！</div>
 
+    <!-- ショップで買ったバトル用アイテムバー（Z / X / V で使用！） -->
+    <div id="battleItemBar" class="hidden"></div>
+
     <!-- 武器スロットバー（1〜8で切替！） -->
     <div id="weaponBar" class="hidden">
       <div class="wslot active" data-w="ar"><span class="wkey">1</span> 銃</div>
       <div class="wslot" data-w="shotgun"><span class="wkey">2</span> 散乱銃</div>
       <div class="wslot" data-w="sniper"><span class="wkey">3</span> ライフル</div>
       <div class="wslot" data-w="smg"><span class="wkey">4</span> 二丁拳銃</div>
-      <div class="wslot" data-w="marker"><span class="wkey">5</span> 油性ペン</div>
-      <div class="wslot" data-w="umbrella"><span class="wkey">6</span> ガラス傘</div>
-      <div class="wslot" data-w="minigun"><span class="wkey">7</span> マシンガン</div>
-      <div class="wslot" data-w="gluestick"><span class="wkey">8</span> スティックのり</div>
+      <div class="wslot" data-w="marker"><span class="wkey">5</span> 油性ペン <span class="wstock"></span></div>
+      <div class="wslot" data-w="umbrella"><span class="wkey">6</span> ガラス傘 <span class="wstock"></span></div>
+      <div class="wslot" data-w="minigun"><span class="wkey">7</span> マシンガン <span class="wstock"></span></div>
+      <div class="wslot" data-w="gluestick"><span class="wkey">8</span> スティックのり <span class="wstock"></span></div>
     </div>
 
     <!-- アナウンスバナー -->
@@ -208,7 +211,7 @@
               <button class="choice-btn small" data-stage="underground_world">🕳️ 地下の世界(8世界)</button>
             </div>
             <div class="stage-desc" id="stageDesc">
-              陸の世界：中央大山脈＋紅葉・ジャングル・プール・南国・都市・雪・桜・砂漠・荒野の10世界！（トロッコ対応）
+              陸の世界：10世界＋真下がそのまま地下の世界（4ヶ所の青いポータルで直結！）＆本格迷路＆トロッコ対応！
             </div>
 
             <!-- Blender .glb / .gltf 読込エリア -->
@@ -324,7 +327,7 @@
     </div>
   </div>
 
-  <script src="audio.js?v=10.3"></script>
-  <script type="module" src="game.js?v=10.3"></script>
+  <script src="audio.js?v=10.4"></script>
+  <script type="module" src="game.js?v=10.4"></script>
 </body>
 </html>

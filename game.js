@@ -7,7 +7,7 @@ const HALF_WORLD = WORLD_SIZE / 2;
 const TOWER_GOAL_X = 95;
 const AXO_LEN = 2.2;
 const BASE_HP = 100;
-const CURRENT_VERSION = "10.3";
+const CURRENT_VERSION = "10.4";
 const CENTER_RADIUS = 214; // 中央山脈と外周9世界の面積が10等分（各10%）で完全均等になる半径！
 const SKY_CENTER_RADIUS = 165; // 空の世界：中央の神殿の孤島半径！
 const UNDERGROUND_CENTER_RADIUS = 212; // 地下の世界：中央の苔むした広大な洞窟の半径！
@@ -131,11 +131,11 @@ const MAP_META = {
   },
 };
 
-// ===== 刷新ショップ：新ブキ＆新スペシャル専用ギア強化（localStorage保存） =====
+// ===== 刷新ショップ：特殊ブキ・バトル用アイテム・ギア強化（localStorage保存） =====
 const UPGRADE_CATALOG = [
   { id: "shell",    name: "🔮 ガラスシェル強化",   desc: "ガラスシェル耐久 +40回（合計140回！）", price: 120 },
   { id: "drone",    name: "🛸 ドローンターボ",     desc: "ドローン飛行速度 +20%＆時間 +2秒", price: 120 },
-  { id: "cider",    name: "🫧 強炭酸サイダー",     desc: "サイダーサーフィン速度 +20%＆時間 +2秒", price: 120 },
+  { id: "cider",    name: "🫧 強炭酸サイダー",     desc: "サイダーの移動速度アップ +20%＆時間 +2秒", price: 120 },
   { id: "umbrella", name: "☂️ ガラス傘スピード修理", desc: "傘の修理時間を 10秒→6.5秒 に短縮！", price: 130 },
   { id: "minigun",  name: "🔥 マシンガン即回転",   desc: "マシンガンの立ち上がり速度 2倍！", price: 130 },
   { id: "glue",     name: "🧴 超ねばねばのり",     desc: "スティックのりの減速エリア拡大＆長持ち！", price: 120 },
@@ -143,14 +143,41 @@ const UPGRADE_CATALOG = [
   { id: "hp",       name: "❤️ 最大ライフ強化",     desc: "最大HP +15＆初期シールド +20", price: 140 },
 ];
 
+const BATTLE_ITEM_CATALOG = [
+  { id: "medkit",     key: "Z", icon: "💊", name: "スーパー回復パック", desc: "戦い中に[Z]で使用：HP＆シールド全回復！（使い切り）", price: 80 },
+  { id: "sp_charge",  key: "X", icon: "⚡", name: "SPチャージ電池",     desc: "戦い中に[X]で使用：スペシャルを即100%チャージ！（使い切り）", price: 100 },
+  { id: "speed_soda", key: "V", icon: "🥤", name: "スピードサイダー缶", desc: "戦い中に[V]で使用：8秒間、進む速度がアップ！（使い切り）", price: 70 },
+];
+
 const SAVE_KEY = "axolotl_gunfight_save_v2";
-let saveData = { points: 300, owned: {}, equipped: [] };
+let saveData = {
+  points: 300,
+  owned: {},
+  equipped: [],
+  ownedWeapons: { marker: 1, umbrella: 1, minigun: 1, gluestick: 1 },
+  battleItems: { medkit: 1, sp_charge: 0, speed_soda: 1 },
+};
 try {
   const raw = localStorage.getItem(SAVE_KEY);
-  if (raw) saveData = Object.assign(saveData, JSON.parse(raw));
+  if (raw) {
+    const parsed = JSON.parse(raw);
+    saveData = Object.assign(saveData, parsed);
+    if (!parsed.ownedWeapons) saveData.ownedWeapons = { marker: 1, umbrella: 1, minigun: 1, gluestick: 1 };
+    if (!parsed.battleItems) saveData.battleItems = { medkit: 1, sp_charge: 0, speed_soda: 1 };
+  }
 } catch {}
 function persistSave() {
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(saveData)); } catch {}
+}
+function isSpecialWeapon(wid) {
+  return Boolean(WEAPONS[wid]?.isSpecialWeapon);
+}
+function getOwnedWeaponCount(wid) {
+  if (!isSpecialWeapon(wid)) return Infinity;
+  return saveData.ownedWeapons?.[wid] || 0;
+}
+function canUseWeapon(wid) {
+  return getOwnedWeaponCount(wid) > 0;
 }
 function getPlayerBuffs() {
   const b = { atk: 1, hp: 0, spd: 1, shd: 0, sp: 1, rel: 1, shellBonus: 0, droneBonus: 0, ciderBonus: 0, umbrellaFast: false, minigunFast: false, glueWide: false };
@@ -199,7 +226,7 @@ const SPECIALS = {
   stealth:     { id: "stealth",     name: "💚 半透明ステルス",   desc: "💚 半透明ステルス（3秒後に10秒間、味方が半透明に！）" },
   sushi:       { id: "sushi",       name: "🧡 巨大お寿司突進",   desc: "🧡 巨大お寿司突進（10秒間、特大お寿司を発射して突進！）" },
   drone:       { id: "drone",       name: "🛸 ドローン",         desc: "🛸 ドローン（自分を持ち上げて空中を高速浮遊！浮遊中は撃てない）" },
-  cider:       { id: "cider",       name: "🫧 サイダー",         desc: "🫧 サイダー（足元からサイダーを噴射して向いている方向へ高速サーフィン！）" },
+  cider:       { id: "cider",       name: "🫧 サイダー",         desc: "🫧 サイダー（一定時間、進む速度が大幅アップ！）" },
   glass_shell: { id: "glass_shell", name: "🔮 ガラスシェル",     desc: "🔮 ガラスシェル（自分の周りにガラスの殻ができ、弾丸から100回耐えられる！）" },
   poison:      { id: "poison",      name: "💜 毒ガス弾",         desc: "💜 毒ガス弾（10秒間、触れると毒になる液体を発射！※トロッコ乗車中は無効）" },
 };
@@ -231,26 +258,26 @@ const WEAPONS = {
     speed: 58, spread: 0.05, count: 1, magSize: 36, reloadTime: 1.1, gravity: 2.4,
   },
   marker: {
-    id: "marker", name: "油性ペン", specialId: "drone",
-    spec: "連射は遅いが1発の威力が初期ライフの1/4（25ダメ）！ ／ SP：🛸 ドローン",
+    id: "marker", name: "油性ペン", icon: "🖊️", specialId: "drone", isSpecialWeapon: true, shopPrice: 150,
+    spec: "【特殊ブキ】連射は遅いが1発25ダメ！※試合の2/3以上使うと終了時に消滅（ショップ購入可） ／ SP：🛸 ドローン",
     chargeable: false, fireRate: 0.48, damage: BASE_HP / 4, maxDist: AXO_LEN * 9,
     speed: 74, spread: 0.015, count: 1, magSize: 16, reloadTime: 1.25, gravity: 1.4,
   },
   umbrella: {
-    id: "umbrella", name: "ガラスの傘", specialId: "cider",
-    spec: "傘の真ん中から射撃（威力10）＆200回攻撃を防ぐガラス盾（壊れても10秒で修復！） ／ SP：🫧 サイダー",
+    id: "umbrella", name: "ガラスの傘", icon: "☂️", specialId: "cider", isSpecialWeapon: true, shopPrice: 160,
+    spec: "【特殊ブキ】200回防ぐガラス盾＋射撃！※試合の2/3以上使うと終了時に消滅（ショップ購入可） ／ SP：🫧 サイダー",
     chargeable: false, fireRate: 0.13, damage: BASE_HP / 10, maxDist: AXO_LEN * 6,
     speed: 62, spread: 0.03, count: 1, magSize: 28, reloadTime: 1.25, gravity: 2.0,
   },
   minigun: {
-    id: "minigun", name: "マシンガン", specialId: "glass_shell",
-    spec: "使い始めは遅いが回転が上がると超高速連射！（威力10） ／ SP：🔮 ガラスシェル",
+    id: "minigun", name: "マシンガン", icon: "🔥", specialId: "glass_shell", isSpecialWeapon: true, shopPrice: 180,
+    spec: "【特殊ブキ】回転が上がると超高速連射！※試合の2/3以上使うと終了時に消滅（ショップ購入可） ／ SP：🔮 ガラスシェル",
     chargeable: false, fireRate: 0.24, damage: BASE_HP / 10, maxDist: AXO_LEN * 7,
     speed: 66, spread: 0.055, count: 1, magSize: 60, reloadTime: 1.6, gravity: 2.0,
   },
   gluestick: {
-    id: "gluestick", name: "スティックのり", specialId: "poison",
-    spec: "真ん中から射撃（威力10）＆足元に敵を鈍足にするねばねばのりを設置！ ／ SP：💜 毒ガス弾",
+    id: "gluestick", name: "スティックのり", icon: "🧴", specialId: "poison", isSpecialWeapon: true, shopPrice: 150,
+    spec: "【特殊ブキ】射撃＆足元に鈍足のり設置！※試合の2/3以上使うと終了時に消滅（ショップ購入可） ／ SP：💜 毒ガス弾",
     chargeable: false, fireRate: 0.14, damage: BASE_HP / 10, maxDist: AXO_LEN * 6,
     speed: 60, spread: 0.032, count: 1, magSize: 26, reloadTime: 1.2, gravity: 2.0,
   },
@@ -492,7 +519,7 @@ dirLight.shadow.camera.bottom = -dCam;
 scene.add(dirLight);
 
 // ===== 陸の世界（10世界）＆空の世界（7世界）地面テクスチャ生成 =====
-function createGroundTextureForMap() {
+function createGroundTextureForMap(overrideStageId = config.stageId) {
   const c = document.createElement("canvas");
   c.width = 1024;
   c.height = 1024;
@@ -500,7 +527,7 @@ function createGroundTextureForMap() {
   const cx = 512, cy = 512, rad = 760;
   const toC = (v) => ((v + HALF_WORLD) / WORLD_SIZE) * 1024;
 
-  if (config.stageId === "underground_world") {
+  if (overrideStageId === "underground_world") {
     // 🕳️ 地下の世界：外周7世界＋中央「苔むした広々とした洞窟」！
     const stepDeg = 360 / 7;
     for (let i = 0; i < 7; i++) {
@@ -877,8 +904,10 @@ const jumpTowers = [];
 let stageColliders = [];
 let stageBoxes = [];
 let jumpPads = [];
+const UNDERGROUND_Y = -36;
 const mountainObstacles = [];
 const mountainTunnels = [];
+const undergroundPortals = [];
 let customGLTFScene = null;
 const gltfLoader = new GLTFLoader();
 
@@ -891,6 +920,7 @@ function clearStageObjects() {
   jumpTowers.length = 0;
   mountainObstacles.length = 0;
   mountainTunnels.length = 0;
+  undergroundPortals.length = 0;
   stageColliders = [floorMesh];
   stageBoxes = [];
   jumpPads = [];
@@ -966,16 +996,16 @@ function addStageBox(x, y, z, w, h, d, color, isWalkableTop = true) {
   return mesh;
 }
 
-function addSteppedPlatform(x, z, w, h, d, color, trimColor = 0xffffff) {
-  addStageBox(x, h / 2, z, w, h, d, color, true);
+function addSteppedPlatform(x, z, w, h, d, color, trimColor = 0xffffff, baseY = 0) {
+  addStageBox(x, baseY + h / 2, z, w, h, d, color, true);
   const trim = new THREE.Mesh(new THREE.BoxGeometry(w + 0.3, 0.22, d + 0.3), new THREE.MeshStandardMaterial({ color: trimColor }));
-  trim.position.set(x, h - 0.08, z);
+  trim.position.set(x, baseY + h - 0.08, z);
   stageGroup.add(trim);
   for (let i = 1; i <= 3; i++) {
     const sh = h * (1 - i / 4);
     const off = w / 2 + i * 1.4 - 0.7;
-    addStageBox(x - off, sh / 2, z, 1.5, sh, d * 0.72, trimColor, true);
-    addStageBox(x + off, sh / 2, z, 1.5, sh, d * 0.72, trimColor, true);
+    addStageBox(x - off, baseY + sh / 2, z, 1.5, sh, d * 0.72, trimColor, true);
+    addStageBox(x + off, baseY + sh / 2, z, 1.5, sh, d * 0.72, trimColor, true);
   }
 }
 
@@ -1011,9 +1041,9 @@ function addDuckFloat(x, z, color = 0xffe047, withDuck = true) {
 }
 
 // 📦 APEX風 サプライビン（物資ボックス：近づくとシールド＆HP＆ULT回復！）
-function addSupplyBin(x, z) {
+function addSupplyBin(x, z, baseY = 0) {
   const g = new THREE.Group();
-  g.position.set(x, 0, z);
+  g.position.set(x, baseY, z);
   const base = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.1, 1.4), new THREE.MeshStandardMaterial({ color: 0x263248, roughness: 0.4 }));
   base.position.y = 0.55;
   g.add(base);
@@ -1021,21 +1051,21 @@ function addSupplyBin(x, z) {
   lid.position.y = 1.28;
   g.add(lid);
   stageGroup.add(g);
-  supplyBins.push({ x, z, lid, cooldown: 0 });
+  supplyBins.push({ x, y: baseY, z, lid, cooldown: 0 });
 }
 
 // 🛫 APEX風 ジャンプタワー（乗ると上空へ急上昇してオープンワールドを滑空！）
-function addJumpTower(x, z) {
-  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.55, 26, 10), new THREE.MeshStandardMaterial({ color: 0x3b4861 }));
-  pole.position.set(x, 13, z);
+function addJumpTower(x, z, baseY = 0) {
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.55, 22, 10), new THREE.MeshStandardMaterial({ color: 0x3b4861 }));
+  pole.position.set(x, baseY + 11, z);
   stageGroup.add(pole);
-  const balloon = new THREE.Mesh(new THREE.SphereGeometry(3.8, 16, 14), new THREE.MeshStandardMaterial({ color: 0xff3d5a, emissive: 0x440812 }));
-  balloon.position.set(x, 28, z);
+  const balloon = new THREE.Mesh(new THREE.SphereGeometry(3.4, 14, 12), new THREE.MeshStandardMaterial({ color: 0xff3d5a, emissive: 0x440812 }));
+  balloon.position.set(x, baseY + 23.5, z);
   stageGroup.add(balloon);
   const pad = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.8, 0.35, 16), new THREE.MeshStandardMaterial({ color: 0xffe866, emissive: 0x554400 }));
-  pad.position.set(x, 0.18, z);
+  pad.position.set(x, baseY + 0.18, z);
   stageGroup.add(pad);
-  jumpTowers.push({ x, z });
+  jumpTowers.push({ x, y: baseY, z });
 }
 
 function addPalmTree(x, z, scale = 1.1) {
@@ -1063,9 +1093,9 @@ function addPalmTree(x, z, scale = 1.1) {
 }
 
 // 🏮 屋台（大型リゾートプール用）
-function addFoodStall(x, z, roofColor) {
+function addFoodStall(x, z, roofColor, baseY = 0) {
   const g = new THREE.Group();
-  g.position.set(x, 0, z);
+  g.position.set(x, baseY, z);
   const counter = new THREE.Mesh(new THREE.BoxGeometry(8, 2.2, 4.5), new THREE.MeshStandardMaterial({ color: 0xf4e3c1, roughness: 0.6 }));
   counter.position.y = 1.1; g.add(counter);
   const roof = new THREE.Mesh(new THREE.BoxGeometry(9.2, 0.9, 5.8), new THREE.MeshStandardMaterial({ color: roofColor, roughness: 0.4 }));
@@ -1183,11 +1213,11 @@ function addWaterLily(x, z, scale = 1.0) {
 }
 
 // 🪨 苔むした自然の岩＆遠景の山々
-function addMossyBoulder(x, z, r = 4.0) {
+function addMossyBoulder(x, z, r = 4.0, baseY = 0) {
   const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(r, 1), new THREE.MeshStandardMaterial({ color: 0x6c7a72, roughness: 0.9 }));
-  rock.scale.set(1.3, 0.75, 1.1); rock.position.set(x, r * 0.45, z); stageGroup.add(rock);
+  rock.scale.set(1.3, 0.75, 1.1); rock.position.set(x, baseY + r * 0.45, z); stageGroup.add(rock);
   const moss = new THREE.Mesh(new THREE.DodecahedronGeometry(r * 0.85, 1), new THREE.MeshStandardMaterial({ color: 0x4ea854, roughness: 0.85 }));
-  moss.scale.set(1.25, 0.4, 1.05); moss.position.set(x, r * 0.82, z); stageGroup.add(moss);
+  moss.scale.set(1.25, 0.4, 1.05); moss.position.set(x, baseY + r * 0.82, z); stageGroup.add(moss);
 }
 
 function addDistantMountain(x, z, radius, height, color) {
@@ -1214,6 +1244,203 @@ function addUnderwaterVolcano(x, z) {
   magma.rotation.x = -Math.PI / 2;
   magma.position.set(x, 24.1, z);
   stageGroup.add(magma);
+}
+
+function addUndergroundPortal(x, z) {
+  const ringMat = new THREE.MeshStandardMaterial({ color: 0x3b4861, roughness: 0.7 });
+  const glowMat = new THREE.MeshBasicMaterial({ color: 0x56cfe1, transparent: true, opacity: 0.78 });
+  const beamMat = new THREE.MeshBasicMaterial({ color: 0x72efdd, transparent: true, opacity: 0.24, side: THREE.DoubleSide, depthWrite: false });
+
+  // 地上側の地下入口（陸の世界 → 地下の世界）
+  const topRing = new THREE.Mesh(new THREE.TorusGeometry(4.4, 0.85, 8, 20), ringMat);
+  topRing.rotation.x = Math.PI / 2; topRing.position.set(x, 0.65, z); stageGroup.add(topRing);
+  const topPad = new THREE.Mesh(new THREE.CircleGeometry(4.1, 20), glowMat);
+  topPad.rotation.x = -Math.PI / 2; topPad.position.set(x, 0.24, z); stageGroup.add(topPad);
+  const topBeam = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 4.1, 14, 14, 1, true), beamMat);
+  topBeam.position.set(x, 7.0, z); stageGroup.add(topBeam);
+
+  // 地下側の地上行きリフト（地下の世界 → 陸の世界）
+  const botRing = new THREE.Mesh(new THREE.TorusGeometry(4.4, 0.85, 8, 20), ringMat);
+  botRing.rotation.x = Math.PI / 2; botRing.position.set(x, UNDERGROUND_Y + 0.65, z); stageGroup.add(botRing);
+  const botPad = new THREE.Mesh(new THREE.CircleGeometry(4.1, 20), new THREE.MeshBasicMaterial({ color: 0xffe866, transparent: true, opacity: 0.8 }));
+  botPad.rotation.x = -Math.PI / 2; botPad.position.set(x, UNDERGROUND_Y + 0.24, z); stageGroup.add(botPad);
+  const botBeam = new THREE.Mesh(new THREE.CylinderGeometry(3.8, 2.4, 24, 14, 1, true), new THREE.MeshBasicMaterial({ color: 0xffe866, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false }));
+  botBeam.position.set(x, UNDERGROUND_Y + 12, z); stageGroup.add(botBeam);
+
+  undergroundPortals.push({ x, z, surfaceY: 0, undergroundY: UNDERGROUND_Y });
+}
+
+function buildUndergroundLayer(baseY = 0, includeFloor = false) {
+  if (includeFloor) {
+    const ugFloor = new THREE.Mesh(
+      new THREE.PlaneGeometry(WORLD_SIZE + 40, WORLD_SIZE + 40),
+      new THREE.MeshStandardMaterial({ map: createGroundTextureForMap("underground_world"), roughness: 0.92 })
+    );
+    ugFloor.rotation.x = -Math.PI / 2;
+    ugFloor.position.y = baseY;
+    ugFloor.receiveShadow = true;
+    stageGroup.add(ugFloor);
+    stageColliders.push(ugFloor);
+  }
+
+  // 低い地底の天井（高さ 26.5m！）＆天井から垂れ下がる鍾乳石＋見やすい発光クリスタル照明！
+  const ceilMat = new THREE.MeshStandardMaterial({ color: 0x455269, roughness: 0.9, side: THREE.DoubleSide });
+  const ceil = new THREE.Mesh(new THREE.PlaneGeometry(WORLD_SIZE + 80, WORLD_SIZE + 80), ceilMat);
+  ceil.rotation.x = Math.PI / 2; ceil.position.y = baseY + 26.5; stageGroup.add(ceil);
+  const stalMat = new THREE.MeshStandardMaterial({ color: 0x56647d, roughness: 0.85 });
+  const lampMat = new THREE.MeshBasicMaterial({ color: 0x9ef7ff });
+  for (let i = 0; i < 48; i++) {
+    const a = i * 2.39996, r = 35 + Math.sqrt((i + 1) / 48) * 510;
+    const sx = Math.cos(a) * r, sz = Math.sin(a) * r;
+    const st = new THREE.Mesh(new THREE.ConeGeometry(2.8 + (i % 3), 7.5 + (i % 4) * 1.5, 6), stalMat);
+    st.rotation.x = Math.PI; st.position.set(sx, baseY + 23.0, sz); stageGroup.add(st);
+    if (i % 2 === 0) {
+      const lm = new THREE.Mesh(new THREE.SphereGeometry(2.4, 8, 6), lampMat);
+      lm.position.set(sx, baseY + 24.5, sz); stageGroup.add(lm);
+    }
+  }
+
+  // ① 🌿 中心：苔むした広々とした洞窟の世界（r < 212・低い天井を支える苔岩柱＆光るクリスタル！）
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * Math.PI * 2;
+    const px = Math.cos(a) * 145, pz = Math.sin(a) * 145;
+    const pil = new THREE.Mesh(new THREE.CylinderGeometry(6.5, 9, 27, 8), new THREE.MeshStandardMaterial({ color: 0x45594c, roughness: 0.9 }));
+    pil.position.set(px, baseY + 13.5, pz); stageGroup.add(pil);
+    addMossyBoulder(px + 12, pz - 10, 6.0, baseY);
+  }
+  for (let i = 0; i < 14; i++) {
+    const a = (i / 14) * Math.PI * 2 + 0.2, r = 45 + (i % 3) * 48;
+    const cry = new THREE.Mesh(new THREE.OctahedronGeometry(3.2, 0), new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? 0x74c69d : 0x56cfe1 }));
+    cry.position.set(Math.cos(a) * r, baseY + 3.2, Math.sin(a) * r); stageGroup.add(cry);
+  }
+  addSteppedPlatform(0, 0, 32, 3.2, 32, 0x4a7856, 0x74c69d, baseY);
+
+  const sectorPos = (idx, r) => {
+    const deg = -105 + idx * (360 / 7) + (180 / 7);
+    const rad = (deg * Math.PI) / 180;
+    return { x: Math.cos(rad) * r, z: Math.sin(rad) * r, rad };
+  };
+
+  // ② ♨️ 温泉の世界（セクター0：地下露天風呂＆屋台！）
+  const uOnsenTex = createWaterTexture("rgba(100, 220, 235, 0.72)", "rgba(255,255,255,0.8)", "rgba(255,255,255,0.6)");
+  uOnsenTex.repeat.set(8, 8);
+  const uOnsen = new THREE.Mesh(new THREE.CircleGeometry(58, 28), new THREE.MeshStandardMaterial({ map: uOnsenTex, transparent: true, opacity: 0.78, depthWrite: false }));
+  uOnsen.rotation.x = -Math.PI / 2; uOnsen.position.set(25, baseY + 0.28, -380); stageGroup.add(uOnsen);
+  animatedWaters.push({ type: "scroll", tex: uOnsenTex, vx: 0.03, vy: 0.03 });
+  addFoodStall(-50, -380, 0xff597b, baseY); addFoodStall(100, -380, 0xffb703, baseY);
+
+  // ③ 🏛️ 首都圏外郭放水路（セクター1：低い天井を支える地下神殿風の巨大コンクリート柱群！）
+  const chPos = sectorPos(1, 380);
+  const concMat = new THREE.MeshStandardMaterial({ color: 0x7c8794, roughness: 0.85 });
+  for (let r = -2; r <= 2; r++) {
+    for (let c = -2; c <= 2; c++) {
+      const px = chPos.x + c * 42, pz = chPos.z + r * 42;
+      const p = new THREE.Mesh(new THREE.BoxGeometry(8, 27, 12), concMat);
+      p.position.set(px, baseY + 13.5, pz); stageGroup.add(p);
+      stageBoxes.push({ box: new THREE.Box3().setFromObject(p), topY: baseY + 27, walkable: false });
+    }
+  }
+
+  // ④ 🕳️ 穴の迷路の世界（セクター2：本格3D石壁迷路＋中央の階段付き縦穴広場！）
+  const pmPos = sectorPos(2, 380);
+  const mazeGrid = [
+    "###.###",
+    "#...#.#",
+    "#.#.#.#",
+    "..#...#",
+    "#.#.###",
+    "#.....#",
+    "###.###",
+  ];
+  const cell = 18;
+  const torchMat = new THREE.MeshBasicMaterial({ color: 0xffd166 });
+  for (let r = 0; r < mazeGrid.length; r++) {
+    for (let c = 0; c < mazeGrid[r].length; c++) {
+      const wx = pmPos.x + (c - 3) * cell;
+      const wz = pmPos.z + (r - 3) * cell;
+      if (mazeGrid[r][c] === "#") {
+        addStageBox(wx, baseY + 5.5, wz, cell - 1.2, 11, cell - 1.2, (r + c) % 2 === 0 ? 0x6b5b4e : 0x5c4d42, false);
+        if ((r + c) % 3 === 0) {
+          const lt = new THREE.Mesh(new THREE.SphereGeometry(1.1, 6, 6), torchMat);
+          lt.position.set(wx, baseY + 11.4, wz); stageGroup.add(lt);
+        }
+      }
+    }
+  }
+  // 迷路中央に登れる階段付き宝台座＆サプライビン！
+  addSteppedPlatform(pmPos.x, pmPos.z, 12, 3.0, 12, 0x8a7968, 0xffd166, baseY);
+  addSupplyBin(pmPos.x, pmPos.z, baseY + 3.0);
+
+  // ⑤ 🗿 古代遺跡の世界（セクター3：崩れた神殿柱＆黄金ルーン段差！）
+  const ruPos = sectorPos(3, 380);
+  addSteppedPlatform(ruPos.x, ruPos.z, 42, 4.5, 42, 0x8a8171, 0xffe866, baseY);
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * Math.PI * 2;
+    const col = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 2.8, 18 + (i % 3) * 8, 8), new THREE.MeshStandardMaterial({ color: 0x9c927d }));
+    col.position.set(ruPos.x + Math.cos(a) * 58, baseY + 10, ruPos.z + Math.sin(a) * 58); stageGroup.add(col);
+  }
+
+  // ⑥ 🔧 排水管の迷路の世界（セクター4：本格・巨大排水管ジャンクション迷路！）
+  const dpPos = sectorPos(4, 380);
+  const pipeMaze = [
+    "##.##",
+    "#...#",
+    "..#..",
+    "#.#.#",
+    "##.##",
+  ];
+  const pCell = 22;
+  const pipeRoofMat = new THREE.MeshStandardMaterial({ color: 0x3a7d68, metalness: 0.25, roughness: 0.55, side: THREE.DoubleSide });
+  const guideLightMat = new THREE.MeshBasicMaterial({ color: 0x72efdd });
+  for (let r = 0; r < pipeMaze.length; r++) {
+    for (let c = 0; c < pipeMaze[r].length; c++) {
+      const px = dpPos.x + (c - 2) * pCell;
+      const pz = dpPos.z + (r - 2) * pCell;
+      if (pipeMaze[r][c] === "#") {
+        addStageBox(px, baseY + 5.0, pz, pCell - 2.0, 10, pCell - 2.0, 0x2f6656, false);
+      } else {
+        const arch = new THREE.Mesh(new THREE.CylinderGeometry(8.2, 8.2, pCell, 10, 1, true, 0, Math.PI), pipeRoofMat);
+        arch.rotation.z = Math.PI / 2;
+        if (r === 2) arch.rotation.y = Math.PI / 2;
+        arch.position.set(px, baseY + 6.5, pz); stageGroup.add(arch);
+        const gl = new THREE.Mesh(new THREE.SphereGeometry(0.95, 6, 6), guideLightMat);
+        gl.position.set(px, baseY + 13.5, pz); stageGroup.add(gl);
+      }
+    }
+  }
+
+  // ⑦ 🪨 洞窟の世界（セクター5：紫のアメジスト結晶が輝く大洞窟！）
+  const cvPos = sectorPos(5, 380);
+  for (let i = 0; i < 14; i++) {
+    const a = (i / 14) * Math.PI * 2, r = 40 + (i % 3) * 42;
+    const sp = new THREE.Mesh(new THREE.ConeGeometry(4.5, 18 + (i % 3) * 8, 6), new THREE.MeshStandardMaterial({ color: i % 2 === 0 ? 0x9d4edd : 0x4b4e6d, emissive: i % 2 === 0 ? 0x5a189a : 0x000000, emissiveIntensity: 0.45 }));
+    sp.position.set(cvPos.x + Math.cos(a) * r, baseY + 9, cvPos.z + Math.sin(a) * r); stageGroup.add(sp);
+  }
+
+  // ⑧ ✨ 光が差す苔むした古代遺跡と泉の世界（セクター6：光の柱＋澄んだ泉＋50個の特殊台座！）
+  const spTex = createWaterTexture("rgba(86, 207, 225, 0.72)", "rgba(255, 250, 200, 0.85)", "rgba(255, 255, 255, 0.7)");
+  spTex.repeat.set(8, 8);
+  const spPool = new THREE.Mesh(new THREE.CircleGeometry(62, 32), new THREE.MeshStandardMaterial({ map: spTex, transparent: true, opacity: 0.76, depthWrite: false }));
+  spPool.rotation.x = -Math.PI / 2; spPool.position.set(SUNSPRING_CENTER.x, baseY + 0.26, SUNSPRING_CENTER.z); stageGroup.add(spPool);
+  animatedWaters.push({ type: "scroll", tex: spTex, vx: 0.03, vy: 0.02 });
+  const beamMat = new THREE.MeshBasicMaterial({ color: 0xfff3b0, transparent: true, opacity: 0.2, side: THREE.DoubleSide, depthWrite: false });
+  [[0, 0, 26], [-45, -35, 16], [48, 30, 18]].forEach(([ox, oz, r]) => {
+    const bm = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.65, r * 1.15, 28, 16, 1, true), beamMat);
+    bm.position.set(SUNSPRING_CENTER.x + ox, baseY + 14, SUNSPRING_CENTER.z + oz); stageGroup.add(bm);
+  });
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    addMossyBoulder(SUNSPRING_CENTER.x + Math.cos(a) * 82, SUNSPRING_CENTER.z + Math.sin(a) * 82, 7.0, baseY);
+  }
+
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2, r = i % 2 === 0 ? 190 : 410;
+    addSupplyBin(Math.cos(a) * r, Math.sin(a) * r, baseY);
+  }
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * Math.PI * 2, r = i % 2 === 0 ? 150 : 460;
+    addJumpTower(Math.cos(a) * r, Math.sin(a) * r, baseY);
+  }
 }
 
 function buildOpenWorld() {
@@ -1268,126 +1495,9 @@ function buildOpenWorld() {
   hudStageName.textContent = meta.name;
 
   if (config.stageId === "underground_world") {
-    // ===== 🕳️ 地下の世界（地底の世界らしい低い天井 y≈26m＋鍾乳石！中心は苔むした広大な洞窟＋外周7世界！） =====
+    // ===== 🕳️ 地下の世界（地底の世界らしい低い天井 y≈26.5m＋鍾乳石！中心は苔むした広大な洞窟＋外周7世界！） =====
     floorMesh.visible = true;
-
-    // 低い地底の天井（高さ 26m！）＆天井から垂れ下がる鍾乳石＋見やすい発光クリスタル照明！
-    const ceilMat = new THREE.MeshStandardMaterial({ color: 0x455269, roughness: 0.9, side: THREE.DoubleSide });
-    const ceil = new THREE.Mesh(new THREE.PlaneGeometry(WORLD_SIZE + 80, WORLD_SIZE + 80), ceilMat);
-    ceil.rotation.x = Math.PI / 2; ceil.position.y = 26.5; stageGroup.add(ceil);
-    const stalMat = new THREE.MeshStandardMaterial({ color: 0x56647d, roughness: 0.85 });
-    const lampMat = new THREE.MeshBasicMaterial({ color: 0x9ef7ff });
-    for (let i = 0; i < 48; i++) {
-      const a = i * 2.39996, r = 35 + Math.sqrt((i + 1) / 48) * 510;
-      const sx = Math.cos(a) * r, sz = Math.sin(a) * r;
-      const st = new THREE.Mesh(new THREE.ConeGeometry(2.8 + (i % 3), 7.5 + (i % 4) * 1.5, 6), stalMat);
-      st.rotation.x = Math.PI; st.position.set(sx, 23.0, sz); stageGroup.add(st);
-      if (i % 2 === 0) {
-        const lm = new THREE.Mesh(new THREE.SphereGeometry(2.4, 8, 6), lampMat);
-        lm.position.set(sx, 24.5, sz); stageGroup.add(lm);
-      }
-    }
-
-    // ① 🌿 中心：苔むした広々とした洞窟の世界（r < 212・低い天井を支える苔岩柱＆光るクリスタル！）
-    for (let i = 0; i < 10; i++) {
-      const a = (i / 10) * Math.PI * 2;
-      const px = Math.cos(a) * 145, pz = Math.sin(a) * 145;
-      const pil = new THREE.Mesh(new THREE.CylinderGeometry(6.5, 9, 27, 8), new THREE.MeshStandardMaterial({ color: 0x45594c, roughness: 0.9 }));
-      pil.position.set(px, 13.5, pz); stageGroup.add(pil);
-      addMossyBoulder(px + 12, pz - 10, 6.0);
-    }
-    for (let i = 0; i < 14; i++) {
-      const a = (i / 14) * Math.PI * 2 + 0.2, r = 45 + (i % 3) * 48;
-      const cry = new THREE.Mesh(new THREE.OctahedronGeometry(3.2, 0), new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? 0x74c69d : 0x56cfe1 }));
-      cry.position.set(Math.cos(a) * r, 3.2, Math.sin(a) * r); stageGroup.add(cry);
-    }
-    addSteppedPlatform(0, 0, 32, 3.2, 32, 0x4a7856, 0x74c69d);
-
-    const sectorPos = (idx, r) => {
-      const deg = -105 + idx * (360 / 7) + (180 / 7);
-      const rad = (deg * Math.PI) / 180;
-      return { x: Math.cos(rad) * r, z: Math.sin(rad) * r, rad };
-    };
-
-    // ② ♨️ 温泉の世界（セクター0：地下露天風呂＆屋台！）
-    const uOnsenTex = createWaterTexture("rgba(100, 220, 235, 0.72)", "rgba(255,255,255,0.8)", "rgba(255,255,255,0.6)");
-    uOnsenTex.repeat.set(8, 8);
-    const uOnsen = new THREE.Mesh(new THREE.CircleGeometry(58, 28), new THREE.MeshStandardMaterial({ map: uOnsenTex, transparent: true, opacity: 0.78, depthWrite: false }));
-    uOnsen.rotation.x = -Math.PI / 2; uOnsen.position.set(25, 0.28, -380); stageGroup.add(uOnsen);
-    animatedWaters.push({ type: "scroll", tex: uOnsenTex, vx: 0.03, vy: 0.03 });
-    addFoodStall(-50, -380, 0xff597b); addFoodStall(100, -380, 0xffb703);
-
-    // ③ 🏛️ 首都圏外郭放水路（セクター1：低い天井を支える地下神殿風の巨大コンクリート柱群！）
-    const chPos = sectorPos(1, 380);
-    const concMat = new THREE.MeshStandardMaterial({ color: 0x7c8794, roughness: 0.85 });
-    for (let r = -2; r <= 2; r++) {
-      for (let c = -2; c <= 2; c++) {
-        const px = chPos.x + c * 42, pz = chPos.z + r * 42;
-        const p = new THREE.Mesh(new THREE.BoxGeometry(8, 27, 12), concMat);
-        p.position.set(px, 13.5, pz); stageGroup.add(p);
-        stageBoxes.push({ box: new THREE.Box3().setFromObject(p), topY: 27 });
-      }
-    }
-
-    // ④ 🕳️ 穴の迷路の世界（セクター2：石壁と縦穴の迷路！）
-    const pmPos = sectorPos(2, 380);
-    for (let i = 0; i < 12; i++) {
-      const wx = pmPos.x + ((i % 4) - 1.5) * 48, wz = pmPos.z + (Math.floor(i / 4) - 1) * 52;
-      addStageBox(wx, 5.5, wz, i % 2 === 0 ? 34 : 7, 11, i % 2 === 0 ? 7 : 34, 0x6b5b4e, false);
-    }
-
-    // ⑤ 🗿 古代遺跡の世界（セクター3：崩れた神殿柱＆黄金ルーン段差！）
-    const ruPos = sectorPos(3, 380);
-    addSteppedPlatform(ruPos.x, ruPos.z, 42, 4.5, 42, 0x8a8171, 0xffe866);
-    for (let i = 0; i < 10; i++) {
-      const a = (i / 10) * Math.PI * 2;
-      const col = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 2.8, 18 + (i % 3) * 8, 8), new THREE.MeshStandardMaterial({ color: 0x9c927d }));
-      col.position.set(ruPos.x + Math.cos(a) * 58, 10, ruPos.z + Math.sin(a) * 58); stageGroup.add(col);
-    }
-
-    // ⑥ 🔧 排水管の迷路の世界（セクター4：巨大排水管の迷路！）
-    const dpPos = sectorPos(4, 380);
-    const pipeMat = new THREE.MeshStandardMaterial({ color: 0x3a7d68, metalness: 0.25, roughness: 0.55 });
-    for (let i = 0; i < 10; i++) {
-      const px = dpPos.x + ((i % 3) - 1) * 58, pz = dpPos.z + (Math.floor(i / 3) - 1.5) * 52;
-      const pipe = new THREE.Mesh(new THREE.CylinderGeometry(7.5, 7.5, 42, 12, 1, true), pipeMat);
-      pipe.rotation.z = Math.PI / 2;
-      pipe.rotation.y = (i % 2) * (Math.PI / 2);
-      pipe.position.set(px, 7.5, pz); stageGroup.add(pipe);
-    }
-
-    // ⑦ 🪨 洞窟の世界（セクター5：紫のアメジスト結晶が輝く大洞窟！）
-    const cvPos = sectorPos(5, 380);
-    for (let i = 0; i < 14; i++) {
-      const a = (i / 14) * Math.PI * 2, r = 40 + (i % 3) * 42;
-      const sp = new THREE.Mesh(new THREE.ConeGeometry(4.5, 18 + (i % 3) * 8, 6), new THREE.MeshStandardMaterial({ color: i % 2 === 0 ? 0x9d4edd : 0x4b4e6d, emissive: i % 2 === 0 ? 0x5a189a : 0x000000, emissiveIntensity: 0.45 }));
-      sp.position.set(cvPos.x + Math.cos(a) * r, 9, cvPos.z + Math.sin(a) * r); stageGroup.add(sp);
-    }
-
-    // ⑧ ✨ 光が差す苔むした古代遺跡と泉の世界（セクター6：光の柱＋澄んだ泉＋50個の特殊台座！）
-    const spTex = createWaterTexture("rgba(86, 207, 225, 0.72)", "rgba(255, 250, 200, 0.85)", "rgba(255, 255, 255, 0.7)");
-    spTex.repeat.set(8, 8);
-    const spPool = new THREE.Mesh(new THREE.CircleGeometry(62, 32), new THREE.MeshStandardMaterial({ map: spTex, transparent: true, opacity: 0.76, depthWrite: false }));
-    spPool.rotation.x = -Math.PI / 2; spPool.position.set(SUNSPRING_CENTER.x, 0.26, SUNSPRING_CENTER.z); stageGroup.add(spPool);
-    animatedWaters.push({ type: "scroll", tex: spTex, vx: 0.03, vy: 0.02 });
-    const beamMat = new THREE.MeshBasicMaterial({ color: 0xfff3b0, transparent: true, opacity: 0.2, side: THREE.DoubleSide, depthWrite: false });
-    [[0, 0, 26], [-45, -35, 16], [48, 30, 18]].forEach(([ox, oz, r]) => {
-      const bm = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.65, r * 1.15, 130, 16, 1, true), beamMat);
-      bm.position.set(SUNSPRING_CENTER.x + ox, 65, SUNSPRING_CENTER.z + oz); stageGroup.add(bm);
-    });
-    for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * Math.PI * 2;
-      addMossyBoulder(SUNSPRING_CENTER.x + Math.cos(a) * 82, SUNSPRING_CENTER.z + Math.sin(a) * 82, 7.0);
-    }
-
-    for (let i = 0; i < 20; i++) {
-      const a = (i / 20) * Math.PI * 2, r = i % 2 === 0 ? 190 : 410;
-      addSupplyBin(Math.cos(a) * r, Math.sin(a) * r);
-    }
-    for (let i = 0; i < 12; i++) {
-      const a = (i / 12) * Math.PI * 2, r = i % 2 === 0 ? 150 : 460;
-      addJumpTower(Math.cos(a) * r, Math.sin(a) * r);
-    }
+    buildUndergroundLayer(0, false);
     return;
   }
 
@@ -1673,6 +1783,10 @@ function buildOpenWorld() {
     const r = i % 3 === 0 ? 175 : 480;
     addJumpTower(Math.cos(a) * r, Math.sin(a) * r);
   }
+
+  // 🕳️ 陸の世界の真下（y = -36）にそのまま「地下の世界」を丸ごと配置＆4ヶ所の昇降ポータルで直結！
+  buildUndergroundLayer(UNDERGROUND_Y, true);
+  [[0, -105], [210, 145], [-210, 145], [0, 245]].forEach(([px, pz]) => addUndergroundPortal(px, pz));
 }
 
 // ===== 🔴 APEX風 収縮リング =====
@@ -2590,6 +2704,7 @@ class Fighter {
     this.carryingSpecialShard = false;
     this.hasHammer = false;
     this.dropPickCd = 0;
+    this.portalCd = 0;
 
     this.kills = 0;
     this.deaths = 0;
@@ -2633,6 +2748,7 @@ class Fighter {
     this.carryingSpecialShard = false;
     this.hasHammer = false;
     this.dropPickCd = 0;
+    this.portalCd = 0;
     this.streak = 0;
     this.meshObj.root.visible = true;
   }
@@ -2640,6 +2756,11 @@ class Fighter {
   switchWeapon(id) {
     const w = WEAPONS[id];
     if (!w || w.id === this.weapon.id) return;
+    if (this.isPlayer && !canUseWeapon(id)) {
+      window.soundFX?.uiClick();
+      showTempBanner(`🔒 ${w.name} は未所持！`, "ショップで購入すると使えます！");
+      return;
+    }
     this.weapon = w;
     this.ammo = w.magSize;
     this.reloading = false;
@@ -2988,6 +3109,7 @@ class Fighter {
     }
     if (this.droneTimer > 0) this.droneTimer = Math.max(0, this.droneTimer - dt);
     if (this.ciderTimer > 0) this.ciderTimer = Math.max(0, this.ciderTimer - dt);
+    if (this.portalCd > 0) this.portalCd = Math.max(0, this.portalCd - dt);
     if (this.umbrellaBrokenTimer > 0) {
       this.umbrellaBrokenTimer = Math.max(0, this.umbrellaBrokenTimer - dt);
       if (this.umbrellaBrokenTimer <= 0) {
@@ -3164,7 +3286,7 @@ class Fighter {
     let speed = 18.0 * this.buffs.spd;
     if (this.carryingMilk) speed *= 0.80;
     if (this.droneTimer > 0) speed *= (1.85 + (this.buffs.droneBonus || 0));
-    else if (this.ciderTimer > 0) speed *= (1.9 + (this.buffs.ciderBonus || 0));
+    else if (this.ciderTimer > 0) speed *= (1.65 + (this.buffs.ciderBonus || 0));
     else if (this.slideTimer > 0) speed *= 1.55;
     else if (inPoolWater) speed *= 0.78;
     for (const gp of gluePools3D) {
@@ -3174,13 +3296,6 @@ class Fighter {
     }
     if (this.isCharging) speed *= 0.78;
     if (sniperImmobilized) speed = 0;
-
-    if (this.ciderTimer > 0) {
-      const fx = this.isPlayer ? -Math.sin(this.yaw) : Math.sin(this.yaw);
-      const fz = this.isPlayer ? -Math.cos(this.yaw) : Math.cos(this.yaw);
-      moveX = fx; moveZ = fz;
-      if (Math.random() < 0.45) spawn3DSplash(this.pos.clone().add(new THREE.Vector3(0, 0.25, 0)), 0x8ef0ff, 2);
-    }
 
     const len = Math.hypot(moveX, moveZ);
     if (len > 0.01 && !sniperImmobilized) {
@@ -3202,8 +3317,11 @@ class Fighter {
       }
     }
 
+    const inUnderground = config.stageId === "underground_world" || (config.stageId === "land_world" && this.pos.y < -8);
+    const ugFloorY = config.stageId === "land_world" ? UNDERGROUND_Y : 0;
+
     if (this.droneTimer > 0) {
-      const targetAlt = config.stageId === "underground_world" ? 13.0 : 16.0;
+      const targetAlt = inUnderground ? ugFloorY + 13.0 : 16.0;
       this.vel.y = (targetAlt - this.pos.y) * 4.0;
       this.onGround = false;
     } else {
@@ -3222,9 +3340,9 @@ class Fighter {
 
     this.pos.x = Math.max(-HALF_WORLD + 2, Math.min(HALF_WORLD - 2, this.pos.x));
     this.pos.z = Math.max(-HALF_WORLD + 2, Math.min(HALF_WORLD - 2, this.pos.z));
-    this.pos.y = Math.min(config.stageId === "underground_world" ? 21.5 : 34, this.pos.y);
+    this.pos.y = Math.min(inUnderground ? ugFloorY + 21.5 : 34, this.pos.y);
 
-    const hitCart = towerState.active
+    const hitCart = towerState.active && !inUnderground
       ? towerState.carts.find((c) => c.completedBy === -1 && Math.abs(this.pos.x - c.x) < 4.2 && Math.abs(this.pos.z - c.z) < 4.2)
       : null;
     const onTowerDeck = Boolean(hitCart);
@@ -3234,7 +3352,7 @@ class Fighter {
       let blockedByStep = false;
       for (const sb of stageBoxes) {
         const stepDiff = sb.topY - this.pos.y;
-        if (stepDiff > 0.7) {
+        if (stepDiff > 0.7 && sb.box.min.y < this.pos.y + 2.3) {
           const b = sb.box;
           if (this.pos.x > b.min.x - 0.8 && this.pos.x < b.max.x + 0.8 && this.pos.z > b.min.z - 0.8 && this.pos.z < b.max.z + 0.8) {
             // 🪜 登れる階段・段差ならCPUもプレイヤーもスッと自動で上へ登れる！
@@ -3254,8 +3372,8 @@ class Fighter {
         this.vel.y = 11.4;
         this.onGround = false;
       }
-      // 🏔️ 山＆ピラミッドのしっかりした当たり判定（トンネル内なら安全に通り抜け可能！）
-      if (!isInsideTunnel(this.pos.x, this.pos.z, this.pos.y)) {
+      // 🏔️ 山＆ピラミッドのしっかりした当たり判定（トンネル内・地下なら通り抜け可能！）
+      if (!inUnderground && !isInsideTunnel(this.pos.x, this.pos.z, this.pos.y)) {
         for (const m of mountainObstacles) {
           if (this.pos.y >= m.height * 0.88) continue;
           const dx = this.pos.x - m.x, dz = this.pos.z - m.z;
@@ -3264,6 +3382,27 @@ class Fighter {
           if (dist < rAtY && dist > 0.001) {
             this.pos.x = m.x + (dx / dist) * rAtY;
             this.pos.z = m.z + (dz / dist) * rAtY;
+          }
+        }
+      }
+    }
+
+    // 🕳️ 陸の世界 ⇔ 地下の世界 昇降ポータル！
+    if (config.stageId === "land_world" && this.portalCd <= 0 && this.pumpingCartIdx < 0) {
+      for (const pt of undergroundPortals) {
+        if (Math.hypot(this.pos.x - pt.x, this.pos.z - pt.z) < 4.3) {
+          if (!inUnderground && this.pos.y < 3.5) {
+            this.pos.set(pt.x + 6.5, UNDERGROUND_Y + 1.5, pt.z);
+            this.vel.set(0, 0, 0);
+            this.portalCd = 3.0;
+            if (this.isPlayer) { window.soundFX?.jumpPad(); showTempBanner("🕳️ 地下の世界へ移動！", "陸の世界の真下（迷路・洞窟・遺跡）！"); }
+            break;
+          } else if (inUnderground && this.pos.y < UNDERGROUND_Y + 3.8) {
+            this.pos.set(pt.x + 6.5, 2.0, pt.z);
+            this.vel.set(0, 0, 0);
+            this.portalCd = 3.0;
+            if (this.isPlayer) { window.soundFX?.jumpPad(); showTempBanner("🏞️ 陸の世界へ帰還！", "地上ワールドに戻りました！"); }
+            break;
           }
         }
       }
@@ -3286,20 +3425,20 @@ class Fighter {
       raycaster.set(new THREE.Vector3(this.pos.x, this.pos.y + 1.85, this.pos.z), DOWN_VEC);
       raycaster.far = 3.8;
       const hits = raycaster.intersectObjects(stageColliders, false);
-      const waterBaseY = waterInfo.inWater ? waterInfo.bottomY : 0;
-      const validHit = hits.find((h) => h.object !== floorMesh && h.point.y <= this.pos.y + 1.75);
+      const floorBaseY = (inUnderground && config.stageId === "land_world") ? UNDERGROUND_Y : (waterInfo.inWater ? waterInfo.bottomY : 0);
+      const validHit = hits.find((h) => h.object !== floorMesh && h.point.y <= this.pos.y + 1.75 && h.point.y >= floorBaseY - 0.5);
       if (validHit && this.vel.y <= 0) {
         if (this.pos.y <= validHit.point.y + 0.35) { this.pos.y = validHit.point.y; this.vel.y = 0; this.onGround = true; }
       } else if (config.stageId === "sky_world" && !customGLTFScene) {
-        if (isOnSkyGround(this.pos.x, this.pos.z) && this.pos.y <= waterBaseY) {
-          this.pos.y = waterBaseY; this.vel.y = 0; this.onGround = true;
+        if (isOnSkyGround(this.pos.x, this.pos.z) && this.pos.y <= floorBaseY) {
+          this.pos.y = floorBaseY; this.vel.y = 0; this.onGround = true;
         } else if (this.pos.y <= -14) {
           // 孤島から雲海へ落ちたら優しい雲の上昇気流でふわっと島へ復帰！
           this.vel.y = 24.0; this.onGround = false;
           if (this.isPlayer) window.soundFX?.jumpPad();
         }
-      } else if (this.pos.y <= waterBaseY) {
-        this.pos.y = waterBaseY; this.vel.y = 0; this.onGround = true;
+      } else if (this.pos.y <= floorBaseY) {
+        this.pos.y = floorBaseY; this.vel.y = 0; this.onGround = true;
       }
     }
 
@@ -3311,8 +3450,9 @@ class Fighter {
 
     // 🛫 ジャンプタワー（乗ると上空へ大ジャンプ＆滑空！）
     for (const jt of jumpTowers) {
-      if (Math.hypot(this.pos.x - jt.x, this.pos.z - jt.z) < 2.8 && this.pos.y < 2.0) {
-        this.vel.y = 22.0;
+      const jtY = jt.y || 0;
+      if (Math.hypot(this.pos.x - jt.x, this.pos.z - jt.z) < 2.8 && Math.abs(this.pos.y - jtY) < 2.2) {
+        this.vel.y = inUnderground ? 16.0 : 22.0;
         const toCenter = new THREE.Vector3(-this.pos.x, 0, -this.pos.z).normalize();
         this.vel.x = toCenter.x * 24;
         this.vel.z = toCenter.z * 24;
@@ -3537,7 +3677,8 @@ function computeAI3D(me, dt) {
 
 // ===== エンティティ＆試合管理 =====
 let fighters = [], bullets3D = [], bombs3D = [], beams3D = [], splashes3D = [], killFeedItems = [];
-let state = "title", elapsed = 0, matchTimer = 150, stateTimer = 0, urgentTriggered = false, damageFlash = 0, hitMarkerTimer = 0;
+let state = "title", elapsed = 0, matchTimer = 150, matchElapsed = 0, stateTimer = 0, urgentTriggered = false, damageFlash = 0, hitMarkerTimer = 0;
+let playerWeaponUseTime = {};
 
 function spawn3DSplash(pos, colorHex, count = 8) {
   if (splashes3D.length > 110) return;
@@ -3597,6 +3738,12 @@ function startMatch() {
     : config.rule === "tower" ? `🚃 5陣営×${towerState.totalCarts}路線トロッコ`
     : "⚔️ 100人 5陣営チーム戦";
   matchTimer = (config.rule === "coffee_milk" || config.rule === "relic_hunt") ? 240 : config.rule === "tower" ? (towerState.totalCarts >= 12 ? 420 : 300) : config.rule === "br" ? 240 : 210;
+  matchElapsed = 0;
+  playerWeaponUseTime = {};
+  if (!canUseWeapon(config.p1Weapon)) {
+    config.p1Weapon = "ar";
+    refreshTitleWeaponButtons();
+  }
   hudModeTag.textContent = ruleLabel;
 
   // 全5種類のウーパールーパー × 各20人 ＝ 合計100人の超大規模バトル！
@@ -3680,10 +3827,12 @@ function startMatch() {
   hud.classList.remove("hidden");
   killFeed.classList.remove("hidden");
   weaponBar.classList.remove("hidden");
+  document.getElementById("battleItemBar")?.classList.remove("hidden");
   crosshair.classList.remove("hidden");
   lockHint.classList.remove("hidden");
   miniMapCanvas.classList.remove("hidden");
   refreshWeaponBarUI();
+  refreshBattleItemBarUI();
 
   window.soundFX?.startBgm();
   state = "intro";
@@ -3696,8 +3845,87 @@ function startMatch() {
 function refreshWeaponBarUI() {
   const p1 = fighters[0];
   if (!p1) return;
-  document.querySelectorAll("#weaponBar .wslot").forEach((el) => el.classList.toggle("active", el.dataset.w === p1.weapon.id));
+  document.querySelectorAll("#weaponBar .wslot").forEach((el) => {
+    const wid = el.dataset.w;
+    const owned = getOwnedWeaponCount(wid);
+    el.classList.toggle("active", wid === p1.weapon.id);
+    el.classList.toggle("locked", owned <= 0);
+    const badge = el.querySelector(".wstock");
+    if (badge) {
+      if (isSpecialWeapon(wid)) {
+        badge.textContent = owned > 0 ? `×${owned}` : "🔒";
+      } else {
+        badge.textContent = "";
+      }
+    }
+  });
   updateFpsWeaponVisibility(p1.weapon.id);
+}
+
+function refreshBattleItemBarUI() {
+  const bar = document.getElementById("battleItemBar");
+  if (!bar) return;
+  bar.innerHTML = "";
+  BATTLE_ITEM_CATALOG.forEach((it) => {
+    const count = saveData.battleItems?.[it.id] || 0;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "bitem-slot" + (count <= 0 ? " empty" : "");
+    btn.innerHTML = `<span class="wkey">${it.key}</span> ${it.icon} ${it.name.replace("スーパー", "").replace("スピード", "")} <b>×${count}</b>`;
+    btn.addEventListener("click", () => useBattleItem(it.id));
+    bar.appendChild(btn);
+  });
+  if (saveData.equipped.length > 0) {
+    const gearTag = document.createElement("div");
+    gearTag.className = "bitem-gear-tag";
+    gearTag.textContent = `⚙️ 装備ギア ${saveData.equipped.length}個 発動中`;
+    bar.appendChild(gearTag);
+  }
+}
+
+function useBattleItem(itemId) {
+  if (state !== "playing" || !fighters[0] || !fighters[0].alive) return;
+  const p1 = fighters[0];
+  const count = saveData.battleItems?.[itemId] || 0;
+  const it = BATTLE_ITEM_CATALOG.find((x) => x.id === itemId);
+  if (!it) return;
+  if (count <= 0) {
+    window.soundFX?.uiClick();
+    showTempBanner(`${it.icon} ${it.name} がありません！`, "ショップで購入すると戦いで使えます！");
+    return;
+  }
+  saveData.battleItems[itemId] = count - 1;
+  persistSave();
+  if (itemId === "medkit") {
+    p1.hp = p1.maxHp;
+    p1.shield = p1.maxShield;
+    window.soundFX?.chargeReady();
+    showTempBanner("💊 スーパー回復パック使用！", "HP＆シールドが全回復！");
+  } else if (itemId === "sp_charge") {
+    p1.spKills = 6;
+    p1.special = 100;
+    window.soundFX?.chargeReady();
+    showTempBanner("⚡ SPチャージ電池使用！", "スペシャルが100%になった！（Qで発動）");
+  } else if (itemId === "speed_soda") {
+    p1.ciderTimer = Math.max(p1.ciderTimer, 8.0 + (p1.buffs.ciderBonus > 0 ? 2.0 : 0));
+    window.soundFX?.dash(false);
+    showTempBanner("🥤 スピードサイダー缶使用！", "進む速度が大幅アップ！");
+  }
+  refreshBattleItemBarUI();
+}
+
+function refreshTitleWeaponButtons() {
+  document.querySelectorAll("#weaponGroup .choice-btn").forEach((b) => {
+    const wid = b.dataset.w;
+    const w = WEAPONS[wid];
+    if (!w) return;
+    if (isSpecialWeapon(wid)) {
+      const owned = getOwnedWeaponCount(wid);
+      b.textContent = `${w.icon || "✨"} ${w.name} ${owned > 0 ? `(×${owned})` : "🔒"}`;
+      b.classList.toggle("locked", owned <= 0);
+    }
+    b.classList.toggle("active", wid === config.p1Weapon);
+  });
 }
 
 function showResult() {
@@ -3739,8 +3967,24 @@ function showResult() {
 
   const earned = Math.round((p1 ? p1.kills * 35 + p1.damageDealt * 0.25 : 0) + (win0 ? 180 : 60));
   saveData.points += earned;
+
+  // 🔫 特殊ブキの「試合時間の2/3以上使用で消滅」判定（今後追加される特殊ブキも自動対応！）
+  const lostWeapons = [];
+  if (matchElapsed > 1) {
+    for (const w of Object.values(WEAPONS)) {
+      if (!w.isSpecialWeapon) continue;
+      const usedSec = playerWeaponUseTime[w.id] || 0;
+      if (usedSec >= matchElapsed * (2 / 3) && (saveData.ownedWeapons?.[w.id] || 0) > 0) {
+        saveData.ownedWeapons[w.id] = Math.max(0, saveData.ownedWeapons[w.id] - 1);
+        lostWeapons.push(w.name);
+      }
+    }
+  }
+  if (!canUseWeapon(config.p1Weapon)) config.p1Weapon = "ar";
   persistSave();
   document.getElementById("titlePoints").textContent = saveData.points;
+  document.getElementById("battleItemBar")?.classList.add("hidden");
+  refreshTitleWeaponButtons();
 
   const topKiller = [...fighters].sort((a, b) => b.kills - a.kills)[0];
   const topDmg = [...fighters].sort((a, b) => b.damageDealt - a.damageDealt)[0];
@@ -3748,6 +3992,7 @@ function showResult() {
     <div>🏆 優勝陣営：<b>${champ.skin.name}団</b>（${champ.score}${unit}）</div>
     <div>💥 キルリーダー：<b>${topKiller?.name || "-"}</b> (${topKiller?.kills || 0}キル) ／ 🔥 ダメージ王：<b>${topDmg?.name || "-"}</b></div>
     <div>🪙 獲得ポイント：<b>+${earned} pt</b>（合計 ${saveData.points} pt）</div>
+    ${lostWeapons.length > 0 ? `<div style="color:#ff8fab;font-weight:900;margin-top:4px;">💥 使いすぎで消滅：<b>${lostWeapons.join("・")}</b>（試合時間の2/3以上使用したためなくなりました。ショップで買い直せます！）</div>` : ""}
   `;
 
   const tot = Math.max(0.1, v1 + v2);
@@ -3774,8 +4019,9 @@ function drawMiniMap() {
   const cx = w / 2, cy = h / 2;
   const toM = (val) => ((val + HALF_WORLD) / WORLD_SIZE) * w;
 
-  // 陸（10世界）・空（7孤島）・地下（8世界）をミニマップに表示！
-  if (config.stageId === "underground_world") {
+  // 陸（10世界）・空（7孤島）・地下（8世界）をミニマップに表示！（陸の世界の地下にいる時は地下マップ表示！）
+  const showingUnderground = config.stageId === "underground_world" || (config.stageId === "land_world" && fighters[0]?.pos.y < -8);
+  if (showingUnderground) {
     const stepDeg = 360 / 7;
     for (let i = 0; i < 7; i++) {
       const a0 = ((-105 + i * stepDeg) * Math.PI) / 180;
@@ -3834,6 +4080,15 @@ function drawMiniMap() {
     miniMapCtx.fillStyle = "#8ba699";
     miniMapCtx.beginPath(); miniMapCtx.arc(cx, cy, (CENTER_RADIUS / WORLD_SIZE) * w, 0, Math.PI * 2); miniMapCtx.fill();
     miniMapCtx.globalAlpha = 1.0;
+  }
+
+  // 🕳️ 陸の世界 ⇔ 地下の世界 昇降ポータルをミニマップに表示！
+  if (config.stageId === "land_world" && undergroundPortals.length > 0) {
+    for (const pt of undergroundPortals) {
+      miniMapCtx.fillStyle = showingUnderground ? "#ffe866" : "#56cfe1";
+      miniMapCtx.beginPath(); miniMapCtx.arc(toM(pt.x), toM(pt.z), 4.0, 0, Math.PI * 2); miniMapCtx.fill();
+      miniMapCtx.strokeStyle = "#ffffff"; miniMapCtx.lineWidth = 1.2; miniMapCtx.stroke();
+    }
   }
 
   // 🥛 空の世界：大きなビーカー＆コーヒー牛乳＆レアハンマーをミニマップに表示！
@@ -4122,6 +4377,9 @@ window.addEventListener("keydown", (e) => {
     else if (e.code === "Digit6") fighters[0].switchWeapon("umbrella");
     else if (e.code === "Digit7") fighters[0].switchWeapon("minigun");
     else if (e.code === "Digit8") fighters[0].switchWeapon("gluestick");
+    else if (e.code === "KeyZ") useBattleItem("medkit");
+    else if (e.code === "KeyX") useBattleItem("sp_charge");
+    else if (e.code === "KeyV") useBattleItem("speed_soda");
   }
   keys.add(e.code);
 });
@@ -4224,13 +4482,20 @@ function setupUI() {
     document.querySelectorAll("#diffGroup .choice-btn").forEach((x) => x.classList.toggle("active", x === b));
   }));
   document.querySelectorAll("#weaponGroup .choice-btn").forEach((b) => b.addEventListener("click", () => {
-    config.p1Weapon = b.dataset.w;
+    const wid = b.dataset.w;
+    if (!canUseWeapon(wid)) {
+      window.soundFX?.uiClick();
+      weaponSpec.textContent = `🔒 ${WEAPONS[wid].name} は未所持です！右下の「🛒 強化ショップ」から購入できます。`;
+      return;
+    }
+    config.p1Weapon = wid;
     const w = WEAPONS[config.p1Weapon];
     weaponSpec.textContent = w.spec;
     const sp = SPECIALS[w.specialId] || SPECIALS.fan;
     specialSpec.textContent = `⚡ 選択中ブキのスペシャル：${sp.desc}`;
-    document.querySelectorAll("#weaponGroup .choice-btn").forEach((x) => x.classList.toggle("active", x === b));
+    refreshTitleWeaponButtons();
   }));
+  refreshTitleWeaponButtons();
 
   const dropZone = document.getElementById("blenderDropZone"), fileInput = document.getElementById("stageFileInput");
   document.getElementById("btnPickStage").addEventListener("click", () => fileInput.click());
@@ -4246,8 +4511,9 @@ function setupUI() {
 
   const backTitle = () => {
     state = "title"; document.exitPointerLock?.();
-    [hud, killFeed, weaponBar, crosshair, lockHint, miniMapCanvas, ringWarning, pauseOverlay, resultOverlay, respawnOverlay].forEach((e) => e.classList.add("hidden"));
+    [hud, killFeed, weaponBar, document.getElementById("battleItemBar"), crosshair, lockHint, miniMapCanvas, ringWarning, pauseOverlay, resultOverlay, respawnOverlay].forEach((e) => e?.classList.add("hidden"));
     hideBanner(); titleOverlay.classList.remove("hidden");
+    refreshTitleWeaponButtons();
     setupTitleDemo();
     if (!window.soundFX?.muted) window.soundFX?.startTitleBgm();
   };
@@ -4276,14 +4542,69 @@ function setupUI() {
       equippedSlots.appendChild(el);
     }
     shopGrid.innerHTML = "";
-    UPGRADE_CATALOG.forEach((u) => {
-      const owned = saveData.owned[u.id] || 0;
+    const addShopHeader = (text) => {
+      const h = document.createElement("div");
+      h.className = "shop-section-title";
+      h.textContent = text;
+      shopGrid.appendChild(h);
+    };
+
+    // ① 特殊ブキショップ（試合の2/3以上使用で消滅→ここで買い直し・ストック可能！）
+    addShopHeader("🔫 特殊ブキ（試合時間の2/3以上使うと終了時に消滅・ここで買える！）");
+    Object.values(WEAPONS).filter((w) => w.isSpecialWeapon).forEach((w) => {
+      const stock = saveData.ownedWeapons?.[w.id] || 0;
+      const price = w.shopPrice || 150;
       const card = document.createElement("div");
       card.className = "shop-item";
-      card.innerHTML = `<div><div class="shop-item-title">${u.name} ${owned > 0 ? `(所持${owned})` : ""}</div><div class="shop-item-desc">${u.desc}</div></div><button class="mini-btn">${owned > 0 ? "装備 / 購入(" + u.price + ")" : "購入 " + u.price + "pt"}</button>`;
+      card.innerHTML = `<div><div class="shop-item-title">${w.icon || "✨"} ${w.name} <span style="color:${stock > 0 ? "#85ffaa" : "#ff8fab"}">(所持${stock})</span></div><div class="shop-item-desc">${w.spec}</div></div><button class="mini-btn">購入 ${price}pt</button>`;
+      card.querySelector("button").addEventListener("click", () => {
+        if (saveData.points >= price) {
+          saveData.points -= price;
+          saveData.ownedWeapons[w.id] = stock + 1;
+          persistSave();
+          window.soundFX?.reloadDone();
+          refreshTitleWeaponButtons();
+          renderShop();
+        } else {
+          window.soundFX?.uiClick();
+        }
+      });
+      shopGrid.appendChild(card);
+    });
+
+    // ② バトル用アイテム（戦い中に Z / X / V キーで使える！）
+    addShopHeader("🎒 バトル用アイテム（戦い中に Z / X / V または画面クリックで使用！）");
+    BATTLE_ITEM_CATALOG.forEach((it) => {
+      const count = saveData.battleItems?.[it.id] || 0;
+      const card = document.createElement("div");
+      card.className = "shop-item";
+      card.innerHTML = `<div><div class="shop-item-title">${it.icon} ${it.name} <span style="color:#8ae3ff">(所持${count})</span></div><div class="shop-item-desc">${it.desc}</div></div><button class="mini-btn">購入 ${it.price}pt</button>`;
+      card.querySelector("button").addEventListener("click", () => {
+        if (saveData.points >= it.price) {
+          saveData.points -= it.price;
+          saveData.battleItems[it.id] = count + 1;
+          persistSave();
+          window.soundFX?.reloadDone();
+          renderShop();
+        } else {
+          window.soundFX?.uiClick();
+        }
+      });
+      shopGrid.appendChild(card);
+    });
+
+    // ③ 強化ギア（最大5枠装備して戦いで常時発動！）
+    addShopHeader("⚙️ 強化ギア（上の5枠に装備して戦いで発動！）");
+    UPGRADE_CATALOG.forEach((u) => {
+      const owned = saveData.owned[u.id] || 0;
+      const isEq = saveData.equipped.includes(u.id);
+      const card = document.createElement("div");
+      card.className = "shop-item";
+      card.innerHTML = `<div><div class="shop-item-title">${u.name} ${owned > 0 ? `(所持${owned}${isEq ? "・装備中" : ""})` : ""}</div><div class="shop-item-desc">${u.desc}</div></div><button class="mini-btn">${owned > 0 && !isEq ? "装備する" : "購入 " + u.price + "pt"}</button>`;
       card.querySelector("button").addEventListener("click", () => {
         if (owned > 0 && saveData.equipped.length < 5 && !saveData.equipped.includes(u.id)) { saveData.equipped.push(u.id); persistSave(); window.soundFX?.reloadDone(); renderShop(); }
-        else if (saveData.points >= u.price) { saveData.points -= u.price; saveData.owned[u.id] = owned + 1; if (saveData.equipped.length < 5) saveData.equipped.push(u.id); persistSave(); window.soundFX?.reloadDone(); renderShop(); }
+        else if (saveData.points >= u.price) { saveData.points -= u.price; saveData.owned[u.id] = owned + 1; if (saveData.equipped.length < 5 && !saveData.equipped.includes(u.id)) saveData.equipped.push(u.id); persistSave(); window.soundFX?.reloadDone(); renderShop(); }
+        else { window.soundFX?.uiClick(); }
       });
       shopGrid.appendChild(card);
     });
@@ -4646,6 +4967,15 @@ function animate(now) {
     if (stateTimer <= 0) { state = "playing"; hideBanner(); }
   } else if (state === "playing") {
     matchTimer -= dt;
+    matchElapsed += dt;
+    if (fighters[0]) {
+      const curW = fighters[0].weapon.id;
+      playerWeaponUseTime[curW] = (playerWeaponUseTime[curW] || 0) + dt;
+      if (config.stageId === "land_world") {
+        const isUg = fighters[0].pos.y < -8;
+        hemiLight.intensity = isUg ? 1.75 : 1.15;
+      }
+    }
     if (matchTimer <= 30 && !urgentTriggered) {
       urgentTriggered = true; hudTimer.classList.add("urgent"); window.soundFX?.urgentBell();
       showTempBanner("FINAL RING!", "残り 30 秒!!");
@@ -4663,7 +4993,7 @@ function animate(now) {
       if (sb.cooldown > 0) { sb.cooldown -= dt; sb.lid.visible = sb.cooldown <= 0; continue; }
       for (const f of fighters) {
         if (!f.alive) continue;
-        if (Math.hypot(f.pos.x - sb.x, f.pos.z - sb.z) < 2.6) {
+        if (Math.hypot(f.pos.x - sb.x, f.pos.z - sb.z) < 2.6 && Math.abs(f.pos.y - (sb.y || 0)) < 4.0) {
           sb.cooldown = 18.0; sb.lid.visible = false;
           f.shield = f.maxShield; f.hp = Math.min(f.maxHp, f.hp + 45);
           if (f.isPlayer) { window.soundFX?.chargeReady(); showTempBanner("📦 サプライビン開封！", "シールド全回復 / HP+45"); }
